@@ -787,6 +787,27 @@ const triggerRecalculate = async () => {
         const curTime = new Date()
         const curTimeStr = `${String(curTime.getHours()).padStart(2, '0')}:${String(curTime.getMinutes()).padStart(2, '0')}:${String(curTime.getSeconds()).padStart(2, '0')}`
 
+        if (event.eventType === 'TOKEN_DELTA') {
+          const lastLog = thinkingLogs.value[thinkingLogs.value.length - 1]
+          if (lastLog && lastLog.eventType === 'TOKEN_DELTA') {
+            lastLog.thoughtChunk += (event.thoughtChunk || '')
+          } else {
+            thinkingLogs.value.push({
+              eventType: 'TOKEN_DELTA',
+              agentName: 'Spring AI 流式总结',
+              thoughtChunk: event.thoughtChunk || '',
+              latencyMs: 0,
+              timeStr: curTimeStr
+            })
+          }
+          nextTick(() => {
+            if (thinkingBodyRef.value) {
+              thinkingBodyRef.value.scrollTop = thinkingBodyRef.value.scrollHeight
+            }
+          })
+          return
+        }
+
         thinkingLogs.value.push({
           eventType: event.eventType,
           agentName: event.agentName || '智能体集群',
@@ -833,6 +854,27 @@ const triggerRecalculate = async () => {
       },
       onError: (err) => {
         console.warn('SSE 流式推演受阻，降级至传统异步模式:', err)
+        if (event.eventType === 'TOKEN_DELTA') {
+          const lastLog = thinkingLogs.value[thinkingLogs.value.length - 1]
+          if (lastLog && lastLog.eventType === 'TOKEN_DELTA') {
+            lastLog.thoughtChunk += (event.thoughtChunk || '')
+          } else {
+            thinkingLogs.value.push({
+              eventType: 'TOKEN_DELTA',
+              agentName: 'Spring AI 流式总结',
+              thoughtChunk: event.thoughtChunk || '',
+              latencyMs: 0,
+              timeStr: curTimeStr
+            })
+          }
+          nextTick(() => {
+            if (thinkingBodyRef.value) {
+              thinkingBodyRef.value.scrollTop = thinkingBodyRef.value.scrollHeight
+            }
+          })
+          return
+        }
+
         thinkingLogs.value.push({
           eventType: 'STREAM_ERROR',
           agentName: 'Orchestrator',
@@ -2231,6 +2273,31 @@ onBeforeUnmount(() => {
   .hud-market-radar-banner {
     flex-wrap: wrap;
     gap: 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .hud-collapsed-bar {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px;
+    padding: 12px !important;
+  }
+  .collapsed-title-group,
+  .collapsed-right,
+  .hud-header,
+  .hud-actions,
+  .evals-metrics-bar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .agent-pipeline-track {
+    grid-template-columns: repeat(2, 1fr) !important;
+    display: grid !important;
+    gap: 10px !important;
+  }
+  .trace-meta-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
   }
 }
 

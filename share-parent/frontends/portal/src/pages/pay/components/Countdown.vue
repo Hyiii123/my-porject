@@ -12,7 +12,8 @@
 <script setup>
 // 数据引入
 import { onMounted, onUnmounted, reactive, watch } from 'vue';
-import moment from 'moment'
+import dayjs from 'dayjs'
+const moment = dayjs
 // 接收父级数据
 const props = defineProps({
   endTime:{   

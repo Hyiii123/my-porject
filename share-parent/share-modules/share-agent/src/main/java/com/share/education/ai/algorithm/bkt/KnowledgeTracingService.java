@@ -56,32 +56,69 @@ public class KnowledgeTracingService {
     }
 
     /**
-     * 记录一次知识点作答反馈并触发 BKT 贝叶斯后验迭代更新
+     * 记录一次知识点作答反馈并触发 BKT-Forget 贝叶斯后验迭代更新 (向后兼容默认题型)
      */
     public KnowledgePointMasteryVO updateSkillObservation(Long userId, String skillId, boolean correct) {
+        return updateSkillObservation(userId, skillId, skillId, correct, BayesianKnowledgeTracingEngine.QuestionType.DEFAULT);
+    }
+
+    /**
+     * 融合艾宾浩斯遗忘衰减与分题型（选择题/编程沙箱/模拟面试）的 BKT-Forget 学情闭环更新
+     */
+    public KnowledgePointMasteryVO updateSkillObservation(Long userId, String skillId, String skillName,
+                                                          boolean correct, BayesianKnowledgeTracingEngine.QuestionType type) {
         if (userId == null) userId = 1L;
+        if (skillId == null || skillId.isBlank()) skillId = "general_skill";
         Map<String, KnowledgePointMasteryVO> map = loadUserMap(userId);
         KnowledgePointMasteryVO vo = map.get(skillId);
+        long now = System.currentTimeMillis();
         if (vo == null) {
-            // 自动推断并新增知识点
-            vo = new KnowledgePointMasteryVO(skillId, skillId, "专业技能", 0.35, "PRACTICING", System.currentTimeMillis(), 0, 0);
+            String displayName = (skillName != null && !skillName.isBlank()) ? skillName : skillId;
+            vo = new KnowledgePointMasteryVO(skillId, displayName, "多行为学情闭环", 0.35, "PRACTICING", now, 0, 0);
             map.put(skillId, vo);
         }
 
         double prior = vo.getMasteryProbability();
-        double newMastery = bktEngine.updateMastery(prior, correct);
+        double daysSinceLast = vo.getLastPracticeTime() > 0
+                ? Math.max(0.0, (now - vo.getLastPracticeTime()) / 86_400_000.0)
+                : 0.0;
+        double newMastery = bktEngine.updateMastery(prior, correct, daysSinceLast, vo.getAttemptCount(), type);
         vo.setMasteryProbability(newMastery);
         vo.setStatus(bktEngine.resolveStatus(newMastery));
-        vo.setLastPracticeTime(System.currentTimeMillis());
+        vo.setLastPracticeTime(now);
         vo.setAttemptCount(vo.getAttemptCount() + 1);
         if (correct) {
             vo.setCorrectCount(vo.getCorrectCount() + 1);
         }
 
         saveUserMap(userId, map);
-        log.info("[BKT KnowledgeTracing] 学员 {} 技能 {} 掌握度从 {} 迭代为 {} (状态: {})",
-                userId, skillId, prior, newMastery, vo.getStatus());
+        log.info("[BKT-Forget] 学员 {} 技能 {} (type={}, Δt={}d) 掌握度 {} -> {} ({})",
+                userId, skillId, type, String.format("%.1f", daysSinceLast), prior, newMastery, vo.getStatus());
         return vo;
+    }
+
+    /**
+     * 批量回流模拟面试/综合测验暴露的薄弱项与擅长项，打通“考/面 -> 评 -> 推 -> 补”闭环
+     */
+    public List<KnowledgePointMasteryVO> recordInterviewFeedback(Long userId, List<String> weakSkills, List<String> strongSkills) {
+        List<KnowledgePointMasteryVO> updated = new ArrayList<>();
+        if (weakSkills != null) {
+            for (String w : weakSkills) {
+                if (w != null && !w.isBlank()) {
+                    String key = w.trim().toLowerCase().replaceAll("\\s+", "_");
+                    updated.add(updateSkillObservation(userId, key, w.trim(), false, BayesianKnowledgeTracingEngine.QuestionType.INTERVIEW));
+                }
+            }
+        }
+        if (strongSkills != null) {
+            for (String s : strongSkills) {
+                if (s != null && !s.isBlank()) {
+                    String key = s.trim().toLowerCase().replaceAll("\\s+", "_");
+                    updated.add(updateSkillObservation(userId, key, s.trim(), true, BayesianKnowledgeTracingEngine.QuestionType.INTERVIEW));
+                }
+            }
+        }
+        return updated;
     }
 
     /**

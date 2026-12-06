@@ -142,6 +142,36 @@ class CustomerAiClientTest {
         server.verify();
     }
 
+    @Test
+    void shouldCacheAskRawAndTripCircuitBreakerOnFailure() {
+        CustomerAiConfig config = config("/v1/chat/completions");
+
+        // 1. 首次 askRaw 请求命中远端，第二次相同提示词直接命中本地有界 LRU 缓存（不会发出第二次 HTTP 请求）
+        server.expect(requestTo("https://api.ai-pixel.online/v1/chat/completions"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(
+                        "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"缓存复用结果\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        String r1 = client.askRaw(config, "你是分类器", "申请退款");
+        String r2 = client.askRaw(config, "你是分类器", "申请退款");
+        assertThat(r1).isEqualTo("缓存复用结果");
+        assertThat(r2).isEqualTo("缓存复用结果");
+        server.verify();
+
+        // 2. 触发上游 429 限流后立即开启 20 秒原子熔断，后续请求零网络开销直接降级
+        server.reset();
+        server.expect(requestTo("https://api.ai-pixel.online/v1/chat/completions"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withTooManyRequests());
+
+        AiReply failed = client.ask(config, List.of(), "触发限流");
+        assertThat(failed).isNull();
+        AiReply fastFail = client.ask(config, List.of(), "熔断窗口内快速降级");
+        assertThat(fastFail).isNull();
+        server.verify();
+    }
+
     private CustomerAiConfig config(String endpointPath) {
         CustomerAiConfig config = new CustomerAiConfig();
         config.setProvider("pixel");

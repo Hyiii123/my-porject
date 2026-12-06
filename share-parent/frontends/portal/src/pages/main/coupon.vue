@@ -35,7 +35,8 @@
 
 import { onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
-import moment from 'moment';
+import dayjs from 'dayjs';
+const moment = dayjs;
 import { getCollectableCoupon, getCoupon,formatRule } from "@/api/class.js";
 import { isLogin } from '@/store'
 // 组件导入

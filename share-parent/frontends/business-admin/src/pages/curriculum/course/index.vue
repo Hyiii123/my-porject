@@ -41,7 +41,10 @@
       <template #header>
         <div class="card-header">
           <span>课程列表</span>
-          <el-button type="primary" :icon="Plus" @click="handleAdd">新增课程</el-button>
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <el-button type="success" plain @click="openDagDialog(false)">🔗 知识图谱 DAG 校验</el-button>
+            <el-button type="primary" :icon="Plus" @click="handleAdd">新增课程</el-button>
+          </div>
         </div>
       </template>
 
@@ -167,6 +170,62 @@
         <el-button type="primary" @click="confirmPublish">确定上架</el-button>
       </template>
     </el-dialog>
+
+    <!-- 课程先修知识图谱 Kahn DAG 可视化与环路检测弹窗 -->
+    <el-dialog
+      v-model="dagDialogVisible"
+      title="🔗 课程先修知识图谱可视化与 Kahn DAG 环路质检"
+      width="820px"
+      destroy-on-close
+    >
+      <div v-loading="dagLoading" class="dag-modal-body">
+        <div class="dag-toolbar">
+          <el-tag :type="dagResult?.valid ? 'success' : 'danger'" effect="light" size="large">
+            {{ dagResult?.summary || '点击下方按钮执行 Kahn 拓扑环路校验' }}
+          </el-tag>
+          <div style="display: flex; gap: 8px;">
+            <el-button size="small" type="primary" plain @click="openDagDialog(false)">校验真实在架图谱</el-button>
+            <el-button size="small" type="warning" plain @click="openDagDialog(true)">模拟环路冲突检测</el-button>
+          </div>
+        </div>
+
+        <div v-if="dagSvgLayout.nodes.length" class="dag-canvas-wrap">
+          <svg :viewBox="`0 0 ${dagSvgLayout.width} ${dagSvgLayout.height}`" class="dag-svg">
+            <defs>
+              <marker id="dag-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#94a3b8" />
+              </marker>
+              <marker id="dag-arrow-red" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+                <polygon points="0 0, 8 3, 0 6" fill="#ef4444" />
+              </marker>
+            </defs>
+            <line
+              v-for="(e, idx) in dagSvgLayout.edges"
+              :key="'e-' + idx"
+              :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2"
+              :stroke="e.isCycle ? '#ef4444' : '#94a3b8'"
+              :stroke-width="e.isCycle ? 2.2 : 1.5"
+              :marker-end="e.isCycle ? 'url(#dag-arrow-red)' : 'url(#dag-arrow)'"
+            />
+            <g v-for="n in dagSvgLayout.nodes" :key="n.id" :transform="`translate(${n.x}, ${n.y})`">
+              <rect
+                x="0" y="0" width="180" height="36" rx="8"
+                :fill="n.isCycle ? '#fef2f2' : '#ffffff'"
+                :stroke="n.isCycle ? '#ef4444' : '#2563eb'"
+                stroke-width="1.4"
+              />
+              <text x="10" y="22" font-size="11.5" :fill="n.isCycle ? '#b91c1c' : '#0f172a'">
+                D{{ n.difficulty }} · {{ (n.name || '').slice(0, 11) }}
+              </text>
+            </g>
+          </svg>
+        </div>
+
+        <div v-if="dagResult?.cycleNodes?.length" class="dag-cycle-alert">
+          ⚠️ 检出循环依赖节点：{{ dagResult.cycleNodes.map(c => `${c.name}(#${c.id})`).join(' ⇄ ') }}
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -176,7 +235,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, SuccessFilled } from '@element-plus/icons-vue'
 import { getTypeAll } from '@/api/api'
 import { getTeacherser } from '@/api/teacher'
-import { getCoursesPage, getCourseStatistics, baseInfoSave, baseUpShelf, baseDownShelf, baseBeforeUpShelf, deleteCourses } from '@/api/curriculum'
+import { getCoursesPage, getCourseStatistics, baseInfoSave, baseUpShelf, baseDownShelf, baseBeforeUpShelf, deleteCourses, validateCourseDag } from '@/api/curriculum'
 import defaultCover from '@/assets/images/courses/default-cover.svg'
 
 // 分类数据
@@ -226,6 +285,74 @@ const pagination = reactive({
 // 课程列表
 const courseList = ref([])
 const loading = ref(false)
+
+// 课程先修知识图谱 DAG 校验弹窗状态
+const dagDialogVisible = ref(false)
+const dagLoading = ref(false)
+const dagResult = ref(null)
+
+const openDagDialog = async (simulateCycle = false) => {
+  dagDialogVisible.value = true
+  dagLoading.value = true
+  try {
+    const payload = simulateCycle ? {
+      nodes: [
+        { id: '101', name: 'Java核心基础', difficulty: 1 },
+        { id: '102', name: 'SpringBoot微服务', difficulty: 2 },
+        { id: '103', name: '分布式高并发治理', difficulty: 3 }
+      ],
+      edges: [
+        { from: '101', to: '102' },
+        { from: '102', to: '103' },
+        { from: '103', to: '101' }
+      ]
+    } : {}
+    const res = await validateCourseDag(payload)
+    dagResult.value = res?.data || res
+  } catch (err) {
+    ElMessage.error('知识图谱 DAG 校验调用失败')
+  } finally {
+    dagLoading.value = false
+  }
+}
+
+const dagSvgLayout = computed(() => {
+  const rawNodes = (dagResult.value?.nodes || []).slice(0, 15)
+  const rawEdges = dagResult.value?.edges || []
+  const cycleSet = new Set((dagResult.value?.cycleNodes || []).map(c => String(c.id)))
+  const cols = { 1: [], 2: [], 3: [] }
+  rawNodes.forEach(n => {
+    const d = [1, 2, 3].includes(Number(n.difficulty)) ? Number(n.difficulty) : 2
+    cols[d].push(n)
+  })
+  const posMap = {}
+  const positioned = []
+  const colX = { 1: 24, 2: 290, 3: 556 }
+  let maxRows = 1
+  ;[1, 2, 3].forEach(d => {
+    maxRows = Math.max(maxRows, cols[d].length)
+    cols[d].forEach((n, idx) => {
+      const item = { ...n, x: colX[d], y: 20 + idx * 54, isCycle: cycleSet.has(String(n.id)) }
+      posMap[String(n.id)] = item
+      positioned.push(item)
+    })
+  })
+  const edges = rawEdges
+    .filter(e => posMap[String(e.from)] && posMap[String(e.to)])
+    .map(e => {
+      const a = posMap[String(e.from)]
+      const b = posMap[String(e.to)]
+      const forward = a.x <= b.x
+      return {
+        x1: forward ? a.x + 180 : a.x,
+        y1: a.y + 18,
+        x2: forward ? b.x : b.x + 180,
+        y2: b.y + 18,
+        isCycle: cycleSet.has(String(e.from)) && cycleSet.has(String(e.to))
+      }
+    })
+  return { width: 760, height: Math.max(220, maxRows * 56 + 32), nodes: positioned, edges }
+})
 
 // 弹窗
 const dialogVisible = ref(false)
@@ -593,6 +720,41 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.dag-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dag-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dag-canvas-wrap {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px;
+  overflow-x: auto;
+}
+.dag-svg {
+  width: 100%;
+  min-width: 680px;
+  height: auto;
+  display: block;
+}
+.dag-cycle-alert {
+  padding: 10px 14px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 </style>

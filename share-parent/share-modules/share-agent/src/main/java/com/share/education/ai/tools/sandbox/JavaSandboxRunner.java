@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public class JavaSandboxRunner {
 
     private static final Logger log = LoggerFactory.getLogger(JavaSandboxRunner.class);
-    private static final Object SYSTEM_STREAM_LOCK = new Object();
+    private static final int MAX_OUTPUT_BYTES = 65536; // 64 KB 防输出洪水 OOM
     private final ExecutorService sandboxPool = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "Sandbox-Worker-" + System.currentTimeMillis());
         t.setDaemon(true);
@@ -45,20 +45,20 @@ public class JavaSandboxRunner {
             return CodeExecutionResult.compileError(ex.getMessage());
         }
 
-        // 2. 分派至隔离线程执行并设置超时
+        // 2. 分派至隔离线程，所有语言统一在独立受限 OS 子进程中物理隔离执行
         Future<CodeExecutionResult> future = sandboxPool.submit(() -> {
             if ("java".equals(lang)) {
-                return executeJavaInMemory(request.getSourceCode(), tStart);
+                return executeJavaInSubprocess(request.getSourceCode(), timeout, tStart);
             } else if ("python".equals(lang) || "py".equals(lang)) {
-                return executeScriptSafely("python", request.getSourceCode(), tStart);
+                return executeScriptSafely("python", request.getSourceCode(), timeout, tStart);
             } else if ("javascript".equals(lang) || "js".equals(lang)) {
-                return executeScriptSafely("node", request.getSourceCode(), tStart);
+                return executeScriptSafely("node", request.getSourceCode(), timeout, tStart);
             }
             return CodeExecutionResult.compileError("不支持的语言类型: " + lang);
         });
 
         try {
-            return future.get(timeout, TimeUnit.MILLISECONDS);
+            return future.get(timeout + 2500L, TimeUnit.MILLISECONDS);
         } catch (TimeoutException te) {
             future.cancel(true);
             long elapsed = System.currentTimeMillis() - tStart;
@@ -74,7 +74,13 @@ public class JavaSandboxRunner {
         }
     }
 
-    private CodeExecutionResult executeJavaInMemory(String sourceCode, long tStart) {
+    /**
+     * 物理隔离的独立受限 JVM 子进程执行器：
+     * 1. 彻底杜绝同进程反射执行导致的 OOM/死循环拖垮业务服务；
+     * 2. 彻底消除 System.setOut 全局劫持对 Spring Boot 业务日志的污染；
+     * 3. 通过 -Xmx64m 堆上限、独立临时目录与 destroyForcibly 强制终止保护宿主机资源。
+     */
+    private CodeExecutionResult executeJavaInSubprocess(String sourceCode, int timeoutMs, long tStart) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
             return simulateExecution(sourceCode, tStart);
@@ -85,122 +91,155 @@ public class JavaSandboxRunner {
             className = "Solution";
         }
 
-        StringWriter compilerOutput = new StringWriter();
-        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-
-        SimpleJavaFileObject fileObject = new SimpleJavaFileObject(
-                URI.create("string:///" + className + JavaFileObject.Kind.SOURCE.extension),
-                JavaFileObject.Kind.SOURCE) {
-            @Override
-            public CharSequence getCharContent(boolean ignoreEncodingErrors) {
-                return sourceCode;
-            }
-        };
-
-        Map<String, ByteArrayOutputStream> byteStreams = new HashMap<>();
-        JavaFileManager standardManager = compiler.getStandardFileManager(diagnostics, Locale.SIMPLIFIED_CHINESE, StandardCharsets.UTF_8);
-        JavaFileManager fileManager = new ForwardingJavaFileManager<>(standardManager) {
-            @Override
-            public JavaFileObject getJavaFileForOutput(Location location, String cName, JavaFileObject.Kind kind, FileObject sibling) {
-                return new SimpleJavaFileObject(URI.create("byte:///" + cName.replace('.', '/') + kind.extension), kind) {
-                    @Override
-                    public OutputStream openOutputStream() {
-                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                        byteStreams.put(cName, baos);
-                        return baos;
-                    }
-                };
-            }
-        };
-
-        JavaCompiler.CompilationTask task = compiler.getTask(compilerOutput, fileManager, diagnostics,
-                List.of("-Xlint:none"), null, List.of(fileObject));
-
-        boolean success = task.call();
-        if (!success) {
-            StringBuilder sb = new StringBuilder();
-            for (Diagnostic<? extends JavaFileObject> d : diagnostics.getDiagnostics()) {
-                sb.append("行 ").append(d.getLineNumber()).append(": ").append(d.getMessage(Locale.SIMPLIFIED_CHINESE)).append("\n");
-            }
-            return CodeExecutionResult.compileError(sb.toString().trim());
-        }
-
-        ClassLoader memoryClassLoader = new ClassLoader(getClass().getClassLoader()) {
-            @Override
-            protected Class<?> findClass(String name) throws ClassNotFoundException {
-                ByteArrayOutputStream baos = byteStreams.get(name);
-                if (baos != null) {
-                    byte[] bytes = baos.toByteArray();
-                    return defineClass(name, bytes, 0, bytes.length);
-                }
-                return super.findClass(name);
-            }
-        };
-
-        ByteArrayOutputStream outBaos = new ByteArrayOutputStream();
-        ByteArrayOutputStream errBaos = new ByteArrayOutputStream();
-
+        java.nio.file.Path tempDir = null;
+        Process proc = null;
         try {
-            Class<?> clazz = memoryClassLoader.loadClass(className);
-            Method mainMethod = null;
-            try {
-                mainMethod = clazz.getMethod("main", String[].class);
-            } catch (NoSuchMethodException ex) {
-                for (Method m : clazz.getDeclaredMethods()) {
-                    if ("run".equalsIgnoreCase(m.getName()) || "solve".equalsIgnoreCase(m.getName()) || "solution".equalsIgnoreCase(m.getName())) {
-                        mainMethod = m;
-                        break;
+            tempDir = java.nio.file.Files.createTempDirectory("zhiwen-sandbox-");
+            java.nio.file.Path srcFile = tempDir.resolve(className + ".java");
+            java.nio.file.Files.writeString(srcFile, sourceCode, StandardCharsets.UTF_8);
+
+            DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+            try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(
+                    diagnostics, Locale.SIMPLIFIED_CHINESE, StandardCharsets.UTF_8)) {
+                Iterable<? extends JavaFileObject> units = fileManager.getJavaFileObjectsFromFiles(List.of(srcFile.toFile()));
+                JavaCompiler.CompilationTask task = compiler.getTask(
+                        null, fileManager, diagnostics,
+                        List.of("-Xlint:none", "-d", tempDir.toAbsolutePath().toString()),
+                        null, units);
+                if (!Boolean.TRUE.equals(task.call())) {
+                    StringBuilder sb = new StringBuilder();
+                    for (Diagnostic<? extends JavaFileObject> d : diagnostics.getDiagnostics()) {
+                        sb.append("行 ").append(d.getLineNumber()).append(": ")
+                          .append(d.getMessage(Locale.SIMPLIFIED_CHINESE)).append("\n");
                     }
+                    return CodeExecutionResult.compileError(sb.toString().trim());
                 }
             }
 
-            if (mainMethod == null) {
-                return CodeExecutionResult.compileError("未找到 public static void main(String[] args) 入口函数");
-            }
+            String javaBin = resolveJavaExecutable();
+            List<String> cmd = List.of(
+                    javaBin,
+                    "-Xmx64m",
+                    "-Xms16m",
+                    "-XX:MaxMetaspaceSize=48m",
+                    "-XX:ActiveProcessorCount=1",
+                    "-Dfile.encoding=UTF-8",
+                    "-cp", tempDir.toAbsolutePath().toString(),
+                    className
+            );
 
-            synchronized (SYSTEM_STREAM_LOCK) {
-                PrintStream currentSysOut = System.out;
-                PrintStream currentSysErr = System.err;
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.directory(tempDir.toFile());
+            pb.environment().clear();
+            pb.environment().put("LANG", "C.UTF-8");
+            String sysRoot = System.getenv("SystemRoot");
+            if (StringUtils.hasText(sysRoot)) {
+                pb.environment().put("SystemRoot", sysRoot);
+            }
+            pb.redirectErrorStream(false);
+            proc = pb.start();
+
+            final Process startedProc = proc;
+            CompletableFuture<String> stdoutFuture = CompletableFuture.supplyAsync(() -> {
                 try {
-                    System.setOut(new PrintStream(outBaos, true, StandardCharsets.UTF_8));
-                    System.setErr(new PrintStream(errBaos, true, StandardCharsets.UTF_8));
-
-                    mainMethod.setAccessible(true);
-                    if (mainMethod.getParameterCount() == 1) {
-                        mainMethod.invoke(null, (Object) new String[]{});
-                    } else {
-                        Object instance = clazz.getDeclaredConstructor().newInstance();
-                        mainMethod.invoke(instance);
-                    }
-                } finally {
-                    System.setOut(currentSysOut);
-                    System.setErr(currentSysErr);
+                    return readBoundedStream(startedProc.getInputStream());
+                } catch (IOException e) {
+                    return "";
                 }
+            });
+            CompletableFuture<String> stderrFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return readBoundedStream(startedProc.getErrorStream());
+                } catch (IOException e) {
+                    return "";
+                }
+            });
+
+            boolean finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
+            if (!finished) {
+                proc.destroyForcibly();
+                proc.waitFor(500, TimeUnit.MILLISECONDS);
+                stdoutFuture.cancel(true);
+                stderrFuture.cancel(true);
+                return CodeExecutionResult.timeout(System.currentTimeMillis() - tStart);
             }
 
+            String stdout = stdoutFuture.get(1000, TimeUnit.MILLISECONDS);
+            String stderr = stderrFuture.get(1000, TimeUnit.MILLISECONDS);
             long elapsed = System.currentTimeMillis() - tStart;
-            String stdOutStr = outBaos.toString(StandardCharsets.UTF_8);
-            String stdErrStr = errBaos.toString(StandardCharsets.UTF_8);
-
-            if (StringUtils.hasText(stdErrStr)) {
-                return CodeExecutionResult.runtimeError(stdErrStr, elapsed);
+            if (proc.exitValue() == 0 && !StringUtils.hasText(stderr)) {
+                return CodeExecutionResult.success(stdout, elapsed);
             }
-            return CodeExecutionResult.success(stdOutStr, elapsed);
+            return CodeExecutionResult.runtimeError(
+                    StringUtils.hasText(stderr) ? stderr : ("子进程异常退出码: " + proc.exitValue()),
+                    elapsed);
+        } catch (InterruptedException ie) {
+            if (proc != null) {
+                proc.destroyForcibly();
+            }
+            Thread.currentThread().interrupt();
+            return CodeExecutionResult.timeout(System.currentTimeMillis() - tStart);
         } catch (Throwable t) {
+            if (proc != null) {
+                proc.destroyForcibly();
+            }
             long elapsed = System.currentTimeMillis() - tStart;
-            Throwable cause = t.getCause() != null ? t.getCause() : t;
-            return CodeExecutionResult.runtimeError(cause.toString(), elapsed);
+            return CodeExecutionResult.runtimeError("沙箱子进程执行异常: " + t.getMessage(), elapsed);
+        } finally {
+            cleanupTempDir(tempDir);
         }
     }
 
-    private CodeExecutionResult executeScriptSafely(String binary, String code, long tStart) {
+    private String resolveJavaExecutable() {
+        String javaHome = System.getProperty("java.home");
+        if (StringUtils.hasText(javaHome)) {
+            boolean isWin = System.getProperty("os.name", "").toLowerCase().contains("win");
+            java.nio.file.Path candidate = java.nio.file.Paths.get(javaHome, "bin", isWin ? "java.exe" : "java");
+            if (java.nio.file.Files.exists(candidate)) {
+                return candidate.toAbsolutePath().toString();
+            }
+        }
+        return "java";
+    }
+
+    private String readBoundedStream(InputStream is) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int total = 0;
+        int n;
+        while ((n = is.read(buf)) != -1) {
+            int allow = Math.min(n, MAX_OUTPUT_BYTES - total);
+            if (allow > 0) {
+                baos.write(buf, 0, allow);
+                total += allow;
+            }
+            if (total >= MAX_OUTPUT_BYTES) {
+                break;
+            }
+        }
+        String text = baos.toString(StandardCharsets.UTF_8);
+        return total >= MAX_OUTPUT_BYTES ? text + "\n[输出已截断: 超过 64KB 沙箱上限]" : text;
+    }
+
+    private void cleanupTempDir(java.nio.file.Path dir) {
+        if (dir == null) return;
+        try (var stream = java.nio.file.Files.walk(dir)) {
+            stream.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    java.nio.file.Files.deleteIfExists(p);
+                } catch (Exception ignored) {}
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private CodeExecutionResult executeScriptSafely(String binary, String code, int timeoutMs, long tStart) {
         Process proc = null;
         try {
             List<String> command = new ArrayList<>();
             if ("python".equals(binary) || "py".equals(binary)) {
                 command.addAll(List.of("python3", "-I", "-B", "-s", "-c", code));
             } else if ("node".equals(binary) || "javascript".equals(binary)) {
-                command.addAll(List.of("node", "--disallow-code-generation-from-strings", "-e", code));
+                command.addAll(List.of("node", "--max-old-space-size=64", "--disallow-code-generation-from-strings", "-e", code));
             } else {
                 return CodeExecutionResult.compileError("不支持的脚本解释器: " + binary);
             }
@@ -211,14 +250,14 @@ public class JavaSandboxRunner {
             pb.environment().put("LANG", "C.UTF-8");
             pb.redirectErrorStream(false);
             proc = pb.start();
-            boolean finished = proc.waitFor(3000, TimeUnit.MILLISECONDS);
+            boolean finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
             if (!finished) {
                 proc.destroyForcibly();
                 long elapsed = System.currentTimeMillis() - tStart;
                 return CodeExecutionResult.timeout(elapsed);
             }
-            String stdout = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            String stderr = new String(proc.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            String stdout = readBoundedStream(proc.getInputStream());
+            String stderr = readBoundedStream(proc.getErrorStream());
             int exit = proc.exitValue();
             long elapsed = System.currentTimeMillis() - tStart;
             if (exit == 0) {

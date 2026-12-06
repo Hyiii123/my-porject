@@ -74,7 +74,8 @@ import {ElMessage} from "element-plus";
 import {getMyLearning, getMylessons, getMyPlan, creatPlans, delMyClass} from "@/api/class.js";
 import {useRoute} from "vue-router";
 import {dataCacheStore} from "@/store"
-import moment from 'moment'
+import dayjs from 'dayjs'
+const moment = dayjs
 // 组件导入
 import CardsTitle from './components/CardsTitle.vue'
 import ClassCards from './components/ClassCards.vue'

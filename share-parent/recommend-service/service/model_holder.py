@@ -72,6 +72,66 @@ class DragModelHolder:
             cls._instance = DragModelHolder()
         return cls._instance
 
+    def sync_course(self, course_payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Hot-sync a newly published or updated platform course into live catalog & knowledge graph."""
+        bus_id = course_payload.get("courseId") or course_payload.get("id")
+        title = str(course_payload.get("courseName") or course_payload.get("title") or "").strip()
+        if not bus_id or not title:
+            return {"synced": False, "reason": "courseId and title are required"}
+
+        doc_id = f"C_BUS_{bus_id}"
+        skills_raw = course_payload.get("skills") or course_payload.get("concepts") or []
+        if isinstance(skills_raw, str):
+            concepts = [s.strip() for s in skills_raw.replace("，", ",").split(",") if s.strip()]
+        elif isinstance(skills_raw, list):
+            concepts = [str(s).strip() for s in skills_raw if str(s).strip()]
+        else:
+            concepts = []
+        field_name = str(course_payload.get("field") or course_payload.get("categoryName") or "计算机科学与技术")
+        desc = str(course_payload.get("description") or title)
+
+        self.dataset.course_meta[doc_id] = {
+            "name": title,
+            "field": field_name,
+            "businessId": int(bus_id) if str(bus_id).isdigit() else bus_id,
+        }
+        self.dataset.course_text[doc_id] = f"{title} {desc} {' '.join(concepts)}"
+        if concepts:
+            self.dataset.course_concepts[doc_id] = concepts
+            prereqs = course_payload.get("prerequisites") or []
+            if isinstance(prereqs, str):
+                prereqs = [p.strip() for p in prereqs.replace("，", ",").split(",") if p.strip()]
+            for pre in prereqs:
+                for c in concepts[:3]:
+                    edge = (str(pre), str(c))
+                    if edge not in self.dataset.prerequisite_edges:
+                        self.dataset.prerequisite_edges.append(edge)
+
+        # Refresh hybrid retriever and EASE reranker incrementally in-memory (<30ms)
+        self.retriever = HybridRetriever(
+            self.dataset.course_text,
+            self.dataset.course_meta,
+            self.dataset.prerequisite_edges,
+            dense_model=None,
+            course_concepts=self.dataset.course_concepts,
+            decay=0.3,
+            max_path_length=2,
+            cache_size=1024,
+        )
+        self.ease_reranker = EaseMultiObjectiveReranker(
+            course_ids=sorted(self.dataset.course_meta.keys()),
+            sequences=self.dataset.sequences,
+            course_concepts=self.dataset.course_concepts,
+            l2_reg=50.0,
+        )
+        return {
+            "synced": True,
+            "docId": doc_id,
+            "catalogCourses": len(self.dataset.course_meta),
+            "prerequisiteEdges": len(self.dataset.prerequisite_edges),
+            "easeFitted": self.ease_reranker.ease_fitted,
+        }
+
     def predict(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         """Execute DRAG-KP4SR sequential ranking and knowledge path inference."""
         started = time.perf_counter()

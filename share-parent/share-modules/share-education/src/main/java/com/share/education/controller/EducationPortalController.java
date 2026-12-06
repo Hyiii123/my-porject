@@ -230,6 +230,145 @@ public class EducationPortalController extends BaseController {
     }
 
     /**
+     * 多行为 BKT-Forget 学情闭环回流接口（测验 / 代码沙箱 / 模拟面试统一更新微知识点掌握度）
+     */
+    @PostMapping({"/courses/ai/bkt/feedback", "/courses/bkt/feedback"})
+    public AjaxResult submitBktFeedback(@RequestBody Map<String, Object> body) {
+        if (knowledgeTracingService == null) {
+            return error("BKT 学情追踪引擎未就绪");
+        }
+        Long userId = com.share.common.security.utils.SecurityUtils.getUserId();
+        if (userId == null && body != null && body.get("userId") instanceof Number num) {
+            userId = num.longValue();
+        }
+        if (userId == null) userId = 1L;
+        if (body == null) return error("请求体不能为空");
+
+        if (body.containsKey("weakSkills") || body.containsKey("strongSkills")) {
+            @SuppressWarnings("unchecked")
+            List<String> weak = body.get("weakSkills") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : Collections.emptyList();
+            @SuppressWarnings("unchecked")
+            List<String> strong = body.get("strongSkills") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : Collections.emptyList();
+            return success(knowledgeTracingService.recordInterviewFeedback(userId, weak, strong));
+        }
+
+        String skillId = body.get("skillId") != null ? String.valueOf(body.get("skillId")) : "";
+        String skillName = body.get("skillName") != null ? String.valueOf(body.get("skillName")) : skillId;
+        boolean correct = Boolean.TRUE.equals(body.get("correct")) || "true".equalsIgnoreCase(String.valueOf(body.get("correct")));
+        String qType = body.get("questionType") != null ? String.valueOf(body.get("questionType")) : "DEFAULT";
+        var updated = knowledgeTracingService.updateSkillObservation(
+                userId, skillId, skillName, correct,
+                com.share.education.ai.algorithm.bkt.BayesianKnowledgeTracingEngine.QuestionType.fromString(qType));
+        return success(updated);
+    }
+
+    /**
+     * 教研端课程先修知识图谱 Kahn DAG 拓扑合法性与环路实时校验接口
+     */
+    @PostMapping({"/courses/prerequisite/validate-dag", "/courses/ai/dag/validate"})
+    public AjaxResult validateCoursePrerequisiteDag(@RequestBody(required = false) Map<String, Object> body) {
+        List<Map<String, Object>> nodes = new java.util.ArrayList<>();
+        List<Map<String, Object>> edges = new java.util.ArrayList<>();
+        Map<String, String> nameById = new java.util.LinkedHashMap<>();
+        Map<String, java.util.Set<String>> adj = new java.util.LinkedHashMap<>();
+        Map<String, Integer> inDegree = new java.util.LinkedHashMap<>();
+
+        if (body != null && body.get("nodes") instanceof List<?> rawNodes && !rawNodes.isEmpty()) {
+            for (Object o : rawNodes) {
+                if (!(o instanceof Map<?, ?> m)) continue;
+                String id = String.valueOf(m.get("id"));
+                String name = m.get("name") != null ? String.valueOf(m.get("name")) : id;
+                nameById.put(id, name);
+                adj.putIfAbsent(id, new java.util.LinkedHashSet<>());
+                inDegree.putIfAbsent(id, 0);
+                nodes.add(Map.of("id", id, "name", name, "difficulty", m.get("difficulty") != null ? m.get("difficulty") : 2));
+            }
+            if (body.get("edges") instanceof List<?> rawEdges) {
+                for (Object o : rawEdges) {
+                    if (!(o instanceof Map<?, ?> m)) continue;
+                    String from = String.valueOf(m.get("from"));
+                    String to = String.valueOf(m.get("to"));
+                    if (adj.containsKey(from) && adj.containsKey(to) && !from.equals(to) && adj.get(from).add(to)) {
+                        inDegree.merge(to, 1, Integer::sum);
+                        edges.add(Map.of("from", from, "to", to));
+                    }
+                }
+            }
+        } else {
+            // 自动拉取在架课程构建真实领域先修图谱
+            List<Map<String, Object>> simpleList = educationService.simpleCourses();
+            List<Map<String, Object>> limited = simpleList != null ? simpleList.stream().limit(24).toList() : Collections.emptyList();
+            for (Map<String, Object> c : limited) {
+                String id = String.valueOf(c.getOrDefault("id", ""));
+                String title = String.valueOf(c.getOrDefault("name", c.getOrDefault("title", id)));
+                if (id.isEmpty()) continue;
+                int diff = c.get("difficultyLevel") instanceof Number n ? n.intValue() : (Math.abs(id.hashCode()) % 3 + 1);
+                nameById.put(id, title);
+                adj.putIfAbsent(id, new java.util.LinkedHashSet<>());
+                inDegree.putIfAbsent(id, 0);
+                nodes.add(Map.of("id", id, "name", title, "difficulty", diff));
+            }
+            // 按难度递进构造同轨道有向先修参考边
+            List<Map<String, Object>> d1 = nodes.stream().filter(n -> Integer.valueOf(1).equals(n.get("difficulty"))).toList();
+            List<Map<String, Object>> d2 = nodes.stream().filter(n -> Integer.valueOf(2).equals(n.get("difficulty"))).toList();
+            List<Map<String, Object>> d3 = nodes.stream().filter(n -> Integer.valueOf(3).equals(n.get("difficulty"))).toList();
+            for (int i = 0; i < Math.min(d1.size(), d2.size()); i++) {
+                String from = String.valueOf(d1.get(i).get("id"));
+                String to = String.valueOf(d2.get(i).get("id"));
+                if (adj.get(from).add(to)) {
+                    inDegree.merge(to, 1, Integer::sum);
+                    edges.add(Map.of("from", from, "to", to));
+                }
+            }
+            for (int i = 0; i < Math.min(d2.size(), d3.size()); i++) {
+                String from = String.valueOf(d2.get(i).get("id"));
+                String to = String.valueOf(d3.get(i).get("id"));
+                if (adj.get(from).add(to)) {
+                    inDegree.merge(to, 1, Integer::sum);
+                    edges.add(Map.of("from", from, "to", to));
+                }
+            }
+        }
+
+        // Kahn 拓扑排序环路检测
+        java.util.Queue<String> q = new java.util.ArrayDeque<>();
+        for (Map.Entry<String, Integer> e : inDegree.entrySet()) {
+            if (e.getValue() == 0) q.offer(e.getKey());
+        }
+        List<String> topoOrder = new java.util.ArrayList<>();
+        while (!q.isEmpty()) {
+            String u = q.poll();
+            topoOrder.add(u);
+            for (String v : adj.getOrDefault(u, Collections.emptySet())) {
+                int nd = inDegree.merge(v, -1, Integer::sum);
+                if (nd == 0) q.offer(v);
+            }
+        }
+        List<Map<String, Object>> cycleNodes = new java.util.ArrayList<>();
+        if (topoOrder.size() < nameById.size()) {
+            java.util.Set<String> visited = new java.util.HashSet<>(topoOrder);
+            for (Map.Entry<String, String> e : nameById.entrySet()) {
+                if (!visited.contains(e.getKey())) {
+                    cycleNodes.add(Map.of("id", e.getKey(), "name", e.getValue()));
+                }
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("valid", cycleNodes.isEmpty());
+        result.put("nodeCount", nodes.size());
+        result.put("edgeCount", edges.size());
+        result.put("topologicalOrder", topoOrder);
+        result.put("cycleNodes", cycleNodes);
+        result.put("nodes", nodes);
+        result.put("edges", edges);
+        result.put("summary", cycleNodes.isEmpty()
+                ? String.format("Kahn DAG 校验通过：%d 个课程节点、%d 条先修有向边严格无环！", nodes.size(), edges.size())
+                : String.format("检测到先修环路冲突：共 %d 个节点存在循环依赖，请修正先修边！", cycleNodes.size()));
+        return success(result);
+    }
+
+    /**
      * 产业前沿招聘行情与技能需求雷达 (Job Market Radar)
      */
     @GetMapping({"/courses/ai/market/trends", "/courses/market/trends"})

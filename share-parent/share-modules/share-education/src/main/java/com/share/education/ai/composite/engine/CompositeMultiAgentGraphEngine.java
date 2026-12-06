@@ -39,6 +39,8 @@ public class CompositeMultiAgentGraphEngine {
     private final ConsensusArbiterNode consensusArbiterNode;
     private final ExplanationSynthesisNode explanationSynthesisNode;
     private final AgentEvaluationService evalService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.share.education.ai.client.ThirdPartyAiClient aiClient;
 
     private final ExecutorService streamExecutor = Executors.newFixedThreadPool(
         Math.max(4, Runtime.getRuntime().availableProcessors() * 2),
@@ -267,6 +269,20 @@ public class CompositeMultiAgentGraphEngine {
                     : "首席仲裁者宣布：多方博弈圆满达成 100% 共识，正式签署交付！";
                 sendTurnEvent(emitter, AgentReasoningEvent.of("CONSENSUS_SEALED", "ConsensusArbiterAgent", 6,
                     consensusMsg, state.getConsensusSummary(), 10L), isCompleted);
+
+                if (isCompleted.get()) return;
+                // STEP 10.5: 真正逐字 Token 流式总结推送 (Spring AI ChatClient.stream() / 平滑分片兜底)
+                String streamFallback = String.format(
+                    "已基于【%s】胜任力模型完成 DRAG-KP4SR 动态前沿召回与 EASE-MO 多目标重排，4 阶段路线经 Kahn DAG 拓扑核验零倒置，现交付完整可复核学习方案。",
+                    state.getIntendedRole());
+                if (aiClient != null) {
+                    aiClient.streamGenerate(
+                        "你是职业教育智能导学首席总结助手，请用不超过60字凝练总结本次4阶段学习路线亮点。",
+                        "目标岗位：" + state.getIntendedRole() + "，质检分：" + (state.getCriticReport() != null ? state.getCriticReport().getOverallScore() : 100),
+                        streamFallback,
+                        delta -> sendTurnEvent(emitter, AgentReasoningEvent.of("TOKEN_DELTA", "SpringAiStream", 6, delta, null, 0L), isCompleted)
+                    );
+                }
 
                 if (isCompleted.get()) return;
                 // STEP 11: 方案合成与交付

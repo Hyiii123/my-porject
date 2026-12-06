@@ -1749,17 +1749,42 @@ onBeforeUnmount(() => {
   margin-left: 10px;
 }
 
-/* 移动端响应式自适应 */
+/* 移动端响应式自适应 (H5 手机看课与刷题适配) */
 @media (max-width: 900px) {
+  .learning-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px !important;
+  }
+  .learning-header .course-name {
+    font-size: 14px !important;
+    max-width: 210px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .learning-content {
     flex-direction: column !important;
+    padding: 10px !important;
   }
   .catalog-section {
     width: 100% !important;
-    margin-top: 20px;
+    margin-top: 16px;
   }
   .video-player {
-    height: 240px !important;
+    height: 220px !important;
+  }
+  .video-extra-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .video-extra-bar .wm-tip {
+    display: none;
+  }
+  .course-meta {
+    flex-wrap: wrap;
+    gap: 8px !important;
   }
   .sandbox-toolbar {
     flex-direction: column !important;

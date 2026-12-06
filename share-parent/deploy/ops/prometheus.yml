@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: 'zhiwen-gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['gateway:18080']
+
+  - job_name: 'zhiwen-education'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['education:9210']
+
+  - job_name: 'zhiwen-trade'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['trade:9211']
+
+  - job_name: 'zhiwen-customer'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['customer:9206']

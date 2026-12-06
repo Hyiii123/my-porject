@@ -83,6 +83,23 @@ class TestEaseMoAndTraceOffline(unittest.TestCase):
         self.assertFalse(rep3["verified"])
         self.assertFalse(rep3["stageContractValid"])
 
+    def test_catalog_course_hot_sync(self):
+        before_courses = len(self.holder.dataset.course_meta)
+        before_edges = len(self.holder.dataset.prerequisite_edges)
+        sync_res = self.holder.sync_course({
+            "courseId": 99001,
+            "title": "云原生服务网格与eBPF可观测性实战",
+            "field": "云计算与云原生",
+            "skills": ["eBPF", "Istio", "Prometheus"],
+            "prerequisites": ["Linux内核基础"],
+            "description": "面向生产级云原生平台的零侵入可观测性实战课程",
+        })
+        self.assertTrue(sync_res["synced"])
+        self.assertEqual(sync_res["docId"], "C_BUS_99001")
+        self.assertGreaterEqual(sync_res["catalogCourses"], before_courses + 1)
+        self.assertGreaterEqual(sync_res["prerequisiteEdges"], before_edges + 1)
+        self.assertTrue(sync_res["easeFitted"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

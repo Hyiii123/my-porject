@@ -116,6 +116,7 @@ class DragRecommendHandler(BaseHTTPRequestHandler):
             "/api/v1/recommend/rank",
             "/recommend/predict",
             "/api/recommend/verify-trace",
+            "/api/recommend/catalog/sync",
         }:
             try:
                 body = self._read_body_safely()
@@ -143,6 +144,12 @@ class DragRecommendHandler(BaseHTTPRequestHandler):
                 trace_obj = payload.get("traceJson", payload) if isinstance(payload, dict) else payload
                 report = TraceJsonV1Auditor.verify_trace(trace_obj)
                 self._send_json(HTTPStatus.OK, {"code": 200, "data": report})
+                return
+
+            if path == "/api/recommend/catalog/sync":
+                holder = DragModelHolder.get_instance()
+                sync_res = holder.sync_course(payload if isinstance(payload, dict) else {})
+                self._send_json(HTTPStatus.OK, {"code": 200, "data": sync_res})
                 return
 
             try:

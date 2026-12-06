@@ -112,22 +112,32 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
     }
 
     /**
-     * 校验用户是否已购买/已拥有该课程 (避免重复加入购物车或重复下单)
+     * 校验用户是否已购买/已拥有该课程 (按 user_id 覆盖索引先行过滤，彻底消除热门课全表拉取 OOM 隐患)
      */
     private boolean hasPurchasedCourse(Long userId, Long courseId) {
         if (userId == null || courseId == null) {
             return false;
         }
-        List<TrOrderItem> items = itemMapper.selectList(new LambdaQueryWrapper<TrOrderItem>()
-                .eq(TrOrderItem::getCourseId, courseId));
-        if (items.isEmpty()) {
+        // 1. 先按 user_id + order_status 命中 idx_order_user_status_time 仅取当前用户已支付订单 ID
+        List<TrOrder> userPaidOrders = orderMapper.selectList(new LambdaQueryWrapper<TrOrder>()
+                .select(TrOrder::getId)
+                .eq(TrOrder::getUserId, userId)
+                .in(TrOrder::getOrderStatus, Arrays.asList(1, 2, 4)));
+        if (userPaidOrders == null || userPaidOrders.isEmpty()) {
             return false;
         }
-        List<Long> orderIds = items.stream().map(TrOrderItem::getOrderId).distinct().toList();
-        Long count = orderMapper.selectCount(new LambdaQueryWrapper<TrOrder>()
-                .eq(TrOrder::getUserId, userId)
-                .in(TrOrder::getOrderStatus, Arrays.asList(1, 2))
-                .in(TrOrder::getId, orderIds));
+        List<Long> userOrderIds = userPaidOrders.stream()
+                .map(TrOrder::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (userOrderIds.isEmpty()) {
+            return false;
+        }
+        // 2. 仅在当前用户的有限订单集合内校验是否包含目标课程
+        Long count = itemMapper.selectCount(new LambdaQueryWrapper<TrOrderItem>()
+                .eq(TrOrderItem::getCourseId, courseId)
+                .in(TrOrderItem::getOrderId, userOrderIds));
         return count != null && count > 0;
     }
 

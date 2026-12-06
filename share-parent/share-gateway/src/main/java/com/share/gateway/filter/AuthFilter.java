@@ -22,6 +22,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.util.concurrent.TimeUnit;
 import io.jsonwebtoken.Claims;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import reactor.core.publisher.Mono;
 
 /**
@@ -38,16 +39,30 @@ public class AuthFilter implements GlobalFilter, Ordered
     @Autowired
     private IgnoreWhiteProperties ignoreWhite;
 
+    public static final String TOKEN_EVICT_CHANNEL = "auth:token:evict";
+
     @Autowired
     private RedisService redisService;
 
+    @Autowired(required = false)
+    private StringRedisTemplate stringRedisTemplate;
+
     /**
-     * 网关层 L1 鉴权令牌本地极速缓存（10秒 TTL，容量 10000），消除高并发下 Netty EventLoop 对 Redis hasKey 的同步阻塞
+     * 网关层 L1 鉴权令牌本地极速缓存（5秒短 TTL + Redis Pub/Sub 跨节点实时驱逐，消除登出/封号延迟窗口）
      */
     private final Cache<String, Boolean> tokenLoginCache = Caffeine.newBuilder()
             .maximumSize(10000)
-            .expireAfterWrite(10, TimeUnit.SECONDS)
+            .expireAfterWrite(5, TimeUnit.SECONDS)
             .build();
+
+    public void evictLocalToken(String tokenKey)
+    {
+        if (StringUtils.isNotEmpty(tokenKey))
+        {
+            tokenLoginCache.invalidate(tokenKey);
+            log.info("[AuthFilter] 收到令牌即时驱逐信号，已清除 L1 缓存: {}", tokenKey);
+        }
+    }
 
 
     @Override
@@ -63,6 +78,31 @@ public class AuthFilter implements GlobalFilter, Ordered
         removeHeader(mutate, SecurityConstants.USER_KEY);
 
         String url = request.getURI().getPath();
+        // 即使登出/强退/封号接口在白名单内，也必须即时驱逐 L1 缓存并广播跨节点 Pub/Sub 失效信号
+        if (url.contains("/logout") || url.contains("/forceLogout") || url.contains("/changeStatus"))
+        {
+            String rawToken = getToken(request);
+            if (StringUtils.isNotEmpty(rawToken))
+            {
+                Claims evictClaims = JwtUtils.parseToken(rawToken);
+                if (evictClaims != null)
+                {
+                    String evictKey = getTokenKey(JwtUtils.getUserKey(evictClaims));
+                    tokenLoginCache.invalidate(evictKey);
+                    if (stringRedisTemplate != null)
+                    {
+                        try
+                        {
+                            stringRedisTemplate.convertAndSend(TOKEN_EVICT_CHANNEL, evictKey);
+                        }
+                        catch (Exception ex)
+                        {
+                            log.debug("[AuthFilter] 广播令牌驱逐消息异常: {}", ex.getMessage());
+                        }
+                    }
+                }
+            }
+        }
         // 跳过不需要验证的路径
         if (StringUtils.matches(url, ignoreWhite.getWhites()))
         {
@@ -80,10 +120,6 @@ public class AuthFilter implements GlobalFilter, Ordered
         }
         String userkey = JwtUtils.getUserKey(claims);
         String tokenKey = getTokenKey(userkey);
-        if (url.contains("/logout"))
-        {
-            tokenLoginCache.invalidate(tokenKey);
-        }
         Boolean islogin = tokenLoginCache.getIfPresent(tokenKey);
         if (islogin == null)
         {

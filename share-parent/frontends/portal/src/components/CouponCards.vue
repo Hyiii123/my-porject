@@ -18,7 +18,8 @@
 </div>
 </template>
 <script setup>
-import moment from 'moment';
+import dayjs from 'dayjs';
+const moment = dayjs;
 
 const formatDiscountRate = (val) => {
   if (!val) return 0;

@@ -26,7 +26,9 @@
 import { ref, onMounted } from 'vue';
 import { ElMessage } from "element-plus";
 import { getSignRecords } from "@/api/class.js";
-import moment from 'moment';
+import dayjs from 'dayjs';
+const moment = dayjs;
+const isoWeekday = (d) => dayjs(d).day() || 7;
 // 接收父组件数据
 const props = defineProps({
   data:{
@@ -49,7 +51,7 @@ function getMounthDay(day){
   const arr = []
   // 计算本月一号 和最后一天 及一号是周几
   const startDay = moment().startOf('month').format("YYYY-MM-DD") // 本月第一天
-  const startDayWeek = Number(moment(startDay).format('E')) // 第一天是周几
+  const startDayWeek = isoWeekday(startDay) // 第一天是周几 (ISO 1..7)
   const monthDay = moment().daysInMonth() // 
   // 计算当前月份日历的所有展示天总数
   const n = monthDay + (startDayWeek <= 6 ? startDayWeek+1 : 1);
@@ -58,7 +60,7 @@ function getMounthDay(day){
     const date = moment(startDay).subtract(startDayWeek - i , 'd').format('YYYY-MM-DD')
     arr.push({
       date,
-      week: week[7 - Number(moment(date).format('E'))],
+      week: week[7 - isoWeekday(date)],
       isRecords: signData.value.includes(date) ? 1 : (moment(date).isAfter(moment(day), 'day') ? 99 : 0) // 0是未打卡 1是已经打卡 99是未开始
     })
   }

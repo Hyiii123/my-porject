@@ -1,0 +1,42 @@
+# 可选轻量级可观测性监控栈 (~220MB 总内存，按需启用，不挤占 2C8G 业务主栈)
+# 启动方式：docker compose -f docker-compose.yml -f deploy/ops/docker-compose.monitor.yml up -d prometheus grafana
+services:
+  prometheus:
+    image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/prom/prometheus:v2.53.0
+    container_name: zhiwen-prometheus
+    restart: unless-stopped
+    mem_limit: 160m
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=7d'
+      - '--storage.tsdb.retention.size=512MB'
+    ports:
+      - "127.0.0.1:19090:9090"
+    volumes:
+      - ./deploy/ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-net
+
+  grafana:
+    image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/grafana/grafana-oss:11.1.0
+    container_name: zhiwen-grafana
+    restart: unless-stopped
+    mem_limit: 160m
+    ports:
+      - "127.0.0.1:13000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: "${TJ_GRAFANA_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${TJ_GRAFANA_PASSWORD:-ZhiwenMonitor@2026}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-net

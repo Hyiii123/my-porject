@@ -21,34 +21,82 @@ public class BayesianKnowledgeTracingEngine {
     public static final double STRUGGLING_THRESHOLD = 0.50;// 薄弱卡点阈值
 
     /**
-     * 根据单次作答结果更新掌握度后验概率
-     *
-     * @param currentPrior 当前掌握度先验概率 P(L_{t-1})
-     * @param correct      本次作答是否正确 (true: 正确, false: 错误)
-     * @return 更新后的知识点掌握概率 P(L_t)
+     * 分题型认知参数档案 (BKT-MultiType)：区分选择题高猜对率与编程/面试低猜对率
+     */
+    public enum QuestionType {
+        CHOICE(0.22, 0.07, 0.16),
+        CODING(0.04, 0.10, 0.22),
+        INTERVIEW(0.08, 0.09, 0.20),
+        ESSAY(0.10, 0.09, 0.18),
+        DEFAULT(DEFAULT_P_G, DEFAULT_P_S, DEFAULT_P_T);
+
+        public final double pG;
+        public final double pS;
+        public final double pT;
+
+        QuestionType(double pG, double pS, double pT) {
+            this.pG = pG;
+            this.pS = pS;
+            this.pT = pT;
+        }
+
+        public static QuestionType fromString(String raw) {
+            if (raw == null || raw.isBlank()) return DEFAULT;
+            String up = raw.trim().toUpperCase();
+            for (QuestionType qt : values()) {
+                if (qt.name().equals(up)) return qt;
+            }
+            if (up.contains("CODE") || up.contains("SANDBOX")) return CODING;
+            if (up.contains("INTERVIEW")) return INTERVIEW;
+            if (up.contains("CHOICE") || up.contains("QUIZ")) return CHOICE;
+            return DEFAULT;
+        }
+    }
+
+    /**
+     * BKT-Forget 艾宾浩斯时间衰减先验修正：P'(L_{t-1}) = max(0.05, P(L_{t-1}) * exp(-Δt / S))
+     */
+    public double applyForgettingDecay(double prior, double daysSinceLastPractice, int attemptCount) {
+        double safePrior = Math.max(0.01, Math.min(0.99, prior <= 0.0 ? DEFAULT_P_L0 : prior));
+        if (daysSinceLastPractice <= 0.5) {
+            return safePrior;
+        }
+        double stabilityDays = Math.max(7.0, 14.0 + 4.0 * Math.min(Math.max(attemptCount, 0), 10));
+        double decayed = safePrior * Math.exp(-daysSinceLastPractice / stabilityDays);
+        return Math.round(Math.max(0.05, Math.min(0.99, decayed)) * 1000.0) / 1000.0;
+    }
+
+    /**
+     * 根据单次作答结果更新掌握度后验概率 (向后兼容默认参数)
      */
     public double updateMastery(double currentPrior, boolean correct) {
-        double prior = Math.max(0.01, Math.min(0.99, currentPrior <= 0.0 ? DEFAULT_P_L0 : currentPrior));
-        double pG = DEFAULT_P_G;
-        double pS = DEFAULT_P_S;
-        double pT = DEFAULT_P_T;
+        return updateMastery(currentPrior, correct, 0.0, 1, QuestionType.DEFAULT);
+    }
+
+    /**
+     * 融合艾宾浩斯遗忘衰减与分题型参数的 BKT-Forget 后验更新
+     */
+    public double updateMastery(double currentPrior, boolean correct, double daysSinceLastPractice,
+                                int attemptCount, QuestionType type) {
+        QuestionType qt = type != null ? type : QuestionType.DEFAULT;
+        double prior = applyForgettingDecay(currentPrior, daysSinceLastPractice, attemptCount);
+        double pG = qt.pG;
+        double pS = qt.pS;
+        double pT = qt.pT;
 
         double posteriorGivenObs;
         if (correct) {
-            // P(L_{t-1} | obs=1) = (P(L_{t-1}) * (1 - P(S))) / (P(L_{t-1}) * (1 - P(S)) + (1 - P(L_{t-1})) * P(G))
             double numerator = prior * (1.0 - pS);
             double denominator = numerator + ((1.0 - prior) * pG);
             posteriorGivenObs = denominator > 0.0 ? numerator / denominator : prior;
         } else {
-            // P(L_{t-1} | obs=0) = (P(L_{t-1}) * P(S)) / (P(L_{t-1}) * P(S) + (1 - P(L_{t-1})) * (1 - P(G)))
             double numerator = prior * pS;
             double denominator = numerator + ((1.0 - prior) * (1.0 - pG));
             posteriorGivenObs = denominator > 0.0 ? numerator / denominator : prior;
         }
 
-        // P(L_t) = P(L_{t-1} | obs) + (1 - P(L_{t-1} | obs)) * P(T)
         double updatedMastery = posteriorGivenObs + ((1.0 - posteriorGivenObs) * pT);
-        // 关键防御 (BKT Degeneracy Defense)：作答错误时，掌握度严禁发生反向暴涨超过初始先验
+        // BKT Degeneracy Defense：作答错误时，掌握度严禁反向暴涨
         if (!correct && updatedMastery >= prior) {
             updatedMastery = Math.min(prior * 0.85, posteriorGivenObs);
         }

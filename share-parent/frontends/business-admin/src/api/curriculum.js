@@ -1,4 +1,11 @@
 import request from "@/utils/request.js";
+// 教研端课程先修知识图谱 Kahn DAG 环路校验
+export const validateCourseDag = (data = {}) =>
+  request({
+    url: `/cs/courses/prerequisite/validate-dag`,
+    method: "post",
+    data,
+  });
 // 获取课程分类列表
 export const getCurriculumType = (params) =>
   request({

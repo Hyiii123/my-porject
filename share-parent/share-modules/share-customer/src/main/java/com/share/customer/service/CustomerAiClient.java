@@ -8,9 +8,13 @@ import com.share.customer.domain.CustomerAiConfig;
 import com.share.customer.domain.CustomerMessage;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
@@ -33,6 +37,21 @@ import org.springframework.web.client.RestTemplate;
 public class CustomerAiClient {
     private static final Logger log = LoggerFactory.getLogger(CustomerAiClient.class);
     private static final String SECRET_KEY = "customer:ai:secret";
+    private static final long CIRCUIT_BREAKER_DURATION_MS = 20_000L;
+    private static final long RAW_CACHE_TTL_MS = 10 * 60 * 1000L;
+    private static final int MAX_RAW_CACHE_SIZE = 500;
+
+    private final AtomicLong circuitBreakerOpenUntil = new AtomicLong(0L);
+    private final Semaphore concurrencyPermits = new Semaphore(3, true);
+    private record RawCacheItem(String content, long expireAt) {}
+    private final Map<String, RawCacheItem> rawPromptCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(128, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, RawCacheItem> eldest) {
+                    return size() > MAX_RAW_CACHE_SIZE;
+                }
+            }
+    );
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
@@ -66,6 +85,10 @@ public class CustomerAiClient {
         if (config == null || !Integer.valueOf(1).equals(config.getEnabled())) {
             return null;
         }
+        if (System.currentTimeMillis() < circuitBreakerOpenUntil.get()) {
+            log.warn("客服 AI 熔断保护窗口生效中，立即降级至本地知识库");
+            return null;
+        }
         String secret = resolveSecret(config, requestApiKey);
         if (secret == null || secret.isBlank()) {
             return null;
@@ -76,45 +99,76 @@ public class CustomerAiClient {
             return null;
         }
 
-        Map<String, Object> requestBody = buildRequest(config, history, userMessage);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-        headers.setBearerAuth(secret);
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
-        int retryCount = Math.min(Math.max(config.getMaxRetries() == null ? 0 : config.getMaxRetries(), 0), 3);
-        for (int attempt = 0; attempt <= retryCount; attempt++) {
-            try {
-                ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-                if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                    AiReply reply = parseReply(response.getBody(), config.getModel());
-                    if (reply != null && reply.getContent() != null && !reply.getContent().isBlank()) {
-                        return reply;
-                    }
-                    log.warn("第三方 AI 返回成功但没有可识别的文本内容");
-                    return null;
-                }
-                log.warn("第三方 AI 返回非成功状态: {}", response.getStatusCode().value());
-            } catch (RuntimeException ex) {
-                log.warn("调用第三方 Pixel AI 失败，第{}次尝试", attempt + 1, ex);
-            }
-            if (attempt < retryCount) {
-                try {
-                    Thread.sleep(200L * (attempt + 1));
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return null;
-                }
-            }
+        boolean acquired = false;
+        try {
+            acquired = concurrencyPermits.tryAcquire(2500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return null;
         }
-        return null;
+        if (!acquired) {
+            log.warn("客服 AI 超过并发等待阈值(2500ms)，平滑降级至本地知识库");
+            return null;
+        }
+
+        try {
+            Map<String, Object> requestBody = buildRequest(config, history, userMessage);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+            headers.setBearerAuth(secret);
+            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
+            int retryCount = Math.min(Math.max(config.getMaxRetries() == null ? 0 : config.getMaxRetries(), 0), 1);
+            boolean failedAll = true;
+            for (int attempt = 0; attempt <= retryCount; attempt++) {
+                try {
+                    ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+                    if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                        AiReply reply = parseReply(response.getBody(), config.getModel());
+                        if (reply != null && reply.getContent() != null && !reply.getContent().isBlank()) {
+                            return reply;
+                        }
+                        log.warn("第三方 AI 返回成功但没有可识别的文本内容");
+                        failedAll = false;
+                        return null;
+                    }
+                    log.warn("第三方 AI 返回非成功状态: {}", response.getStatusCode().value());
+                    if (response.getStatusCode().value() == 429) {
+                        break; // 429 限流不空等，直接触发熔断
+                    }
+                } catch (RuntimeException ex) {
+                    log.warn("调用第三方 Pixel AI 失败，第{}次尝试: {}", attempt + 1, ex.getMessage());
+                    if (ex.getMessage() != null && (ex.getMessage().contains("429") || ex.getMessage().contains("timed out"))) {
+                        break;
+                    }
+                }
+            }
+            if (failedAll) {
+                circuitBreakerOpenUntil.set(System.currentTimeMillis() + CIRCUIT_BREAKER_DURATION_MS);
+                log.warn("客服 AI 触发 20 秒原子快速熔断，保护客服微服务线程池");
+            }
+            return null;
+        } finally {
+            concurrencyPermits.release();
+        }
     }
 
     /**
-     * 执行原始单次 Prompt 对话（用于模拟面试出题、追问、代码审计与报告生成）。
+     * 执行原始单次 Prompt 对话（集成有界 LRU 缓存、并发信号量与 20 秒原子熔断）。
      */
     public String askRaw(CustomerAiConfig config, String systemPrompt, String userMessage) {
         if (config == null || !Integer.valueOf(1).equals(config.getEnabled())) {
+            return null;
+        }
+        String cacheKey = (config.getModel() != null ? config.getModel() : "") + "|||"
+                + (systemPrompt != null ? systemPrompt : "") + "|||"
+                + (userMessage != null ? userMessage : "");
+        RawCacheItem cached = rawPromptCache.get(cacheKey);
+        if (cached != null && System.currentTimeMillis() < cached.expireAt()) {
+            return cached.content();
+        }
+        if (System.currentTimeMillis() < circuitBreakerOpenUntil.get()) {
+            log.warn("客服/面试 AI 处于 20 秒熔断保护窗口，立即降级至本地引擎");
             return null;
         }
         String secret = resolveSecret(config, null);
@@ -127,68 +181,74 @@ public class CustomerAiClient {
             return null;
         }
 
-        Map<String, Object> requestBody = new LinkedHashMap<>();
-        requestBody.put("model", config.getModel() != null ? config.getModel() : "gpt-5.6-luna");
-        List<Map<String, String>> messages = new ArrayList<>();
-        if (systemPrompt != null && !systemPrompt.isBlank()) {
-            Map<String, String> sys = new LinkedHashMap<>();
-            sys.put("role", "system");
-            sys.put("content", systemPrompt);
-            messages.add(sys);
+        boolean acquired = false;
+        try {
+            acquired = concurrencyPermits.tryAcquire(2500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return null;
         }
-        Map<String, String> user = new LinkedHashMap<>();
-        user.put("role", "user");
-        user.put("content", userMessage);
-        messages.add(user);
-
-        String endpoint = config.getEndpointPath() == null ? "" : config.getEndpointPath().toLowerCase();
-        if (endpoint.contains("chat/completions")) {
-            requestBody.put("messages", messages);
-        } else {
-            requestBody.put("input", messages);
-            requestBody.put("instructions", systemPrompt);
+        if (!acquired) {
+            log.warn("客服/面试 AI 超过并发保护阈值(2500ms)，平滑降级");
+            return null;
         }
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-        headers.setBearerAuth(secret);
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
+        try {
+            Map<String, Object> requestBody = new LinkedHashMap<>();
+            requestBody.put("model", config.getModel() != null ? config.getModel() : "gpt-5.6-luna");
+            List<Map<String, String>> messages = new ArrayList<>();
+            if (systemPrompt != null && !systemPrompt.isBlank()) {
+                Map<String, String> sys = new LinkedHashMap<>();
+                sys.put("role", "system");
+                sys.put("content", systemPrompt);
+                messages.add(sys);
+            }
+            Map<String, String> user = new LinkedHashMap<>();
+            user.put("role", "user");
+            user.put("content", userMessage);
+            messages.add(user);
 
-        int retryCount = Math.min(Math.max(config.getMaxRetries() == null ? 0 : config.getMaxRetries(), 0), 2);
+            String endpoint = config.getEndpointPath() == null ? "" : config.getEndpointPath().toLowerCase();
+            if (endpoint.contains("chat/completions")) {
+                requestBody.put("messages", messages);
+            } else {
+                requestBody.put("input", messages);
+                requestBody.put("instructions", systemPrompt);
+            }
 
-        // 让 DB cs_ai_config.timeout_ms 真正生效：创建 per-request RestTemplate
-        RestTemplate rt = this.restTemplate;
-        if (config.getTimeoutMs() != null && config.getTimeoutMs() > 0) {
-            org.springframework.http.client.SimpleClientHttpRequestFactory factory =
-                    new org.springframework.http.client.SimpleClientHttpRequestFactory();
-            factory.setConnectTimeout(Math.min(config.getTimeoutMs(), 10000));
-            factory.setReadTimeout(config.getTimeoutMs());
-            rt = new RestTemplate(factory);
-        }
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+            headers.setBearerAuth(secret);
+            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
 
-        for (int attempt = 0; attempt <= retryCount; attempt++) {
+            RestTemplate rt = this.restTemplate;
+            if (config.getTimeoutMs() != null && config.getTimeoutMs() > 0) {
+                org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                        new org.springframework.http.client.SimpleClientHttpRequestFactory();
+                factory.setConnectTimeout(Math.min(config.getTimeoutMs(), 8000));
+                factory.setReadTimeout(config.getTimeoutMs());
+                rt = new RestTemplate(factory);
+            }
+
             try {
                 ResponseEntity<String> response = rt.postForEntity(url, entity, String.class);
                 if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                     AiReply reply = parseReply(response.getBody(), config.getModel());
                     if (reply != null && reply.getContent() != null && !reply.getContent().isBlank()) {
-                        return reply.getContent().trim();
+                        String clean = reply.getContent().trim();
+                        rawPromptCache.put(cacheKey, new RawCacheItem(clean, System.currentTimeMillis() + RAW_CACHE_TTL_MS));
+                        return clean;
                     }
                 }
             } catch (Exception ex) {
-                log.warn("调用 Pixel AI askRaw 异常 (尝试 {}): {}", attempt + 1, ex.getMessage());
+                log.warn("调用 Pixel AI askRaw 异常，触发 20 秒快速熔断: {}", ex.getMessage());
+                circuitBreakerOpenUntil.set(System.currentTimeMillis() + CIRCUIT_BREAKER_DURATION_MS);
             }
-            if (attempt < retryCount) {
-                try {
-                    Thread.sleep(200L * (attempt + 1));
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    return null;
-                }
-            }
+            return null;
+        } finally {
+            concurrencyPermits.release();
         }
-        return null;
     }
 
     private Map<String, Object> buildRequest(CustomerAiConfig config, List<CustomerMessage> history,

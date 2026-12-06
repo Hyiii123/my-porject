@@ -14,6 +14,31 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-06 15:55:00 - 全系统 9 项架构与体验深度优化全景交付：交易 OOM 根治、客服 AI 韧性升级、代码沙箱子进程隔离、Redis Pub/Sub 令牌秒级驱逐、真逐字 Token 流式推演、BKT-Forget 闭环、教研端 Kahn DAG 校验与新课热同步、2C8G 运维加固及前端 dayjs 瘦身与移动端适配 (9-Point Full-Stack Architecture, Security, AI & Ops Optimization Delivery)
+
+* **演进主题**：基于全系统架构审查报告，针对性能隐患、安全边界、多智能体交互深度、算法闭环、2C8G 运维容灾与移动端体验 9 大维度开展端到端深度治理，覆盖 `zhiwen-recommend`、`zhiwen-education`、`zhiwen-trade`、`zhiwen-customer`、`zhiwen-gateway`、`zhiwen-portal-ui`、`zhiwen-business-admin-ui` 共 7 个核心容器及 `docker-compose.yml` / `deploy/ops/`；严格遵循 Rule 1（隔离暂存构建 → 先云端逐个灰度部署与全项定向验证 → 零报错后回写本地并提交推送）与 Rule 2（285 KB 增量 JAR 字节码/子包补丁零构建串行滚动升级）。
+* **核心成果**：
+  1. **交易慢 SQL 与 OOM 风险根治 (`share-trade`)**：
+     - 重构 `TradeOrderServiceImpl.hasPurchasedCourse(userId, courseId)`，由拉取全平台 `TrOrderItem` 再内存过滤改为优先走 `idx_order_user_status_time` 索引仅查询当前用户已支付订单 ID 集合，彻底消除爆款课程下的全表扫描与 JVM OOM 隐患。
+  2. **客服 AI 韧性架构升级 (`share-customer`)**：
+     - 改造 `CustomerAiClient`：引入 20 秒原子快速熔断（429/超时即时熔断降级）、`Semaphore(3)` 并发信号量排队、500 条有界 LRU `askRaw` 语义缓存，移除阻塞线程的 `Thread.sleep` 重试循环；`CustomerAiClientTest` 6/6 离线单测通过。
+  3. **代码沙箱 OS 子进程物理隔离 (`share-agent`)**：
+     - 重构 `JavaSandboxRunner`：彻底废弃同进程 `ClassLoader` 与全局 `System.setOut` 劫持，改用独立受限 OS 子 JVM（`-Xmx64m -XX:ActiveProcessorCount=1` + 独立临时目录 + 异步双管道 64KB 截断防死锁 + 超时 `destroyForcibly` 强杀），单测验证正常执行、安全拦截与死循环强杀全通过。
+  4. **安全加固：网关 Redis Pub/Sub 令牌即时驱逐 + 内网端口收敛 (`share-gateway` + `docker-compose.yml`)**：
+     - `AuthFilter` 缩短 L1 Caffeine 缓存 TTL（10s → 5s），在 `/logout`、`/forceLogout`、`/changeStatus` 路径（置顶于白名单检查之前）主动失效 L1 并向 `auth:token:evict` 广播；新增 `TokenEvictionListenerConfig` 订阅频道，线上实测 `redis-cli PUBLISH auth:token:evict` 毫秒级触发 `[AuthFilter] 收到令牌即时驱逐信号`；
+     - `docker-compose.yml` 将全部 18 个内部中间件与非入口微服务端口绑定收敛至 `127.0.0.1:`，仅保留网关与 UI 入口暴露。
+  5. **真逐字 Token 流式推演 (`share-agent` + `share-education` + `frontends/portal`)**：
+     - `ThirdPartyAiClient.streamGenerate` 接入 Spring AI `ChatClient.stream().content()` 实时词元流（带平滑语义分片兜底）；`CompositeMultiAgentGraphEngine` 在 SSE 流中实时推送 `TOKEN_DELTA` 事件（线上实测单次推演实时流出 11 个 `TOKEN_DELTA` 帧），`AgentReasoningHUD.vue` 支持逐字动态拼接渲染。
+  6. **BKT-Forget 时间遗忘衰减与多行为闭环 (`share-agent` + `share-education`)**：
+     - `BayesianKnowledgeTracingEngine` 升级引入艾宾浩斯遗忘衰减先验与分题型参数（`CHOICE`/`CODING`/`INTERVIEW`），`KnowledgeTracingService` 新增 `recordInterviewFeedback`，`EducationPortalController` 开放 `POST /courses/ai/bkt/feedback` 统一闭环接口（线上 `CODING` 反馈实测掌握度动态跃升至 `0.968 MASTERED`）。
+  7. **新课热同步 + 教研端 Kahn DAG 环路检测可视化 (`recommend-service` + `share-education` + `frontends/business-admin`)**：
+     - `recommend-service` 新增 `sync_course` 与 `POST /api/recommend/catalog/sync`（线上实测动态写入 `C_BUS_99001` 并保持 `easeFitted: true`）；
+     - `EducationPortalController` 新增 `POST /courses/prerequisite/validate-dag` Kahn 拓扑环路校验接口（线上实测在架真实图谱 `valid: true`，三节点人工环路 `A→B→C→A` 精准拦截 `valid: false`）；业务管理端课程页新增「🔗 知识图谱 DAG 校验」分层 SVG 交互弹窗与一键环路模拟检测。
+  8. **2C8G 生产运维加固与自动备份 (`docker-compose.yml` + `deploy/ops/`)**：
+     - 为 22 个容器补齐精准 `mem_limit` 上限与 `json-file` 日志轮转（`20m × 3`）；落地每日自动备份脚本 `deploy/ops/backup_daily.sh`（MySQL 6 库热备 + Qdrant 快照 + 14 天滚动清理）并注册云端 `03:30` Crontab，同时提供按需启用的轻量监控栈 `deploy/ops/prometheus.yml` 与 `docker-compose.monitor.yml`。
+  9. **门户包体积瘦身与移动端 H5 适配 (`frontends/portal`)**：
+     - 全站 5 个门户组件全面以 `dayjs` 替代重型 `moment`，线上 `vendor-libs` 降至 **22.42 KiB（Gzip 8.68 KiB）** 且实测 `0` 处 `moment.js` 残留，无损保留 640 张课程封面媒资；为 `learning/index.vue` 与 `AgentReasoningHUD.vue` 补充 `@media (max-width: 768px)` 移动端 H5 响应式布局。
+
 ### 2026-12-06 15:10:00 - 答辩展示高光与全链路可复核升级交付：线上落地 EASE-MO 多目标重排与 TraceJSON-v1 哈希链审计、Spring AI ChatClient 主链路与熔断修复、12 赛道招聘雷达、30/30 语义意图分流及 Nginx 微缓存安全隔离 (Defense Highlight & Production Integrity Upgrade Delivery)
 
 * **演进主题**：围绕硕士论文答辩展示与盲审反馈中的“论文离线算法与线上引擎衔接深度、Spring AI 真调用与高并发容灾、小众岗位行情覆盖、口语意图泛化以及 Nginx 微缓存安全边界”五大痛点，完成覆盖 `zhiwen-recommend`、`zhiwen-education`、`zhiwen-portal-ui` 与 `nginx.conf` 的端到端串行升级与定向验收（严格遵循 Rule 1 先服务器验证后同步本地、Rule 2 串行无并发构建、Rule 7 当日公网 IP 校验 `47.121.28.132` 与 Rule 8 定向范围测试）。

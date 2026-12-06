@@ -300,6 +300,66 @@ public class ThirdPartyAiClient {
     }
 
     /**
+     * 真正逐字 Token 流式推理：优先通过 Spring AI ChatClient.stream().content() 实时推送增量词元；
+     * 若上游模型未就绪或触发熔断，则自动将兜底文本按语义分片平滑流式输出，确保前端打字机体验连续无阻。
+     */
+    public String streamGenerate(String systemPrompt, String userPrompt, String fallbackText, java.util.function.Consumer<String> onDelta) {
+        StringBuilder full = new StringBuilder();
+        if (isAvailable() && chatClient != null) {
+            boolean acquired = false;
+            try {
+                acquired = concurrencyPermits.tryAcquire(1800, TimeUnit.MILLISECONDS);
+                if (acquired) {
+                    String model = StringUtils.hasText(properties.getModel()) ? properties.getModel().trim() : "gpt-5.6-luna";
+                    double temp = properties.getTemperature() > 0 ? properties.getTemperature() : 0.6;
+                    OpenAiChatOptions opts = OpenAiChatOptions.builder()
+                            .model(model)
+                            .temperature(temp)
+                            .maxTokens(280)
+                            .build();
+                    ChatClient.ChatClientRequestSpec spec = chatClient.prompt();
+                    if (StringUtils.hasText(systemPrompt)) {
+                        spec = spec.system(systemPrompt.trim());
+                    }
+                    Iterable<String> chunks = spec
+                            .user(userPrompt != null ? userPrompt.trim() : "")
+                            .options(opts)
+                            .stream()
+                            .content()
+                            .toIterable();
+                    for (String delta : chunks) {
+                        if (delta != null && !delta.isEmpty()) {
+                            full.append(delta);
+                            if (onDelta != null) {
+                                onDelta.accept(delta);
+                            }
+                        }
+                    }
+                    if (!full.isEmpty()) {
+                        springAiCallCount.incrementAndGet();
+                        return full.toString().trim();
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("[Spring AI Stream] 流式推理异常，切换平滑分片兜底: {}", ex.getMessage());
+            } finally {
+                if (acquired) {
+                    concurrencyPermits.release();
+                }
+            }
+        }
+        String fb = StringUtils.hasText(fallbackText) ? fallbackText : "";
+        if (!fb.isEmpty() && onDelta != null) {
+            int step = 8;
+            for (int i = 0; i < fb.length(); i += step) {
+                String chunk = fb.substring(i, Math.min(fb.length(), i + step));
+                onDelta.accept(chunk);
+            }
+        }
+        return fb;
+    }
+
+    /**
      * 获取 Spring AI 客户端运行遥测快照（用于监控与答辩展示）
      */
     public Map<String, Object> getTelemetrySnapshot() {

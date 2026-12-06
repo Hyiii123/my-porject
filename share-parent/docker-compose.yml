@@ -16,7 +16,7 @@ services:
       TZ: Asia/Shanghai
     ports:
       # 本机 3306 已有 MySQL，避免覆盖用户正在使用的实例。
-      - "${TJ_MYSQL_PORT:-13306}:3306"
+      - "127.0.0.1:${TJ_MYSQL_PORT:-13306}:3306"
     volumes:
       - tianji_mysql_data:/var/lib/mysql
       - ./sql/share-system.sql:/docker-entrypoint-initdb.d/01-share-system.sql:ro
@@ -51,6 +51,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 900m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   redis:
     image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/redis:7-alpine
     container_name: zhiwen-redis
@@ -59,7 +65,7 @@ services:
     environment:
       TZ: Asia/Shanghai
     ports:
-      - "${TJ_REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${TJ_REDIS_PORT:-6379}:6379"
     volumes:
       - tianji_redis_data:/data
     healthcheck:
@@ -71,13 +77,19 @@ services:
       - zhiwen-net
 
   # 轻量级 Rust 向量数据库 (Qdrant)，用于知识库语义向量存储与混合检索，内存仅占 ~50MB
+    mem_limit: 256m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   qdrant:
     image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/qdrant/qdrant:latest
     container_name: zhiwen-qdrant
     restart: unless-stopped
     ports:
-      - "${TJ_QDRANT_HTTP_PORT:-16333}:6333"
-      - "${TJ_QDRANT_GRPC_PORT:-16334}:6334"
+      - "127.0.0.1:${TJ_QDRANT_HTTP_PORT:-16333}:6333"
+      - "127.0.0.1:${TJ_QDRANT_GRPC_PORT:-16334}:6334"
     volumes:
       - tianji_qdrant_data:/qdrant/storage
     environment:
@@ -86,12 +98,18 @@ services:
       - zhiwen-net
 
   # 语义向量嵌入检索服务 (FastAPI + FastEmbed BGE-small-zh)，内存仅占 ~170MB
+    mem_limit: 320m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   embedding:
     image: tianji-embedding:latest
     container_name: zhiwen-embedding
     restart: unless-stopped
     ports:
-      - "${TJ_EMBEDDING_PORT:-18000}:8000"
+      - "127.0.0.1:${TJ_EMBEDDING_PORT:-18000}:8000"
     volumes:
       - /opt/tianji/fastembed_cache:/root/.cache/fastembed:ro
     environment:
@@ -108,12 +126,18 @@ services:
           - zhiwen-embedding
 
   # 推荐算法知识图谱微服务 (DRAG-KP4SR 语义桥接引擎)，内存仅占 ~90MB
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   recommend:
     image: tianji-recommend:latest
     container_name: zhiwen-recommend
     restart: unless-stopped
     ports:
-      - "${TJ_RECOMMEND_PORT:-15000}:5000"
+      - "127.0.0.1:${TJ_RECOMMEND_PORT:-15000}:5000"
     environment:
       TZ: Asia/Shanghai
       PORT: 5000
@@ -123,6 +147,12 @@ services:
           - tianji-recommend
           - zhiwen-recommend
 
+    mem_limit: 420m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   nacos:
     image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/nacos/nacos-server:v2.2.0
     container_name: zhiwen-nacos
@@ -144,9 +174,9 @@ services:
       JVM_XMN: ${TJ_NACOS_JVM_XMN:-48m}
       TZ: Asia/Shanghai
     ports:
-      - "${TJ_NACOS_PORT:-8848}:8848"
-      - "${TJ_NACOS_GRPC_PORT:-9848}:9848"
-      - "${TJ_NACOS_GRPC_ALT_PORT:-9849}:9849"
+      - "127.0.0.1:${TJ_NACOS_PORT:-8848}:8848"
+      - "127.0.0.1:${TJ_NACOS_GRPC_PORT:-9848}:9848"
+      - "127.0.0.1:${TJ_NACOS_GRPC_ALT_PORT:-9849}:9849"
     volumes:
       - tianji_nacos_data:/home/nacos/data
       - tianji_nacos_logs:/home/nacos/logs
@@ -165,13 +195,19 @@ services:
       - zhiwen-net
 
   # Apache RocketMQ 5.x 路由中心（极轻量调优：堆内存 128M，物理常驻 ~128MB）
+    mem_limit: 480m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   rocketmq-namesrv:
     image: apache/rocketmq:5.1.4
     container_name: zhiwen-rocketmq-namesrv
     restart: unless-stopped
     command: ["sh", "mqnamesrv"]
     ports:
-      - "9876:9876"
+      - "127.0.0.1:9876:9876"
     environment:
       JAVA_OPT_EXT: "-Xms64m -Xmx96m -Xmn32m"
       TZ: Asia/Shanghai
@@ -187,14 +223,20 @@ services:
           - zhiwen-rocketmq-namesrv
 
   # Apache RocketMQ 5.x 消息存储与转发（极轻量调优：堆内存 384M，异步刷盘保护云盘IOPS，物理常驻 ~420MB）
+    mem_limit: 256m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   rocketmq-broker:
     image: apache/rocketmq:5.1.4
     container_name: zhiwen-rocketmq-broker
     restart: unless-stopped
     command: ["sh", "mqbroker", "-c", "/home/rocketmq/rocketmq-5.1.4/conf/broker.conf"]
     ports:
-      - "10909:10909"
-      - "10911:10911"
+      - "127.0.0.1:10909:10909"
+      - "127.0.0.1:10911:10911"
     environment:
       JAVA_OPT_EXT: "-Xms128m -Xmx256m -Xmn64m"
       TZ: Asia/Shanghai
@@ -213,6 +255,12 @@ services:
         aliases:
           - zhiwen-rocketmq-broker
 
+    mem_limit: 600m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   auth:
     build:
       context: ./share-auth
@@ -228,7 +276,7 @@ services:
       TJ_REDIS_PORT: 6379
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_AUTH_PORT:-19200}:9200"
+      - "127.0.0.1:${TJ_AUTH_PORT:-19200}:9200"
     depends_on:
       nacos:
         condition: service_healthy
@@ -237,6 +285,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   gateway:
     build:
       context: ./share-gateway
@@ -263,6 +317,12 @@ services:
       - zhiwen-net
 
   # 三个前端均为独立应用：若依基础管理端默认停用，业务管理端承载全部管理能力。
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   ruoyi-ui:
     profiles: ["dev-tool"]
     build:
@@ -287,6 +347,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 128m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   portal-ui:
     build:
       context: .
@@ -311,6 +377,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 192m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   business-admin-ui:
     build:
       context: .
@@ -334,6 +406,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 128m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   system:
     build:
       context: ./share-modules/share-system
@@ -353,7 +431,7 @@ services:
       TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_SYSTEM_PORT:-19201}:9201"
+      - "127.0.0.1:${TJ_SYSTEM_PORT:-19201}:9201"
     depends_on:
       mysql:
         condition: service_healthy
@@ -364,6 +442,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   customer:
     build:
       context: ./share-modules/share-customer
@@ -387,7 +471,7 @@ services:
       TJ_AI_SECRET: "${TJ_AI_SECRET:-sk-975c6e8ae2e605b9844fe544e2aec345a15518e72a056564d6927d733519c6b4}"
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_CUSTOMER_PORT:-19206}:9206"
+      - "127.0.0.1:${TJ_CUSTOMER_PORT:-19206}:9206"
     depends_on:
       mysql:
         condition: service_healthy
@@ -400,6 +484,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   file:
     build:
       context: ./share-modules/share-file
@@ -420,7 +510,7 @@ services:
       TJ_FILE_DOMAIN: "${TJ_FILE_DOMAIN:-/file}"
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_FILE_PORT:-19300}:9300"
+      - "127.0.0.1:${TJ_FILE_PORT:-19300}:9300"
     volumes:
       - tianji_file_uploads:/app/uploads
     depends_on:
@@ -431,6 +521,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 384m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   education:
     build:
       context: ./share-modules/share-education
@@ -453,7 +549,7 @@ services:
       AI_API_KEY: "${AI_API_KEY:-sk-975c6e8ae2e605b9844fe544e2aec345a15518e72a056564d6927d733519c6b4}"
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_EDUCATION_PORT:-19210}:9210"
+      - "127.0.0.1:${TJ_EDUCATION_PORT:-19210}:9210"
     depends_on:
       mysql:
         condition: service_healthy
@@ -464,6 +560,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 640m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   trade:
     build:
       context: ./share-modules/share-trade
@@ -483,7 +585,7 @@ services:
       TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_TRADE_PORT:-19211}:9211"
+      - "127.0.0.1:${TJ_TRADE_PORT:-19211}:9211"
     depends_on:
       mysql:
         condition: service_healthy
@@ -494,6 +596,12 @@ services:
     networks:
       - zhiwen-net
 
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   mq:
     build:
       context: ./share-modules/share-mq
@@ -510,7 +618,7 @@ services:
       TJ_REDIS_PORT: 6379
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms128m -Xmx256m}"
     ports:
-      - "${TJ_MQ_PORT:-19215}:9215"
+      - "127.0.0.1:${TJ_MQ_PORT:-19215}:9215"
     depends_on:
       nacos:
         condition: service_healthy
@@ -520,6 +628,12 @@ services:
       - zhiwen-net
 
   # 代码生成服务：默认永久停用（释放 520MB+ 内存），非核心业务必需，禁止随站点默认拉起。
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   gen:
     profiles: ["dev-tool"]
     build:
@@ -540,7 +654,7 @@ services:
       TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_GEN_PORT:-19202}:9202"
+      - "127.0.0.1:${TJ_GEN_PORT:-19202}:9202"
     depends_on:
       mysql:
         condition: service_healthy
@@ -552,6 +666,12 @@ services:
       - zhiwen-net
 
   # 定时任务服务：默认永久停用（释放 528MB+ 内存），无教育核心定时任务，禁止随站点默认拉起。
+    mem_limit: 384m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   job:
     profiles: ["dev-tool"]
     build:
@@ -572,7 +692,7 @@ services:
       TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_JOB_PORT:-19203}:9203"
+      - "127.0.0.1:${TJ_JOB_PORT:-19203}:9203"
     depends_on:
       mysql:
         condition: service_healthy
@@ -584,6 +704,12 @@ services:
       - zhiwen-net
 
   # 监控面板服务：默认永久停用（释放 322MB+ 内存），纯开发辅助监控，禁止随站点默认拉起。
+    mem_limit: 384m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
   monitor:
     profiles: ["dev-tool"]
     build:
@@ -598,13 +724,19 @@ services:
       NACOS_SERVER_ADDR: nacos:8848
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "${TJ_MONITOR_PORT:-19100}:9100"
+      - "127.0.0.1:${TJ_MONITOR_PORT:-19100}:9100"
     depends_on:
       nacos:
         condition: service_healthy
     networks:
       - zhiwen-net
 
+    mem_limit: 384m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
 volumes:
   tianji_mysql_data:
     name: tianji_mysql_data
