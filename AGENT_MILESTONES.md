@@ -14,6 +14,21 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-06 15:10:00 - 答辩展示高光与全链路可复核升级交付：线上落地 EASE-MO 多目标重排与 TraceJSON-v1 哈希链审计、Spring AI ChatClient 主链路与熔断修复、12 赛道招聘雷达、30/30 语义意图分流及 Nginx 微缓存安全隔离 (Defense Highlight & Production Integrity Upgrade Delivery)
+
+* **演进主题**：围绕硕士论文答辩展示与盲审反馈中的“论文离线算法与线上引擎衔接深度、Spring AI 真调用与高并发容灾、小众岗位行情覆盖、口语意图泛化以及 Nginx 微缓存安全边界”五大痛点，完成覆盖 `zhiwen-recommend`、`zhiwen-education`、`zhiwen-portal-ui` 与 `nginx.conf` 的端到端串行升级与定向验收（严格遵循 Rule 1 先服务器验证后同步本地、Rule 2 串行无并发构建、Rule 7 当日公网 IP 校验 `47.121.28.132` 与 Rule 8 定向范围测试）。
+* **核心成果**：
+  1. **线上推荐服务真落地 `EASE-MO` 多目标重排 + `TraceJSON-v1` SHA-256 可复核哈希链**：
+     - 新增 `recommend-service/service/ease_reranker.py` 并升级 `model_holder.py` 与 `server.py`：在 2 vCPU 环境下基于 MOOCCubeX 交互序列启动求解 EASE 闭式权重矩阵 $B^*$，与 DRAG-KP4SR 动态知识前沿融合后实时执行 MO/PRR 多目标重排（输出真实 `ILD`、`Novelty` 指标与 4 阶段 SHA-256 哈希链），新增 `/api/recommend/verify-trace` 独立验链与阶段契约审计接口，支持 `chunked` 请求体与 1 MB 载荷保护；
+     - 离线单测 3/3 通过（覆盖 `EASE-MO`、`EASE-PRR` 及哈希篡改/尾部截断/超时三类异常检出），线上 `POST /api/recommend/predict` 与 `verify-trace` 实测双通过。
+  2. **Spring AI `ChatClient` 激活、熔断器根治与 12 赛道 / 语义意图分流**：
+     - 重构 `share-agent` `ThirdPartyAiClient.java`：优先激活官方 Spring AI `ChatClient` 推理主路径，修复多模型轮询内层 `catch` 吞异常导致熔断器失效的隐藏缺陷，将单并发锁升级为 `Semaphore(3)` 并发许可与 500 条有界 LRU 缓存；
+     - `JobMarketRadarTool.java` 扩充至 12 大主流 IT/职业教育赛道（新增网络安全、C++/嵌入式、Python 数据分析、测试开发、鸿蒙/移动端、推荐算法、Go 云原生等），线上实测 `TRACK_SECURITY` 与 `TRACK_EMBEDDED` 精准命中；
+     - `IntentDispatcherNode.java` 新增轻量字符二元组余弦语义原型路由，30 句口语意图评测准确率由 `86.67% (26/30)` 提升至 **`100.00% (30/30)`**；`CompositeMultiAgentGraphEngine.java` 全链路透传并在本地降级场景同步生成真实 SHA-256 `TraceJSON-v1` 审计链至 SSE `FINAL_RESULT`。
+  3. **学员门户推演大屏 `TraceJSON-v1` 可视化审计与 Nginx 微缓存安全止血**：
+     - `AgentReasoningHUD.vue` 岗位下拉扩充至 10 赛道、课程卡片透出先修证据路径，并在质检条新增「🔐 TraceJSON-v1 审计」按钮与 4 阶段 SHA-256 哈希链弹窗；
+     - 修复 `frontends/nginx.conf`：将 SSE 流式通道置顶防截胡，将个性化推荐与管理统计接口移出 `MICROCACHE` 并增加 `proxy_cache_bypass $http_authorization`，线上实测 `/cs/admin/statistics/overview` 与 `/cs/courses/recommendations` 零微缓存泄露，公共 `/cs/categorys` 保持高速微缓存命中。
+
 ### 2026-10-19 23:05:00 - 全站 14 个全功能接口阶梯高并发探测与三大架构瓶颈攻坚调优交付 (Stepped Concurrency Stress Testing & Triple-Tier Architecture Optimization Delivery: Nginx Upstream Keepalive, HikariCP 25 Connection Expansion, Tomcat 400 Worker Thread Backlog & TwoLevelCache Search Engine)
 
 * **演进主题**：针对用户提出的“模拟 1000 用户持续并发访问全站功能接口”的工程极限诉求，开展 50 -> 100 -> 200 -> 500 -> 1000 阶梯式全功能压测探测。精准定位四大性能死穴（HikariCP 10 连接池耗尽报错、Search Course 关键词慢查拖垮 DB、Tomcat 200 线程队列满溢导致网关断连 PrematureCloseException、Nginx 静态连接数饱和），实施三大针对性调优并在 2C8G 极限算力下实现 500 并发成功率 99.9%、峰值吞吐 248.78 QPS 的跨越式突破 (Rule 1 & Rule 8 Compliance)

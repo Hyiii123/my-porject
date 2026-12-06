@@ -78,9 +78,14 @@
             >
               <el-option label="Java全栈架构师" value="Java全栈架构师" />
               <el-option label="大模型应用工程师" value="大语言模型应用工程师" />
+              <el-option label="推荐系统算法工程师" value="推荐系统与机器学习算法工程师" />
               <el-option label="大数据高并发架构师" value="大数据开发工程师" />
               <el-option label="Go云原生架构师" value="Go云原生架构师" />
               <el-option label="Web前端技术专家" value="前端技术专家" />
+              <el-option label="网络安全与渗透工程师" value="网络安全与渗透防御工程师" />
+              <el-option label="嵌入式与物联网(C/C++)" value="嵌入式与物联网(C/C++)工程师" />
+              <el-option label="Python数据分析师" value="Python数据分析与算法开发" />
+              <el-option label="测试开发效能架构师" value="测试开发与质量效能架构师" />
             </el-select>
           </div>
           <div class="custom-query-wrap">
@@ -303,6 +308,10 @@
               <div class="mini-tags">
                 <span class="mini-tag bloom" v-if="c.bloomLevelName || c.bloomName">{{ c.bloomLevelName || c.bloomName }}</span>
                 <span class="mini-tag capstone" v-if="c.capstoneProject || c.isCapstone">🏆 实战项目</span>
+                <span class="mini-tag evidence" v-if="c.evidencePaths && c.evidencePaths.length" :title="c.evidencePaths[0]">🔗 先修证据</span>
+              </div>
+              <div class="mini-evidence-line" v-if="c.evidencePaths && c.evidencePaths.length" :title="c.evidencePaths[0]">
+                ⛓️ {{ c.evidencePaths[0] }}
               </div>
               <div class="mini-reason" :title="c.recommendReason">
                 💡 {{ c.recommendReason }}
@@ -347,9 +356,13 @@
         <span class="eval-tag"><i class="dot success"></i> 理由保真度 {{ evalMetrics.faithfulnessScore }}%</span>
         <span class="eval-tag"><i class="dot success"></i> 自省修复 {{ evalMetrics.remedySuccessRate || 100 }}%</span>
         <span class="eval-tag highlight"><i class="dot highlight"></i> 审判质检 {{ evalMetrics.overallHealthGrade }}</span>
+        <span class="eval-tag" v-if="traceAuditData"><i class="dot success"></i> {{ traceAuditData.policyConfig?.rerankPolicy || 'EASE-MO' }} · ILD {{ traceAuditData.metrics?.ild ?? '-' }} · Nov {{ traceAuditData.metrics?.novelty ?? '-' }}</span>
         <span class="eval-tag"><i class="dot neutral"></i> 平均时延 {{ evalMetrics.averageLatencyMs }}ms</span>
       </div>
       <div class="evals-action">
+        <el-button v-if="traceAuditData" link type="success" size="small" @click="traceDialogVisible = true" style="margin-right: 6px;">
+          🔐 TraceJSON-v1 审计
+        </el-button>
         <el-button link type="primary" size="small" @click="openEvalsModal">
           📊 质检详报
         </el-button>
@@ -485,6 +498,59 @@
         </div>
       </div>
     </el-dialog>
+
+    <!-- TraceJSON-v1 多目标重排与 SHA-256 阶段哈希链审计弹窗 -->
+    <el-dialog
+      v-model="traceDialogVisible"
+      title="🔐 TraceJSON-v1 多目标重排与阶段哈希链可复核审计"
+      width="740px"
+      append-to-body
+      class="trace-audit-dialog"
+    >
+      <div v-if="traceAuditData" class="trace-audit-body">
+        <div class="trace-meta-grid">
+          <div class="trace-kpi">
+            <span class="tk-label">推荐与重排引擎</span>
+            <span class="tk-val">{{ traceAuditData.policyConfig?.engine || 'DRAG-KP4SR+EASE-MO' }}</span>
+          </div>
+          <div class="trace-kpi">
+            <span class="tk-label">列表多样性 (ILD)</span>
+            <span class="tk-val mono text-blue">{{ traceAuditData.metrics?.ild ?? '-' }}</span>
+          </div>
+          <div class="trace-kpi">
+            <span class="tk-label">长尾新颖性 (Novelty)</span>
+            <span class="tk-val mono text-green">{{ traceAuditData.metrics?.novelty ?? '-' }}</span>
+          </div>
+          <div class="trace-kpi">
+            <span class="tk-label">哈希链与契约审计</span>
+            <span class="tk-badge pass">{{ traceAuditData.verified ? 'SHA-256 验链通过' : '待核验' }}</span>
+          </div>
+        </div>
+
+        <div class="trace-hash-banner">
+          <span class="th-label">任务编号: <code>{{ traceAuditData.taskId }}</code></span>
+          <span class="th-label">超参快照: <code>λ_red={{ traceAuditData.policyConfig?.lambdaRed ?? 0.08 }}, λ_nov={{ traceAuditData.policyConfig?.lambdaNov ?? 0.08 }}</code></span>
+        </div>
+
+        <div class="trace-stages-list">
+          <div v-for="(st, idx) in (traceAuditData.stages || [])" :key="idx" class="trace-stage-row">
+            <div class="ts-left">
+              <span class="ts-idx">0{{ idx + 1 }}</span>
+              <span class="ts-name">{{ st.stage }}</span>
+              <span class="ts-status">{{ st.status }}</span>
+              <span class="ts-lat">{{ st.latencyMs }} ms</span>
+            </div>
+            <div class="ts-hash" :title="st.chainHash">
+              SHA-256: <code>{{ (st.chainHash || '').slice(0, 24) }}...{{ (st.chainHash || '').slice(-8) }}</code>
+            </div>
+          </div>
+        </div>
+
+        <div class="trace-final-hash">
+          终态哈希摘要 (Final Chain Hash): <code>{{ traceAuditData.finalChainHash }}</code>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -540,6 +606,8 @@ const isThinkingExpanded = ref(true)
 const streamTotalLatencyMs = ref(0)
 const thinkingBodyRef = ref(null)
 const deliveryResult = ref(null)
+const traceAuditData = ref(null)
+const traceDialogVisible = ref(false)
 
 const probeVisible = ref(false)
 const probeLoading = ref(false)
@@ -748,6 +816,9 @@ const triggerRecalculate = async () => {
           currentStepIdx.value = 5
           if (event.dataPayload) {
             deliveryResult.value = event.dataPayload
+            if (event.dataPayload.traceAudit) {
+              traceAuditData.value = event.dataPayload.traceAudit
+            }
           }
           emit('recalculate', selectedRole.value, event.dataPayload)
         } else if (event.eventType === 'STREAM_DONE') {
@@ -2160,6 +2231,159 @@ onBeforeUnmount(() => {
   .hud-market-radar-banner {
     flex-wrap: wrap;
     gap: 12px;
+  }
+}
+
+.mini-tag.evidence {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.mini-evidence-line {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trace-audit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.trace-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.trace-kpi {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  .tk-label {
+    font-size: 11.5px;
+    color: #64748b;
+  }
+  .tk-val {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    &.mono { font-variant-numeric: tabular-nums; }
+    &.text-blue { color: #2563eb; }
+    &.text-green { color: #059669; }
+  }
+  .tk-badge.pass {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #047857;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    border-radius: 999px;
+    padding: 2px 8px;
+    width: fit-content;
+  }
+}
+
+.trace-hash-banner {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #334155;
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #1d4ed8;
+  }
+}
+
+.trace-stages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trace-stage-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  gap: 12px;
+
+  .ts-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ts-idx {
+    font-size: 11px;
+    font-weight: 700;
+    color: #2563eb;
+    background: #eff6ff;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  .ts-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #0f172a;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .ts-status {
+    font-size: 11px;
+    font-weight: 600;
+    color: #047857;
+    background: #ecfdf5;
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+  .ts-lat {
+    font-size: 11.5px;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+  }
+  .ts-hash {
+    font-size: 11.5px;
+    color: #475569;
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #0f172a;
+    }
+  }
+}
+
+.trace-final-hash {
+  font-size: 11.5px;
+  color: #475569;
+  word-break: break-all;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #0f172a;
   }
 }
 

@@ -1,0 +1,88 @@
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from service.ease_reranker import TraceJsonV1Auditor
+from service.model_holder import DragModelHolder
+
+
+class TestEaseMoAndTraceOffline(unittest.TestCase):
+    """Pure offline unit test (zero sockets / zero local ports)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.holder = DragModelHolder.get_instance()
+
+    def test_ease_fitted_and_predict_mo(self):
+        self.assertTrue(self.holder.ease_reranker.ease_fitted)
+        res = self.holder.predict({
+            "userId": 1001,
+            "historyCourseIds": [1, 4, 8],
+            "intendedRole": "Java全栈架构师",
+            "topSkills": ["Java", "SpringBoot", "MySQL"],
+            "topK": 6,
+            "rerankPolicy": "EASE-MO",
+        })
+        self.assertEqual(res["code"], 200)
+        self.assertEqual(res["engine"], "DRAG-KP4SR+EASE-MO")
+        self.assertTrue(len(res["data"]) > 0)
+        self.assertIn("traceJson", res)
+        self.assertIn("rerankMetrics", res)
+        self.assertGreater(res["rerankMetrics"]["ild"], 0.0)
+        self.assertGreater(res["rerankMetrics"]["novelty"], 0.0)
+        # First candidate carries traceAudit for Java SPI pass-through
+        self.assertIn("traceAudit", res["data"][0]["features"])
+
+        # Verify TraceJSON-v1 passes independent SHA-256 + contract audit
+        audit = TraceJsonV1Auditor.verify_trace(res["traceJson"])
+        self.assertTrue(audit["verified"], f"Audit failed: {audit}")
+        self.assertTrue(audit["hashChainValid"])
+        self.assertTrue(audit["stageContractValid"])
+
+    def test_predict_prr_policy(self):
+        res = self.holder.predict({
+            "userId": 1002,
+            "historyCourseIds": [2, 5],
+            "intendedRole": "大模型应用工程师",
+            "topK": 5,
+            "rerankPolicy": "EASE-PRR",
+        })
+        self.assertEqual(res["code"], 200)
+        self.assertEqual(res["traceJson"]["policyConfig"]["rerankPolicy"], "EASE-PRR")
+        self.assertTrue(TraceJsonV1Auditor.verify_trace(res["traceJson"])["verified"])
+
+    def test_trace_tamper_and_contract_detection(self):
+        res = self.holder.predict({"userId": 1003, "historyCourseIds": [1], "topK": 4})
+        clean = res["traceJson"]
+
+        # 1. Tamper stage outputHash -> hashChainValid must fail
+        tampered = copy.deepcopy(clean)
+        tampered["stages"][1]["outputHash"] = "f" * 64
+        rep1 = TraceJsonV1Auditor.verify_trace(tampered)
+        self.assertFalse(rep1["verified"])
+        self.assertFalse(rep1["hashChainValid"])
+
+        # 2. Truncate terminal stage -> stageContractValid must fail
+        truncated = copy.deepcopy(clean)
+        truncated["stages"] = truncated["stages"][:-1]
+        truncated["finalChainHash"] = truncated["stages"][-1]["chainHash"]
+        rep2 = TraceJsonV1Auditor.verify_trace(truncated)
+        self.assertFalse(rep2["verified"])
+        self.assertTrue(rep2["hashChainValid"])
+        self.assertFalse(rep2["stageContractValid"])
+
+        # 3. Inject TIMEOUT status -> stageContractValid must fail
+        timeout_tr = copy.deepcopy(clean)
+        timeout_tr["stages"][2]["status"] = "TIMEOUT"
+        rep3 = TraceJsonV1Auditor.verify_trace(timeout_tr)
+        self.assertFalse(rep3["verified"])
+        self.assertFalse(rep3["stageContractValid"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

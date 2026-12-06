@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpEntity;
@@ -20,13 +21,13 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 全平台统一第三方大模型适配客户端 (Pixel API / gpt-5.6-luna)。
@@ -50,11 +51,27 @@ public class ThirdPartyAiClient {
     private final RestTemplate restTemplate;
 
     private static final long CIRCUIT_BREAKER_DURATION_MS = 20_000L; // 20秒快速自愈
+    private static final int MAX_CONCURRENT_LLM_CALLS = 3;
+    private static final int MAX_PROMPT_CACHE_SIZE = 500;
+    private static final long PROMPT_CACHE_TTL_MS = 15 * 60 * 1000L;
+
     private final AtomicLong circuitBreakerOpenUntil = new AtomicLong(0L);
-    private final ReentrantLock singleConcurrencyGuard = new ReentrantLock();
+    private final Semaphore concurrencyPermits = new Semaphore(MAX_CONCURRENT_LLM_CALLS, true);
+
+    private final AtomicLong springAiCallCount = new AtomicLong(0L);
+    private final AtomicLong restFallbackCallCount = new AtomicLong(0L);
+    private final AtomicLong cacheHitCount = new AtomicLong(0L);
+    private final AtomicLong circuitTripCount = new AtomicLong(0L);
 
     private record CacheItem(String content, long expireAt) {}
-    private final Map<String, CacheItem> promptCache = new ConcurrentHashMap<>();
+    private final Map<String, CacheItem> promptCache = Collections.synchronizedMap(
+        new LinkedHashMap<>(128, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, CacheItem> eldest) {
+                return size() > MAX_PROMPT_CACHE_SIZE;
+            }
+        }
+    );
 
     @Autowired
     public ThirdPartyAiClient(AiRecommendProperties properties,
@@ -121,25 +138,26 @@ public class ThirdPartyAiClient {
             return null;
         }
 
-        // 1. 语义缓存速查 (TTL 15 分钟)：相同提示词在圆桌推演中毫秒级复用
+        // 1. 有界 LRU 语义提示缓存速查 (TTL 15 分钟，上限 500 条无清空雪崩)
         String cacheKey = (systemPrompt != null ? systemPrompt : "") + "|||" + (userPrompt != null ? userPrompt : "");
         CacheItem cached = promptCache.get(cacheKey);
         if (cached != null && System.currentTimeMillis() < cached.expireAt()) {
-            log.info("[ThirdPartyAI] 命中多智能体语义缓存，耗时 0ms 直接交付");
+            cacheHitCount.incrementAndGet();
+            log.info("[ThirdPartyAI] 命中多智能体提示缓存，耗时 0ms 直接交付");
             return cached.content();
         }
 
-        // 2. 单并发保护与平滑排队：允许在 2500ms 窗口内平滑等待上一个智能体调用完成
+        // 2. 并发信号量平滑排队：允许最多 3 路并发并在 2500ms 窗口内平滑等待
         boolean acquired = false;
         try {
-            acquired = singleConcurrencyGuard.tryLock(2500, TimeUnit.MILLISECONDS);
+            acquired = concurrencyPermits.tryAcquire(2500, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
         }
 
         if (!acquired) {
-            log.info("[ThirdPartyAI] 超过单并发保护等待阈值(2500ms)，平滑降级至本地确定性知识图谱规则");
+            log.info("[ThirdPartyAI] 超过并发许可等待阈值(2500ms)，平滑降级至本地确定性知识图谱规则");
             return null;
         }
 
@@ -160,27 +178,8 @@ public class ThirdPartyAiClient {
                 log.warn("[ThirdPartyAI SSRF Defense] 无效的 baseUrl: {}", baseUrl);
                 return null;
             }
-            String url = baseUrl + "/v1/chat/completions";
 
-            List<Map<String, String>> messages = new ArrayList<>();
-            if (StringUtils.hasText(systemPrompt)) {
-                Map<String, String> sysMsg = new LinkedHashMap<>();
-                sysMsg.put("role", "system");
-                sysMsg.put("content", systemPrompt.trim());
-                messages.add(sysMsg);
-            }
-
-            Map<String, String> userMsg = new LinkedHashMap<>();
-            userMsg.put("role", "user");
-            userMsg.put("content", userPrompt != null ? userPrompt.trim() : "");
-            messages.add(userMsg);
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-            headers.set("Authorization", "Bearer " + apiKey);
-
-            // 多通道智能轮询模型备用池 (主通道 + 降级备用通道)
+            double temp = properties.getTemperature() > 0 ? properties.getTemperature() : 0.6;
             List<String> modelCandidates = new ArrayList<>();
             if (StringUtils.hasText(properties.getModel())) {
                 modelCandidates.add(properties.getModel().trim());
@@ -191,12 +190,64 @@ public class ThirdPartyAiClient {
                 }
             }
 
+            // 3. 优先通过官方 Spring AI ChatClient 执行主模型推理（真正激活 Spring AI 模型抽象）
+            if (chatClient != null) {
+                String primaryModel = modelCandidates.get(0);
+                try {
+                    OpenAiChatOptions chatOptions = OpenAiChatOptions.builder()
+                        .model(primaryModel)
+                        .temperature(temp)
+                        .maxTokens(350)
+                        .build();
+                    ChatClient.ChatClientRequestSpec spec = chatClient.prompt();
+                    if (StringUtils.hasText(systemPrompt)) {
+                        spec = spec.system(systemPrompt.trim());
+                    }
+                    String aiText = spec
+                        .user(userPrompt != null ? userPrompt.trim() : "")
+                        .options(chatOptions)
+                        .call()
+                        .content();
+                    if (StringUtils.hasText(aiText)) {
+                        String clean = aiText.trim();
+                        springAiCallCount.incrementAndGet();
+                        promptCache.put(cacheKey, new CacheItem(clean, System.currentTimeMillis() + PROMPT_CACHE_TTL_MS));
+                        log.info("[Spring AI ChatClient] 推理成功 ({} / {}), 字符数: {}", baseUrl, primaryModel, clean.length());
+                        return clean;
+                    }
+                } catch (Exception springAiEx) {
+                    log.warn("[Spring AI ChatClient] 主通道 [{}] 调用异常，切换多通道兼容轮询: {}", primaryModel, springAiEx.getMessage());
+                }
+            }
+
+            // 4. 多通道兼容轮询兜底 (支持 Redis 动态刷新 Key 后的热恢复)
+            String url = baseUrl + "/v1/chat/completions";
+            List<Map<String, String>> messages = new ArrayList<>();
+            if (StringUtils.hasText(systemPrompt)) {
+                Map<String, String> sysMsg = new LinkedHashMap<>();
+                sysMsg.put("role", "system");
+                sysMsg.put("content", systemPrompt.trim());
+                messages.add(sysMsg);
+            }
+            Map<String, String> userMsg = new LinkedHashMap<>();
+            userMsg.put("role", "user");
+            userMsg.put("content", userPrompt != null ? userPrompt.trim() : "");
+            messages.add(userMsg);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+            headers.set("Authorization", "Bearer " + apiKey);
+
+            int failedChannels = 0;
+            Exception lastException = null;
+
             for (String model : modelCandidates) {
                 try {
                     Map<String, Object> requestBody = new LinkedHashMap<>();
                     requestBody.put("model", model);
                     requestBody.put("messages", messages);
-                    requestBody.put("temperature", properties.getTemperature() > 0 ? properties.getTemperature() : 0.6);
+                    requestBody.put("temperature", temp);
                     requestBody.put("max_tokens", 350);
 
                     HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, headers);
@@ -206,34 +257,62 @@ public class ThirdPartyAiClient {
                         String content = extractContent(root);
                         if (StringUtils.hasText(content)) {
                             String clean = content.trim();
-                            log.info("[ThirdPartyAI] 成功调用第三方大模型通道 ({} / {}), 字符数: {}", baseUrl, model, clean.length());
-                            promptCache.put(cacheKey, new CacheItem(clean, System.currentTimeMillis() + 15 * 60 * 1000L));
-                            if (promptCache.size() > 400) {
-                                promptCache.clear();
-                            }
+                            restFallbackCallCount.incrementAndGet();
+                            log.info("[ThirdPartyAI] 兼容轮询成功 ({} / {}), 字符数: {}", baseUrl, model, clean.length());
+                            promptCache.put(cacheKey, new CacheItem(clean, System.currentTimeMillis() + PROMPT_CACHE_TTL_MS));
                             return clean;
                         }
                     }
+                    failedChannels++;
                 } catch (Exception channelEx) {
-                    log.warn("[ThirdPartyAI] 候选模型 [{}] 调用失败，尝试智能轮询下一备用通道: {}", model, channelEx.getMessage());
+                    failedChannels++;
+                    lastException = channelEx;
+                    log.warn("[ThirdPartyAI] 候选模型 [{}] 调用失败，尝试轮询下一通道: {}", model, channelEx.getMessage());
                 }
             }
-        } catch (Exception ex) {
-            long resumeTime = System.currentTimeMillis() + CIRCUIT_BREAKER_DURATION_MS;
-            circuitBreakerOpenUntil.set(resumeTime);
-            String model = properties.getModel() != null ? properties.getModel() : "gpt-5.6-luna";
-            if (ex.getMessage() != null && (ex.getMessage().contains("429") || ex.getMessage().contains("Concurrency"))) {
-                log.warn("[ThirdPartyAI] 第三方大模型 (Pixel / {}) 触发账号单并发限流 (HTTP 429)，已触发20秒保护降级至本地知识图谱规则", model);
-            } else {
-                log.warn("[ThirdPartyAI] 调用第三方大模型 (Pixel / {}) 发生网络抖动或超时，已触发20秒快速熔断降级至本地知识图谱规则: {}", model, ex.getMessage());
+
+            // 修复原吞异常 Bug：当全部候选通道均失败时，立即触发 20 秒快速原子熔断
+            if (failedChannels >= modelCandidates.size()) {
+                tripCircuitBreaker(lastException);
             }
+        } catch (Exception ex) {
+            tripCircuitBreaker(ex);
         } finally {
-            if (singleConcurrencyGuard.isHeldByCurrentThread()) {
-                singleConcurrencyGuard.unlock();
+            if (acquired) {
+                concurrencyPermits.release();
             }
         }
 
         return null;
+    }
+
+    private void tripCircuitBreaker(Exception ex) {
+        long resumeTime = System.currentTimeMillis() + CIRCUIT_BREAKER_DURATION_MS;
+        circuitBreakerOpenUntil.set(resumeTime);
+        circuitTripCount.incrementAndGet();
+        String model = properties.getModel() != null ? properties.getModel() : "gpt-5.6-luna";
+        String errMsg = ex != null ? ex.getMessage() : "all model channels failed";
+        if (errMsg != null && (errMsg.contains("429") || errMsg.contains("Concurrency"))) {
+            log.warn("[ThirdPartyAI] 第三方大模型 ({}) 触发限流 (HTTP 429)，已开启 20 秒原子熔断降级至本地知识图谱规则", model);
+        } else {
+            log.warn("[ThirdPartyAI] 全通道调用失败 ({})，已开启 20 秒快速原子熔断保护: {}", model, errMsg);
+        }
+    }
+
+    /**
+     * 获取 Spring AI 客户端运行遥测快照（用于监控与答辩展示）
+     */
+    public Map<String, Object> getTelemetrySnapshot() {
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("springAiChatClientReady", chatClient != null);
+        stats.put("springAiCalls", springAiCallCount.get());
+        stats.put("restFallbackCalls", restFallbackCallCount.get());
+        stats.put("cacheHits", cacheHitCount.get());
+        stats.put("cacheSize", promptCache.size());
+        stats.put("circuitTrips", circuitTripCount.get());
+        stats.put("circuitOpen", System.currentTimeMillis() < circuitBreakerOpenUntil.get());
+        stats.put("maxConcurrency", MAX_CONCURRENT_LLM_CALLS);
+        return stats;
     }
 
     private String extractContent(JsonNode root) {

@@ -87,6 +87,9 @@ public class DebateBlackboardState {
     /** 共识达成终审摘要 */
     private DebateConsensusSummary consensusSummary;
 
+    /** TraceJSON-v1 多目标重排与阶段哈希链审计摘要 */
+    private Map<String, Object> traceAudit;
+
     // --- 终局交付成果 ---
     /** 最终生成的个性化推荐必修课程集合 (带可解释性理由) */
     @Builder.Default

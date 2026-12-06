@@ -52,9 +52,19 @@ public class IndustryArchitectNode {
         UserProfileContext profile = state.getUserProfile();
         String role = state.getIntendedRole() != null ? state.getIntendedRole() : "全栈架构师";
 
-        // 1. 算法多路初筛召回 (含 Python 深度模型预测)
+        // 1. 算法多路初筛召回 (含 Python DRAG-KP4SR + EASE-MO 模型预测与 TraceJSON-v1 审计)
         List<CandidateCourseDTO> candidates = recommendationAgent.recallCandidates(profile, 14);
         state.setCandidateCourses(candidates);
+        if (candidates != null) {
+            for (CandidateCourseDTO cand : candidates) {
+                if (cand.getFeatureMap() != null && cand.getFeatureMap().get("traceAudit") instanceof Map<?, ?> rawAudit) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> auditMap = new LinkedHashMap<>((Map<String, Object>) rawAudit);
+                    state.setTraceAudit(auditMap);
+                    break;
+                }
+            }
+        }
 
         // 2. 布鲁姆认知解构
         List<AnalyzedCourseVO> analyzed = courseAnalysisAgent.analyzeCourses(candidates, profile);

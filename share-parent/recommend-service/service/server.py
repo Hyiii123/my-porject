@@ -13,6 +13,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from service.ease_reranker import TraceJsonV1Auditor
 from service.model_holder import DragModelHolder
 
 logging.basicConfig(
@@ -56,6 +57,9 @@ class DragRecommendHandler(BaseHTTPRequestHandler):
                 {
                     "status": "UP",
                     "engine": "DRAG-KP4SR",
+                    "rerankEngine": "EASE-MO",
+                    "traceSchema": "TraceJSON-v1",
+                    "easeFitted": holder.ease_reranker.ease_fitted,
                     "dataSource": holder.data_source,
                     "catalogCourses": len(holder.dataset.course_meta),
                     "prerequisiteEdges": len(holder.dataset.prerequisite_edges),
@@ -81,22 +85,51 @@ class DragRecommendHandler(BaseHTTPRequestHandler):
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"code": 404, "msg": "Endpoint not found"})
 
+    def _read_body_safely(self, max_bytes: int = 1_048_576) -> bytes:
+        transfer_encoding = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in transfer_encoding:
+            chunks = bytearray()
+            while True:
+                line = self.rfile.readline(65536).strip()
+                if not line:
+                    break
+                size = int(line.split(b";", 1)[0], 16)
+                if size == 0:
+                    self.rfile.readline(65536)
+                    break
+                if len(chunks) + size > max_bytes:
+                    raise ValueError("Payload exceeds 1MB limit")
+                chunks.extend(self.rfile.read(size))
+                self.rfile.readline(2)
+            return bytes(chunks)
+        content_length = int(self.headers.get("Content-Length", 0))
+        if content_length <= 0:
+            return b""
+        if content_length > max_bytes:
+            raise ValueError("Payload exceeds 1MB limit")
+        return self.rfile.read(content_length)
+
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
         if path in {
             "/api/recommend/predict",
             "/api/v1/recommend/rank",
             "/recommend/predict",
+            "/api/recommend/verify-trace",
         }:
-            content_length = int(self.headers.get("Content-Length", 0))
-            if content_length <= 0:
+            try:
+                body = self._read_body_safely()
+            except ValueError as ve:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"code": 413, "msg": str(ve)})
+                return
+
+            if not body:
                 self._send_json(
                     HTTPStatus.BAD_REQUEST,
                     {"code": 400, "msg": "Empty request body"},
                 )
                 return
 
-            body = self.rfile.read(content_length)
             try:
                 payload = json.loads(body.decode("utf-8"))
             except Exception as ex:
@@ -104,6 +137,12 @@ class DragRecommendHandler(BaseHTTPRequestHandler):
                     HTTPStatus.BAD_REQUEST,
                     {"code": 400, "msg": f"Invalid JSON payload: {ex}"},
                 )
+                return
+
+            if path == "/api/recommend/verify-trace":
+                trace_obj = payload.get("traceJson", payload) if isinstance(payload, dict) else payload
+                report = TraceJsonV1Auditor.verify_trace(trace_obj)
+                self._send_json(HTTPStatus.OK, {"code": 200, "data": report})
                 return
 
             try:
