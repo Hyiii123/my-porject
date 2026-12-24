@@ -206,12 +206,22 @@
             </el-button>
           </div>
           <div v-if="showChromeFlagHelp" class="chrome-flag-guide">
-            <div class="guide-title">Chrome / Edge 浏览器开启物理摄像头权限步骤：</div>
-            <ol class="guide-steps">
-              <li>在浏览器新建标签页，地址栏输入并回车：<code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
-              <li>在高亮配置项输入框中填入当前地址：<code>http://47.120.79.118:18081</code></li>
-              <li>右侧下拉菜单选择 <b>Enabled</b>，点击浏览器右下角 <b>Relaunch</b> 按钮重启浏览器即可！</li>
-            </ol>
+            <template v-if="isHttpsOrigin">
+              <div class="guide-title">HTTPS 环境下开启物理摄像头权限步骤：</div>
+              <ol class="guide-steps">
+                <li>当前已使用安全 HTTPS 信道（<code>{{ currentOrigin }}</code>），无需额外配置浏览器白名单。</li>
+                <li>点击浏览器地址栏左侧的 <b>站点设置 / 权限图标</b>，将「摄像头」和「麦克风」设为 <b>允许</b>。</li>
+                <li>点击下方按钮即可直接接入真实物理摄像头！</li>
+              </ol>
+            </template>
+            <template v-else>
+              <div class="guide-title">Chrome / Edge 浏览器开启物理摄像头权限步骤：</div>
+              <ol class="guide-steps">
+                <li>在浏览器新建标签页，地址栏输入并回车：<code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
+                <li>在高亮配置项输入框中填入当前地址：<code>{{ currentOrigin }}</code></li>
+                <li>右侧下拉菜单选择 <b>Enabled</b>，点击浏览器右下角 <b>Relaunch</b> 按钮重启浏览器即可！</li>
+              </ol>
+            </template>
             <div class="guide-action">
               <el-button size="small" type="primary" plain @click="requestMediaPermissions">
                 📷 已配置好，重新连接真实摄像头
@@ -323,6 +333,8 @@ import { startInterview, getMyInterviews, getMyResume, deleteInterviewSession } 
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
 
 const router = useRouter()
+const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://zhiwenedu.online'
+const isHttpsOrigin = typeof window !== 'undefined' ? window.location.protocol === 'https:' : true
 const route = useRoute()
 
 const starting = ref(false)
@@ -977,13 +989,13 @@ onBeforeUnmount(() => {
 
 .style-card:hover {
   border-color: #245B63;
-  background: #ebf8ff;
+  background: #F0F5F4;
 }
 
 .style-card.active {
   border-color: #245B63;
-  background: #ebf8ff;
-  box-shadow: 0 4px 12px rgba(49, 130, 206, 0.18);
+  background: #E6EFEF;
+  box-shadow: 0 4px 12px rgba(36, 91, 99, 0.14);
 }
 
 .style-title {

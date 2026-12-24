@@ -68,7 +68,7 @@ public class InterviewServiceImpl implements IInterviewService {
     }
 
     @Override
-    @Transactional
+    // 剥离 @Transactional：避免外部大模型生成开场题(4~15s)期间独占 HikariCP 数据库连接
     public InterviewSession startSession(StartInterviewRequest request) {
         Long userId = currentUserId();
         String userName = currentUserName();
@@ -270,7 +270,7 @@ public class InterviewServiceImpl implements IInterviewService {
     }
 
     @Override
-    @Transactional
+    // 剥离 @Transactional：避免代码大模型审计与终局报告生成期间长事务锁占连接池
     public InterviewCodeSubmission submitCode(SubmitCodeRequest request) {
         if (request.getSessionId() == null) {
             throw new ServiceException("场次ID不能为空");
@@ -333,7 +333,7 @@ public class InterviewServiceImpl implements IInterviewService {
     }
 
     @Override
-    @Transactional
+    // 剥离 @Transactional：终局报告涉及大模型长耗时生成，避免持锁阻塞数据库连接池
     public InterviewReport finishSession(Long sessionId) {
         InterviewSession session = sessionMapper.selectById(sessionId);
         if (session == null) {
@@ -408,6 +408,12 @@ public class InterviewServiceImpl implements IInterviewService {
         sessionMapper.updateById(session);
 
         InterviewReport report = evaluator.generateFinalReport(session, turns, codes, finalScore);
+        // 二次幂等检查：防止高并发双击交卷重复写入报告
+        InterviewReport concurrentReport = reportMapper.selectOne(new LambdaQueryWrapper<InterviewReport>()
+                .eq(InterviewReport::getSessionId, session.getId()));
+        if (concurrentReport != null) {
+            return concurrentReport;
+        }
         report.setSessionId(session.getId());
         report.setCreateTime(now);
         reportMapper.insert(report);

@@ -1867,7 +1867,7 @@ const testRunSandbox = async () => {
   try {
     const res = await runInterviewSandbox({
       language: liveCodeLang.value,
-      code: liveCode.value
+      sourceCode: liveCode.value
     })
     liveSandboxResult.value = res.data || res
     ElMessage.success('沙箱测试用例执行完毕')
@@ -2616,7 +2616,7 @@ const loadSession = async () => {
       timerSeconds.value = sessionData.value.durationSeconds
     }
 
-    selectedPersonaStyle.value = 'taffy'
+    selectedPersonaStyle.value = sessionData.value.interviewerStyle || 'taffy'
 
     if (sessionData.value.status === 2 || sessionData.value.status === 3) {
       if (timerInterval) clearInterval(timerInterval)

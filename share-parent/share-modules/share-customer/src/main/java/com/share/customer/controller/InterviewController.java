@@ -59,6 +59,7 @@ public class InterviewController extends BaseController {
     @PostMapping("/start")
     public AjaxResult start(@Valid @RequestBody(required = false) StartInterviewRequest request) {
         InterviewSession session = interviewService.startSession(request != null ? request : new StartInterviewRequest());
+        evictMyInterviewListCache();
         return success(session);
     }
 
@@ -69,6 +70,7 @@ public class InterviewController extends BaseController {
     @PostMapping("/answer")
     public AjaxResult submitAnswer(@Valid @RequestBody SubmitAnswerRequest request) {
         InterviewTurn turn = interviewService.submitAnswer(request);
+        evictMyInterviewListCache();
         return success(turn);
     }
 
@@ -79,6 +81,7 @@ public class InterviewController extends BaseController {
     @PostMapping("/code")
     public AjaxResult submitCode(@Valid @RequestBody SubmitCodeRequest request) {
         InterviewCodeSubmission code = interviewService.submitCode(request);
+        evictMyInterviewListCache();
         return success(code);
     }
 
@@ -115,6 +118,7 @@ public class InterviewController extends BaseController {
     @PostMapping("/finish/{sessionId}")
     public AjaxResult finish(@PathVariable Long sessionId) {
         InterviewReport report = interviewService.finishSession(sessionId);
+        evictMyInterviewListCache();
         return success(report);
     }
 
@@ -172,6 +176,7 @@ public class InterviewController extends BaseController {
     @PostMapping("/terminate/{sessionId}")
     public AjaxResult terminate(@PathVariable Long sessionId) {
         interviewService.terminateSession(sessionId);
+        evictMyInterviewListCache();
         return success();
     }
 
@@ -182,6 +187,7 @@ public class InterviewController extends BaseController {
     @DeleteMapping("/{sessionId}")
     public AjaxResult delete(@PathVariable Long sessionId) {
         interviewService.deleteSession(sessionId);
+        evictMyInterviewListCache();
         return success();
     }
 
@@ -236,6 +242,31 @@ public class InterviewController extends BaseController {
     public AjaxResult clearResume() {
         resumeService.clearResume();
         return success();
+    }
+
+    /**
+     * 清理当前用户的历史面试分页双层缓存（Caffeine + Redis），防止新增/作答/交卷/删除后读到过期列表。
+     */
+    private void evictMyInterviewListCache() {
+        Long userId = com.share.common.security.utils.SecurityUtils.getUserId();
+        String prefix = "customer:interview:my:" + (userId != null ? userId : 0L) + ":";
+        interviewListLocalCache.asMap().keySet().removeIf(k -> k != null && k.startsWith(prefix));
+        if (redisService != null) {
+            try {
+                java.util.Set<String> toDelete = new java.util.HashSet<>();
+                toDelete.add(prefix + "1:10");
+                toDelete.add(prefix + "1:20");
+                toDelete.add(prefix + "1:50");
+                if (redisService.redisTemplate != null) {
+                    @SuppressWarnings("unchecked")
+                    java.util.Set<String> matched = redisService.redisTemplate.keys(prefix + "*");
+                    if (matched != null) {
+                        toDelete.addAll(matched);
+                    }
+                }
+                redisService.deleteObject(toDelete);
+            } catch (Exception ignored) {}
+        }
     }
 
     private TableDataInfo page(IPage<InterviewSession> page) {
