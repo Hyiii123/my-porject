@@ -176,23 +176,14 @@
               </transition>
 
               <div class="taffy-model-wrapper" :style="taffyWrapperStyle">
-                <!-- 预加载所有状态立绘到GPU显存缓存，零延迟瞬切零闪烁 -->
-                <div class="taffy-gpu-preloader" aria-hidden="true" style="position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;">
-                  <img src="/avatar/taffy/v2/taffy_idle.png" alt="cache" />
-                  <img src="/avatar/taffy/v2/taffy_speaking.gif" alt="cache" />
-                  <img src="/avatar/taffy/v2/taffy_speaking.webp" alt="cache" />
-                  <img src="/avatar/taffy/v2/taffy_speak_half.png" alt="cache" />
-                  <img src="/avatar/taffy/v2/taffy_speak_full.png" alt="cache" />
-                  <img src="/avatar/taffy/v2/taffy_active.png" alt="cache" />
-                  <img src="/avatar/taffy/v2/taffy_cheer.png" alt="cache" />
-                  <img src="/avatar/taffy/v2/taffy_speak_o.png" alt="cache" />
-                </div>
-
-                <!-- 永雏塔菲主体响应式立绘：由 taffyMouthShape 直接驱动实时张合口型，100% 显式张嘴说话 -->
+                <!-- 永雏塔菲主体响应式立绘：先以 42KB WebP 秒出首屏，后台按优先级无阻塞预解码动图，彻底消除半截扫描加载 -->
                 <img
                   :src="currentTaffySprite"
                   alt="永雏塔菲-二次元主考官"
                   class="taffy-sprite-img"
+                  fetchpriority="high"
+                  decoding="async"
+                  @load="handleTaffyPrimaryLoaded"
                   @error="handleTaffyImgError"
                 />
 
@@ -916,7 +907,7 @@
       <div class="taffy-chat-container">
         <!-- 考官档案卡片 -->
         <div class="taffy-profile-card">
-          <img src="/avatar/taffy/v2/taffy_idle.png" class="profile-avatar" />
+          <img src="/avatar/taffy/v2/taffy_idle.webp" class="profile-avatar" loading="lazy" />
           <div class="profile-info">
             <div class="profile-name">
               <span>永雏塔菲 (Taffy)</span>
@@ -967,7 +958,7 @@
         <div class="chat-messages-box" ref="chatScrollRef">
           <div v-for="(msg, idx) in taffyChatMessages" :key="idx" class="chat-msg-row" :class="msg.role">
             <div class="msg-avatar">
-              <img v-if="msg.role === 'taffy'" src="/avatar/taffy/v2/taffy_idle.png" />
+              <img v-if="msg.role === 'taffy'" src="/avatar/taffy/v2/taffy_idle.webp" loading="lazy" />
               <span v-else>🧑‍💻</span>
             </div>
             <div class="msg-bubble-wrap">
@@ -983,7 +974,7 @@
 
           <div v-if="isTaffyReplying" class="chat-msg-row taffy replying">
             <div class="msg-avatar">
-              <img src="/avatar/taffy/v2/taffy_idle.png" />
+              <img src="/avatar/taffy/v2/taffy_idle.webp" loading="lazy" />
             </div>
             <div class="msg-bubble-wrap">
               <div class="msg-sender">永雏塔菲</div>
@@ -1160,26 +1151,66 @@ const activeSubtitleText = computed(() => {
   return ''
 })
 
-// 永雏塔菲单一主响应式立绘源：绝对口型优先，考官发音时采用原生循环动图呈现连续说话张合嘴巴！
+// 按优先级无阻塞预解码辅助状态立绘：首屏仅拉取 42KB taffy_idle.webp，加载完成后再顺序解码说话/眨眼/欢呼 WebP，杜绝多图抢带宽与半截扫描闪烁
+const TAFFY_SPRITES = {
+  idle: '/avatar/taffy/v2/taffy_idle.webp',
+  speaking: '/avatar/taffy/v2/taffy_speaking.webp?v=20261224',
+  active: '/avatar/taffy/v2/taffy_active.webp',
+  cheer: '/avatar/taffy/v2/taffy_cheer.webp',
+}
+const taffyReady = reactive({ speaking: false, active: false, cheer: false })
+let taffyPreloadStarted = false
+
+const preloadOneSprite = (url) => new Promise((resolve) => {
+  const img = new Image()
+  img.decoding = 'async'
+  img.onload = () => {
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {}).finally(() => resolve(true))
+    } else {
+      resolve(true)
+    }
+  }
+  img.onerror = () => resolve(false)
+  img.src = url
+})
+
+const handleTaffyPrimaryLoaded = async () => {
+  if (taffyPreloadStarted) return
+  taffyPreloadStarted = true
+  // 1. 最优先预解码说话动图 (171KB WebP，较原 938KB GIF 缩小 5.5x)
+  if (await preloadOneSprite(TAFFY_SPRITES.speaking)) {
+    taffyReady.speaking = true
+  }
+  // 2. 再后台轻量加载眨眼与欢呼静态 WebP (~40KB)
+  if (await preloadOneSprite(TAFFY_SPRITES.active)) {
+    taffyReady.active = true
+  }
+  if (await preloadOneSprite(TAFFY_SPRITES.cheer)) {
+    taffyReady.cheer = true
+  }
+}
+
+// 永雏塔菲单一主响应式立绘源：仅在对应状态图已在显存解码就绪时切换，未就绪时平滑保持首屏已就绪待机图，零卡顿零半截切图
 const currentTaffySprite = computed(() => {
   // 1. 全双工抢麦打断态
-  if (isBargeInActive.value) {
-    return '/avatar/taffy/v2/taffy_active.png'
+  if (isBargeInActive.value && taffyReady.active) {
+    return TAFFY_SPRITES.active
   }
   // 2. 情绪状态（学员交卷鼓励 / Gemini 赞许欢呼）
-  if (submittingAnswer.value || taffyMood.value === 'cheer') {
-    return '/avatar/taffy/v2/taffy_cheer.png'
+  if ((submittingAnswer.value || taffyMood.value === 'cheer') && taffyReady.cheer) {
+    return TAFFY_SPRITES.cheer
   }
-  // 3. 考官说话发音中：视觉口型动效绝对最高优先级，使用无限循环说话动图呈现真实张合口型！
-  if (isInterviewerSpeaking.value) {
-    return '/avatar/taffy/v2/taffy_speaking.gif'
+  // 3. 考官说话发音中：使用高压缩透明 WebP 动图，未解码完前平滑保持待机图+头部律动
+  if (isInterviewerSpeaking.value && taffyReady.speaking) {
+    return TAFFY_SPRITES.speaking
   }
   // 4. 主动调皮/眨眼态
-  if (taffyMood.value === 'active' || taffyBlinkState.value) {
-    return '/avatar/taffy/v2/taffy_active.png'
+  if ((taffyMood.value === 'active' || taffyBlinkState.value) && taffyReady.active) {
+    return TAFFY_SPRITES.active
   }
-  // 5. 待机静止默认态
-  return '/avatar/taffy/v2/taffy_idle.png'
+  // 5. 待机静止默认态（42KB WebP 秒出）
+  return TAFFY_SPRITES.idle
 })
 
 const stopTaffyLipSync = () => {
@@ -1478,11 +1509,9 @@ const handleTaffyImgError = (e) => {
   if (e.target) {
     if (!e.target.dataset.retried) {
       e.target.dataset.retried = '1'
-      e.target.src = '/avatar/taffy/v2/taffy_speaking.webp'
+      e.target.src = '/avatar/taffy/v2/taffy_idle.webp'
     } else if (e.target.dataset.retried === '1') {
       e.target.dataset.retried = '2'
-      e.target.src = '/avatar/taffy/v2/taffy_speak_full.png'
-    } else {
       e.target.src = '/avatar/taffy/v2/taffy_idle.png'
     }
   }
