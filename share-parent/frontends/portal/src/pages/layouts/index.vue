@@ -14,11 +14,9 @@
         </transition>
       </router-view>
     </main>
-    <Footer></Footer>
   </div>
 </template>
 <script setup>
-import Footer from '@/components/Footer.vue';
 import Header from '@/components/Header.vue';
 </script>
 <style lang="scss" scoped>
@@ -30,5 +28,6 @@ import Header from '@/components/Header.vue';
 .portal-main-stage {
   position: relative;
   z-index: 1;
+  padding-bottom: 48px;
 }
 </style>
