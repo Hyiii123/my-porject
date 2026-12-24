@@ -452,7 +452,29 @@ onUnmounted(() => {
   background: transparent;
   border: 1px solid transparent;
   cursor: pointer;
+  line-height: 1;
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+
+  :deep(.badge),
+  :deep(.el-badge) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  :deep(.el-icon) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  :deep(.el-badge__content.is-fixed) {
+    top: 0;
+    right: 2px;
+    transform: translateY(-45%) translateX(55%);
+  }
 
   &:hover {
     background: var(--surface-2);
