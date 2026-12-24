@@ -158,4 +158,62 @@ class InterviewQuestionEngineTest {
         assertThat(res.question()).contains("带分片锁的本地热点探测计数器");
         assertThat(res.standardReference()).contains("分段热点计数器");
     }
+
+    @Test
+    void shouldUseDirectScenarioGuidelinesWhenResumeIsAbsent() {
+        String noResumeRules = engine.buildProjectDrillRules(false, "Java高级开发工程师");
+        String withResumeRules = engine.buildProjectDrillRules(true, "Java高级开发工程师");
+
+        assertThat(noResumeRules).contains("严禁向候选人索要简历").contains("Java高级开发工程师");
+        assertThat(withResumeRules).contains("必须基于简历");
+    }
+
+    @Test
+    void shouldCombineEvaluationAndNextProjectDrillInSingleAiCall() {
+        InterviewEvaluator evaluator = new InterviewEvaluator(
+                aiConfigMapper, aiClient, aiProperties, new ObjectMapper(), engine);
+        when(aiClient.askRaw(any(CustomerAiConfig.class), anyString(), anyString())).thenReturn(
+                "{\"score\":88,\"feedback\":\"【亮点】：缓存一致性思路清晰\",\"standardRef\":\"参考思路\","
+                        + "\"nextDimension\":\"高并发限流与熔断\",\"nextQuestion\":\"热点商品秒杀时如何设计多级限流？\","
+                        + "\"nextStandardReference\":\"【标杆示范】1. 网关限流 2. 本地令牌桶\"}");
+
+        InterviewSession session = new InterviewSession();
+        session.setId(8801L);
+        session.setTargetJob("Java高级开发工程师");
+        session.setCompanyTarget("大厂通用");
+        session.setInterviewerStyle("p7_architect");
+
+        com.share.customer.domain.interview.InterviewTurn turn = new com.share.customer.domain.interview.InterviewTurn();
+        turn.setTurnNum(2);
+        turn.setDimension("【环节二·Redis】");
+        turn.setQuestion("缓存穿透如何解决？");
+        turn.setUserAnswer("使用布隆过滤器拦截非法Key并缓存空值。");
+
+        InterviewEvaluator.CombinedEvalAndDrill combined = evaluator.evaluateAndGenerateNextProjectDrill(
+                session, turn, "布隆过滤器+空值缓存", 1, Set.of());
+
+        assertThat(combined).isNotNull();
+        assertThat(combined.evaluation().score()).isEqualTo(88);
+        assertThat(combined.evaluation().feedback()).contains("缓存一致性");
+        assertThat(combined.nextDrill()).isNotNull();
+        assertThat(combined.nextDrill().question()).contains("热点商品秒杀时如何设计多级限流");
+    }
+
+    @Test
+    void shouldProxyTaffyChatThroughBackendAiAndParseMoodTag() {
+        InterviewEvaluator evaluator = new InterviewEvaluator(
+                aiConfigMapper, aiClient, aiProperties, new ObjectMapper(), engine);
+        when(aiClient.askRaw(any(CustomerAiConfig.class), anyString(), anyString()))
+                .thenReturn("[CHEER] 答得很棒喵~ 记得补充一下分布式锁续期看门狗细节哦！");
+
+        com.share.customer.domain.interview.dto.TaffyChatRequest req =
+                new com.share.customer.domain.interview.dto.TaffyChatRequest();
+        req.setMessage("我刚才这道题答得怎么样？");
+        req.setCurrentQuestion("Redis分布式锁如何实现？");
+
+        java.util.Map<String, Object> resp = evaluator.chatWithTaffy(req);
+        assertThat(resp.get("source")).isEqualTo("ai");
+        assertThat(resp.get("mood")).isEqualTo("cheer");
+        assertThat(String.valueOf(resp.get("reply"))).doesNotContain("[CHEER]").contains("看门狗");
+    }
 }

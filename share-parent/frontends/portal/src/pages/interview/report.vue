@@ -243,7 +243,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getInterviewDetail } from '@/api/interview.js'
@@ -512,13 +512,27 @@ const handleBack = () => {
   router.push({ name: 'interviewIndex' })
 }
 
+const COURSE_KEYWORDS = [
+  'JVM', 'MySQL', 'Redis', 'Spring', 'Kafka', 'RocketMQ', 'Flink', 'Kubernetes', 'K8s',
+  'Docker', 'Linux', 'Vue', 'React', 'Go', 'C++', 'Python', 'Java', 'RAG', 'Agent',
+  '大模型', '高并发', '微服务', '分布式', '算法', '前端', '压测', '安全', '架构'
+]
+
 const handleJumpCourse = (course) => {
-  const kw = (course || '').replace(/[《》]/g, '').trim()
+  const clean = (course || '').replace(/[《》]/g, '').trim()
+  const matched = COURSE_KEYWORDS.find(k => clean.toLowerCase().includes(k.toLowerCase()))
+  const kw = matched || clean.slice(0, 8)
   router.push({ path: '/search/index', query: kw ? { keyword: kw } : {} })
 }
 
 onMounted(() => {
   loadData()
+})
+
+onUnmounted(() => {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel()
+  }
 })
 </script>
 

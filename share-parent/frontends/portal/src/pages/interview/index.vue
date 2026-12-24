@@ -1,37 +1,5 @@
 <template>
   <div class="interview-lobby-container">
-    <!-- 顶部 Banner -->
-    <div class="lobby-banner">
-      <div class="banner-content">
-        <div class="banner-tag">
-          <el-tag effect="dark" type="danger" round>Zhiwen AI Interview Pro</el-tag>
-          <span class="tag-sub">基于 10,000+ 大厂真题库与智能大模型算法深度驱动</span>
-        </div>
-        <h1 class="banner-title">全真沉浸式 AI 模拟面试与职涯评测</h1>
-        <p class="banner-desc">
-          还原互联网大厂（阿里、字节、腾讯等）极限高压考场。支持“剥洋葱”三级连环追问、Qdrant 向量影子实时检定与终局多维能力职级诊断。
-        </p>
-      </div>
-      <div class="banner-stats">
-        <div class="stat-card">
-          <div class="stat-num">10,000+</div>
-          <div class="stat-label">题库向量底座</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num">&lt;15ms</div>
-          <div class="stat-label">语义检定延迟</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num">3-Level</div>
-          <div class="stat-label">剥洋葱深度追问</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num">阿里P6/P7</div>
-          <div class="stat-label">职级精准对标</div>
-        </div>
-      </div>
-    </div>
-
     <!-- 主体区域：左侧发起面试，右侧历史记录 -->
     <div class="lobby-body">
       <!-- 发起新面试配置卡片 -->

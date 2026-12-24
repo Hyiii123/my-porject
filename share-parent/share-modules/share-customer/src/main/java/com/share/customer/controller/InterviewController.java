@@ -14,6 +14,7 @@ import com.share.customer.domain.interview.dto.ResumeSaveRequest;
 import com.share.customer.domain.interview.dto.StartInterviewRequest;
 import com.share.customer.domain.interview.dto.SubmitAnswerRequest;
 import com.share.customer.domain.interview.dto.SubmitCodeRequest;
+import com.share.customer.domain.interview.dto.TaffyChatRequest;
 import com.share.customer.domain.interview.vo.ResumeAnalysisVO;
 import com.share.customer.service.IInterviewService;
 import com.share.customer.service.IUserResumeService;
@@ -96,6 +97,15 @@ public class InterviewController extends BaseController {
         data.put("hintLevel", hintLevel);
         data.put("hint", hint);
         return success(data);
+    }
+
+    /**
+     * 考场右侧 AI 考官实时自由对谈（安全代理至后端大模型，不向前端暴露 Key）。
+     */
+    @RequiresLogin
+    @PostMapping("/taffy-chat")
+    public AjaxResult taffyChat(@Valid @RequestBody TaffyChatRequest request) {
+        return success(interviewService.chatWithTaffy(request));
     }
 
     /**

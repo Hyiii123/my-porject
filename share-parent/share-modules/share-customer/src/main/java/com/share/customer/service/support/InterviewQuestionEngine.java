@@ -272,11 +272,13 @@ public class InterviewQuestionEngine {
         sb.append("\n");
 
         String resumeSummary = session.getResumeSummary();
-        if (StringUtils.hasText(resumeSummary)) {
+        boolean hasResume = StringUtils.hasText(resumeSummary);
+        if (hasResume) {
             String trimmedResume = resumeSummary.length() > 1500 ? resumeSummary.substring(0, 1500) + "..." : resumeSummary;
             sb.append("【候选人绑定的真实简历信息（项目经历/技术栈/薄弱点）】：\n").append(trimmedResume).append("\n\n");
         } else {
-            sb.append("【候选人目标岗位核心技术栈】：").append(session.getTargetJob()).append("。请结合千万级高并发真实生产业务场景出题。\n\n");
+            sb.append("【候选人本次未上传个人简历】，目标岗位为：【").append(session.getTargetJob())
+                    .append("】（目标企业：").append(session.getCompanyTarget()).append("）。\n\n");
         }
 
         if (previousTurn != null && StringUtils.hasText(previousTurn.getUserAnswer())) {
@@ -303,11 +305,7 @@ public class InterviewQuestionEngine {
             sb.append("\n");
         }
 
-        sb.append("【出题与过滤铁律】（必须绝对遵守）：\n");
-        sb.append("1. 【必须基于简历】：所有出题必须严格基于候选人简历中真实写明的具体项目经历、系统架构、业务模块或技术栈。直接点名候选人简历中的项目名称或核心组件！\n");
-        sb.append("2. 【严格过滤无关考题】：绝对禁止抛出任何与候选人简历不相干的技术、组件或无关业务领域！若简历未提及某技术（如未写过NoSQL/C++/大数据），严禁凭空提问未提及的技术！\n");
-        sb.append("3. 【上下文感知与剥洋葱追问】：根据候选人上一轮回答中的技术漏洞、细节或亮点，展开更深一层的追问（L1架构选型与权衡 -> L2底层数据流与性能瓶颈 -> L3生产极限容灾/CPU 100%/故障止血SOP）；\n");
-        sb.append("4. 【同时生成标杆示范答案】：必须为本道题生成高水准的大厂架构师级满分示范答题思路，要求条理分明（分点阐述：原理/架构实现/极端故障应对）；\n");
+        sb.append(buildProjectDrillRules(hasResume, session.getTargetJob()));
         sb.append("5. 请严格按以下 JSON 格式输出，不要输出任何额外的包裹代码块或多余文字：\n");
         sb.append("{\n");
         sb.append("  \"dimension\": \"项目架构选型与高并发抗峰\",\n");
@@ -1153,6 +1151,31 @@ public class InterviewQuestionEngine {
                     )
             );
         };
+    }
+
+    public String buildProjectDrillRules(boolean hasResume, String targetJob) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【出题与过滤铁律】（必须绝对遵守）：\n");
+        if (hasResume) {
+            sb.append("1. 【必须基于简历】：所有出题必须严格基于候选人简历中真实写明的具体项目经历、系统架构、业务模块或技术栈。直接点名候选人简历中的项目名称或核心组件！\n");
+            sb.append("2. 【严格过滤无关考题】：绝对禁止抛出任何与候选人简历不相干的技术、组件或无关业务领域！若简历未提及某技术（如未写过NoSQL/C++/大数据），严禁凭空提问未提及的技术！\n");
+        } else {
+            sb.append("1. 【无简历直接实战出题】：候选人本次未上传简历，严禁向候选人索要简历或以“未提供简历”为由拒绝出题！请直接结合目标岗位【")
+                    .append(StringUtils.hasText(targetJob) ? targetJob : "高级开发工程师")
+                    .append("】与候选人在前几轮主动提及的技术栈/项目场景，直接抛出一道真实大厂高并发生产系统架构或线上故障排障实战题！\n");
+            sb.append("2. 【紧贴岗位主流技术】：聚焦该岗位核心生产链路（如架构选型权衡、流量抗峰、数据一致性、慢查询/OOM/CPU 100% 止血），严禁跑题至无关岗位领域。\n");
+        }
+        sb.append("3. 【上下文感知与剥洋葱追问】：根据候选人上一轮回答中的技术漏洞、细节或亮点，展开更深一层的追问（L1架构选型与权衡 -> L2底层数据流与性能瓶颈 -> L3生产极限容灾/CPU 100%/故障止血SOP）；\n");
+        sb.append("4. 【同时生成标杆示范答案】：必须为本道题生成高水准的大厂架构师级满分示范答题思路，要求条理分明（分点阐述：原理/架构实现/极端故障应对）；\n");
+        return sb.toString();
+    }
+
+    public String getStage3IntroPrefix() {
+        return STAGE3_INTRO_PREFIX;
+    }
+
+    public String buildDefaultProjectRef(InterviewSession session, String dimension, String question) {
+        return generateDefaultProjectRef(session, dimension, question);
     }
 
     public static String normalizeQuestionForDedup(String raw) {

@@ -8,6 +8,8 @@ import com.share.customer.domain.interview.InterviewTurn;
 import com.share.customer.domain.interview.dto.StartInterviewRequest;
 import com.share.customer.domain.interview.dto.SubmitAnswerRequest;
 import com.share.customer.domain.interview.dto.SubmitCodeRequest;
+import com.share.customer.domain.interview.dto.TaffyChatRequest;
+import java.util.Map;
 
 /**
  * 全真沉浸式 AI 模拟面试与职涯评测服务接口。
@@ -66,4 +68,9 @@ public interface IInterviewService {
      * 获取苏格拉底式启发提示（引导式答题，不剧透标准答案代码）。
      */
     String getSocraticHint(Long sessionId, Long turnId, int hintLevel, String currentCode);
+
+    /**
+     * 考场右侧 AI 考官（塔菲）实时自由对谈（复用后端大模型 API Key）。
+     */
+    Map<String, Object> chatWithTaffy(TaffyChatRequest request);
 }

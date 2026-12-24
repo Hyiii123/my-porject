@@ -75,22 +75,6 @@
             </div>
           </div>
         </div>
-
-        <!-- 底部 hairline 三列精密指标带 -->
-        <div class="metrics-strip-hero">
-          <div class="metric-item">
-            <div class="metric-number js-count-up">320 门</div>
-            <div class="metric-caption">10 大计算机研发方向课程</div>
-          </div>
-          <div class="metric-item">
-            <div class="metric-number js-count-up">5.5 ms</div>
-            <div class="metric-caption">55 接口服务端 P50 中位数</div>
-          </div>
-          <div class="metric-item">
-            <div class="metric-number js-count-up">1,141 QPS</div>
-            <div class="metric-caption">2C8G 纯动态微服务压测吞吐</div>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -539,7 +523,7 @@ import { useRouter } from 'vue-router'
 import { Reading } from '@element-plus/icons-vue'
 import AgentReasoningHUD from '@/components/AgentReasoningHUD.vue'
 import { getRecommendClassList, getMyLearning } from '@/api/class.js'
-import { initOpticalTilt, initMagneticButtons, initMetricCounters, initScrollReveals } from '@/utils/motion.js'
+import { initOpticalTilt, initMagneticButtons, initScrollReveals } from '@/utils/motion.js'
 
 const router = useRouter()
 
@@ -632,7 +616,6 @@ onMounted(() => {
     motionCleanups = [
       initOpticalTilt('.instrument-panel'),
       initMagneticButtons('.btn-cta-primary'),
-      initMetricCounters('.js-count-up'),
       initScrollReveals('.home-section .pragmatic-card')
     ]
   })

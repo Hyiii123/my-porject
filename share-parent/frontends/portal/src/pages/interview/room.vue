@@ -833,25 +833,25 @@
           </div>
         </el-tab-pane>
 
-        <!-- Tab 2: Gemini 3.8 Flash 考官大脑 -->
-        <el-tab-pane label="🤖 考官大脑 (Gemini 3.8 Flash)" name="llm">
+        <!-- Tab 2: 考官大脑引擎 -->
+        <el-tab-pane label="🤖 考官大脑引擎" name="llm">
           <div class="gemini-config-form">
             <el-alert
-              title="已直连本地代理通道 (http://127.0.0.1:8317/v1)，支持全双工低时延实时对话"
+              title="已默认接入平台后端大模型（无需填写即可开箱对谈）；如需自定义 OpenAI 兼容网关可在此覆盖"
               type="success"
               :closable="false"
               show-icon
               style="margin-bottom: 16px;"
             />
             <el-form label-width="110px" size="default">
-              <el-form-item label="接口端点：">
-                <el-input v-model="geminiConfig.endpoint" placeholder="http://127.0.0.1:8317/v1" />
+              <el-form-item label="自定义端点：">
+                <el-input v-model="geminiConfig.endpoint" placeholder="留空默认走平台后端大模型（例：https://your-gateway/v1）" clearable />
               </el-form-item>
-              <el-form-item label="模型代号：">
-                <el-input v-model="geminiConfig.model" placeholder="gemini-3.8-flash-high" />
+              <el-form-item label="自定义模型：">
+                <el-input v-model="geminiConfig.model" placeholder="留空使用平台默认模型" clearable />
               </el-form-item>
               <el-form-item label="访问令牌：">
-                <el-input v-model="geminiConfig.apiKey" type="password" show-password placeholder="123456" />
+                <el-input v-model="geminiConfig.apiKey" type="password" show-password placeholder="留空自动使用后端安全托管 Key" clearable />
               </el-form-item>
               <el-form-item label="连通测试：">
                 <el-button type="primary" plain :loading="testingGemini" @click="testGeminiConnectivity">
@@ -1031,6 +1031,7 @@ import {
   submitInterviewCode,
   runInterviewSandbox,
   getInterviewHint,
+  chatWithTaffy,
   finishInterview
 } from '@/api/interview.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
@@ -1410,42 +1411,82 @@ const talkToTaffy = async (userPrompt) => {
     }))
   ]
 
-  try {
-    const endpoint = (geminiConfig.endpoint || 'http://127.0.0.1:8317/v1').replace(/\/+$/, '') + '/chat/completions'
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 35000)
+  const hasCustomGateway = Boolean(
+    geminiConfig.endpoint &&
+    geminiConfig.endpoint.trim() &&
+    geminiConfig.endpoint.trim() !== 'http://127.0.0.1:8317/v1' &&
+    geminiConfig.apiKey &&
+    geminiConfig.apiKey.trim() &&
+    geminiConfig.apiKey.trim() !== '123456'
+  )
 
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${geminiConfig.apiKey || '123456'}`
-      },
-      body: JSON.stringify({
-        model: geminiConfig.model || 'gemini-3.8-flash-high',
-        messages: messagesPayload,
-        max_tokens: 160,
-        temperature: 0.7
-      }),
-      signal: controller.signal
-    })
-    clearTimeout(timeoutId)
-
-    if (!resp.ok) {
-      throw new Error(`Gemini HTTP 状态 ${resp.status}`)
-    }
-    const data = await resp.json()
-    let reply = data.choices?.[0]?.message?.content || '塔菲走神了喵，请再说一遍吧~'
-
-    // 解析情绪标签
-    if (reply.includes('[CHEER]')) {
+  const applyTaffyMood = (mood) => {
+    if (mood === 'cheer') {
       taffyMood.value = 'cheer'
       setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
-      reply = reply.replace(/\[CHEER\]/g, '').trim()
-    } else if (reply.includes('[SURPRISED]')) {
+    } else if (mood === 'active') {
       taffyMood.value = 'active'
       setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
+    }
+  }
+
+  try {
+    let reply = ''
+    if (hasCustomGateway) {
+      const endpoint = geminiConfig.endpoint.trim().replace(/\/+$/, '') + '/chat/completions'
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 35000)
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${geminiConfig.apiKey.trim()}`
+        },
+        body: JSON.stringify({
+          model: geminiConfig.model || 'gemini-3.8-flash-high',
+          messages: messagesPayload,
+          max_tokens: 160,
+          temperature: 0.7
+        }),
+        signal: controller.signal
+      })
+      clearTimeout(timeoutId)
+      if (!resp.ok) {
+        throw new Error(`自定义网关 HTTP ${resp.status}`)
+      }
+      const data = await resp.json()
+      reply = data.choices?.[0]?.message?.content || ''
+    } else {
+      const res = await chatWithTaffy({
+        sessionId: Number(sessionId || sessionData.value?.id) || null,
+        message: cleanPrompt,
+        currentQuestion: currentTurn.value?.question || '',
+        currentDimension: currentDimension.value || '',
+        history: taffyChatMessages.value.slice(-7, -1).map(m => ({
+          role: m.role === 'taffy' ? 'taffy' : 'candidate',
+          content: m.content
+        }))
+      })
+      const payload = res?.data || res || {}
+      reply = payload.reply || ''
+      if (payload.mood) {
+        applyTaffyMood(payload.mood)
+      }
+    }
+
+    if (!reply) {
+      reply = '塔菲走神了喵，请再说一遍吧~'
+    }
+
+    // 解析自定义网关可能返回的情绪标签
+    if (reply.includes('[CHEER]')) {
+      applyTaffyMood('cheer')
+      reply = reply.replace(/\[CHEER\]/g, '').trim()
+    } else if (reply.includes('[SURPRISED]')) {
+      applyTaffyMood('active')
       reply = reply.replace(/\[SURPRISED\]/g, '').trim()
+    } else if (reply.includes('[THINK]')) {
+      reply = reply.replace(/\[THINK\]/g, '').trim()
     }
 
     taffyChatMessages.value.push({
@@ -1456,7 +1497,7 @@ const talkToTaffy = async (userPrompt) => {
     currentSpeechText.value = reply
     speakQuestionText(reply)
   } catch (err) {
-    console.warn('Gemini 实时流异常，启用塔菲智能人格引擎:', err)
+    console.warn('AI 实时对谈异常，启用塔菲智能人格引擎:', err)
     let fallbackReply = '本考官听清楚啦！这道题关键在于时空复杂度的权衡，不妨先从哈希表缓存或者双指针想一想喵~'
     const qLower = cleanPrompt.toLowerCase()
     if (qLower.includes('夸') || qLower.includes('棒') || qLower.includes('怎么样')) {
@@ -1525,9 +1566,9 @@ const showSubtitles = ref(true)
 const geminiDialogVisible = ref(false)
 const activeEngineTab = ref('tts')
 const geminiConfig = reactive({
-  endpoint: 'http://127.0.0.1:8317/v1',
-  model: 'gemini-3.8-flash-high',
-  apiKey: '123456'
+  endpoint: '',
+  model: '',
+  apiKey: ''
 })
 const isGeminiThinking = ref(false)
 const testingGemini = ref(false)
@@ -1603,30 +1644,47 @@ const testGeminiConnectivity = async () => {
   geminiTestResult.value = null
   const startTime = Date.now()
   try {
-    const url = (geminiConfig.endpoint.endsWith('/') ? geminiConfig.endpoint.slice(0, -1) : geminiConfig.endpoint) + '/chat/completions'
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${geminiConfig.apiKey}`
-      },
-      body: JSON.stringify({
-        model: geminiConfig.model,
-        messages: [{ role: 'user', content: '测试连接' }],
-        max_tokens: 15
+    const customUrl = (geminiConfig.endpoint || '').trim()
+    const customKey = (geminiConfig.apiKey || '').trim()
+    if (customUrl && customUrl !== 'http://127.0.0.1:8317/v1' && customKey && customKey !== '123456') {
+      const url = (customUrl.endsWith('/') ? customUrl.slice(0, -1) : customUrl) + '/chat/completions'
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${customKey}`
+        },
+        body: JSON.stringify({
+          model: geminiConfig.model || 'gemini-3.8-flash-high',
+          messages: [{ role: 'user', content: '测试连接' }],
+          max_tokens: 15
+        })
       })
-    })
-    const data = await resp.json()
-    const elapsed = Date.now() - startTime
-    if (resp.ok && data.choices && data.choices[0]) {
-      geminiTestResult.value = {
-        status: 'success',
-        msg: `✅ 连通极佳！时延 ${elapsed}ms · 回复: “${data.choices[0].message.content.trim()}”`
+      const data = await resp.json()
+      const elapsed = Date.now() - startTime
+      if (resp.ok && data.choices && data.choices[0]) {
+        geminiTestResult.value = {
+          status: 'success',
+          msg: `✅ 自定义网关连通极佳！时延 ${elapsed}ms · 回复: “${data.choices[0].message.content.trim()}”`
+        }
+      } else {
+        geminiTestResult.value = {
+          status: 'error',
+          msg: `❌ 调用异常: ${data.error?.message || resp.statusText}`
+        }
       }
     } else {
+      const res = await chatWithTaffy({
+        sessionId: Number(sessionId || sessionData.value?.id) || null,
+        message: '你好，测试一下连接状态'
+      })
+      const payload = res?.data || res || {}
+      const elapsed = Date.now() - startTime
       geminiTestResult.value = {
-        status: 'error',
-        msg: `❌ 调用异常: ${data.error?.message || resp.statusText}`
+        status: payload.source === 'ai' ? 'success' : 'warning',
+        msg: payload.source === 'ai'
+          ? `✅ 平台后端大模型连通正常！时延 ${elapsed}ms · 回复: “${(payload.reply || '').slice(0, 32)}”`
+          : `⚠️ 当前触发本地人格兜底 (${elapsed}ms)`
       }
     }
   } catch (err) {
@@ -1775,8 +1833,9 @@ const fetchSocraticHint = async (cmd) => {
   try {
     const res = await getInterviewHint({
       sessionId: sessionId || sessionData.value?.id,
-      turnNum: currentTurnNum.value,
-      level: lvl
+      turnId: currentTurn.value?.id,
+      hintLevel: lvl,
+      currentCode: (liveCode.value && liveCode.value.trim()) ? liveCode.value : (currentAnswer.value || '')
     })
     const payload = res.data || res
     currentHintText.value = payload.hint || payload.content || '考官建议：先分析题目边界用例，推演核心数据结构（如哈希表/双指针）。'
@@ -1842,16 +1901,40 @@ const handleInterviewCodeSubmit = async () => {
   }
   submittingAnswer.value = true
   try {
+    const title = (currentTurn.value?.question || currentDimension.value || '算法代码手撕').slice(0, 120)
     const res = await submitInterviewCode({
       sessionId: sessionId || sessionData.value?.id,
       turnId: currentTurn.value?.id,
+      problemTitle: title,
       language: liveCodeLang.value,
-      code: liveCode.value
+      userCode: liveCode.value
     })
-    ElMessage.success('🚀 代码已通过沙箱深度审计并成功提交！')
-    currentAnswer.value = `【算法手撕代码 (${liveCodeLang.value})】：\n` + liveCode.value
-    await handleSubmitAnswer()
+    const submission = res?.data || res || {}
+    const passed = submission.passedTestCases ?? 0
+    const total = submission.totalTestCases ?? 10
+    const statusText = submission.executionStatus || 'accepted'
+    ElMessage.success(`🚀 代码评测完成（${statusText} · 通过 ${passed}/${total} 用例）`)
+
+    taffyChatMessages.value.push({
+      role: 'taffy',
+      content: `代码沙箱审计完成喵~ 状态：${statusText}，通过 ${passed}/${total}，时间复杂度 ${submission.timeComplexity || 'O(n)'}，空间 ${submission.spaceComplexity || 'O(1)'}。`
+    })
+
+    currentAnswer.value = ''
+    interimTranscript.value = ''
     answerMode.value = 'voice'
+
+    await loadSession()
+    if (sessionData.value?.status === 2) {
+      ElMessage.success('🎉 全部面试考核已完成！正在为您打开终局诊断报告...')
+      setTimeout(() => goToReport(), 1200)
+      return
+    }
+    nextTick(() => {
+      if (currentTurn.value?.question) {
+        speakQuestionText(currentTurn.value.question)
+      }
+    })
   } catch (err) {
     ElMessage.error(err.message || '代码提交评测失败')
   } finally {
@@ -2460,15 +2543,34 @@ const handleSubmitAnswer = async () => {
     const res = await submitInterviewAnswer({
       sessionId: sessionId || sessionData.value?.id,
       turnId: currentTurn.value?.id,
-      answer: text
+      userAnswer: text
     })
 
-    ElMessage.success('作答提交成功，考官正在综合评定并组织下一轮考题...')
+    const evaluated = res?.data || res || {}
+    if (evaluated.turnScore !== undefined && evaluated.turnScore !== null) {
+      const briefFeedback = evaluated.aiFeedback ? String(evaluated.aiFeedback).slice(0, 90) : ''
+      taffyChatMessages.value.push({
+        role: 'taffy',
+        content: `本轮得分 ${evaluated.turnScore} 分！${briefFeedback}${evaluated.aiFeedback && evaluated.aiFeedback.length > 90 ? '…' : ''}`
+      })
+      if (evaluated.turnScore >= 80) {
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 3500)
+      }
+    }
+
+    ElMessage.success('作答已评定，考官已切换至下一环节')
     currentAnswer.value = ''
     interimTranscript.value = ''
     candidateWpm.value = 0
 
     await loadSession()
+
+    if (sessionData.value?.status === 2) {
+      ElMessage.success('🎉 全部考核已完成！正在为您打开终局多维诊断报告...')
+      setTimeout(() => goToReport(), 1200)
+      return
+    }
 
     nextTick(() => {
       if (currentTurn.value?.question) {
@@ -2597,7 +2699,13 @@ onMounted(async () => {
   const savedCfg = localStorage.getItem('interview_gemini_config')
   if (savedCfg) {
     try {
-      Object.assign(geminiConfig, JSON.parse(savedCfg))
+      const parsed = JSON.parse(savedCfg)
+      // 自动清理旧版 localhost 占位配置，让用户无缝切到平台后端大模型代理
+      if (parsed.endpoint === 'http://127.0.0.1:8317/v1' && parsed.apiKey === '123456') {
+        localStorage.removeItem('interview_gemini_config')
+      } else {
+        Object.assign(geminiConfig, parsed)
+      }
     } catch (e) {}
   }
 

@@ -14,6 +14,7 @@ import com.share.customer.domain.interview.UserResume;
 import com.share.customer.domain.interview.dto.StartInterviewRequest;
 import com.share.customer.domain.interview.dto.SubmitAnswerRequest;
 import com.share.customer.domain.interview.dto.SubmitCodeRequest;
+import com.share.customer.domain.interview.dto.TaffyChatRequest;
 import com.share.customer.mapper.InterviewCodeMapper;
 import com.share.customer.mapper.InterviewReportMapper;
 import com.share.customer.mapper.InterviewSessionMapper;
@@ -189,11 +190,67 @@ public class InterviewServiceImpl implements IInterviewService {
             }
         }
 
-        // 2. AI 面试官多维评分与点评
+        // 2. 预判下一轮阶段：环节三项目深挖合并为单次大模型调用（耗时腰斩），终局代码题与评分并行执行
         String standardKnowledge = StringUtils.hasText(currentTurn.getStandardReference())
                 ? currentTurn.getStandardReference()
                 : (hit != null ? hit.answer() : null);
-        InterviewEvaluator.TurnEvaluation evaluation = evaluator.evaluateTurnAnswer(session, currentTurn, standardKnowledge);
+        int totalTurns = (session.getTotalTurns() != null && session.getTotalTurns() >= 5) ? session.getTotalTurns() : 20;
+        int currentTurnNum = currentTurn.getTurnNum() != null ? currentTurn.getTurnNum() : 1;
+        int nextTurnNum = currentTurnNum + 1;
+        int nextStage = InterviewQuestionEngine.resolveStage(nextTurnNum, totalTurns);
+        int stage2End = totalTurns <= 10 ? Math.max(2, totalTurns / 2) : 11;
+
+        List<InterviewTurn> existTurns = nextTurnNum <= totalTurns
+                ? turnMapper.selectList(new LambdaQueryWrapper<InterviewTurn>().eq(InterviewTurn::getSessionId, session.getId()))
+                : Collections.emptyList();
+        RecentHistory recentHistory = nextTurnNum <= totalTurns
+                ? loadRecentHistoryTurns(session.getUserId(), session.getId())
+                : new RecentHistory(Collections.emptySet(), Collections.emptySet());
+        Set<String> combinedExcludedQuestions = new LinkedHashSet<>(recentHistory.questions());
+        if (existTurns != null) {
+            for (InterviewTurn et : existTurns) {
+                String norm = InterviewQuestionEngine.normalizeQuestionForDedup(et.getQuestion());
+                if (StringUtils.hasText(norm)) {
+                    combinedExcludedQuestions.add(norm);
+                }
+            }
+        }
+
+        InterviewEvaluator.TurnEvaluation evaluation = null;
+        InterviewQuestionEngine.ProjectDrillResult prebuiltDrill = null;
+        InterviewQuestionEngine.CodingProblemResult prebuiltCoding = null;
+
+        if (nextTurnNum < totalTurns && nextStage == 3) {
+            int projectIndex = Math.max(1, nextTurnNum - stage2End);
+            InterviewEvaluator.CombinedEvalAndDrill combined = evaluator.evaluateAndGenerateNextProjectDrill(
+                    session, currentTurn, standardKnowledge, projectIndex, combinedExcludedQuestions);
+            if (combined != null) {
+                evaluation = combined.evaluation();
+                prebuiltDrill = combined.nextDrill();
+            }
+        } else if (nextTurnNum == totalTurns && nextStage == 3) {
+            InterviewQuestionEngine.JobTrack track = questionEngine.detectJobTrack(session.getTargetJob());
+            java.util.concurrent.CompletableFuture<InterviewQuestionEngine.CodingProblemResult> codingFuture =
+                    java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                        try {
+                            return questionEngine.generateCodingProblem(session, track, combinedExcludedQuestions);
+                        } catch (Exception ex) {
+                            log.warn("并发生成终局代码题异常，主线程降级重试: {}", ex.getMessage());
+                            return null;
+                        }
+                    });
+            evaluation = evaluator.evaluateTurnAnswer(session, currentTurn, standardKnowledge);
+            try {
+                prebuiltCoding = codingFuture.get(32, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception ex) {
+                log.warn("等待并发终局代码题超时，主线程降级生成: {}", ex.getMessage());
+            }
+        }
+
+        if (evaluation == null) {
+            evaluation = evaluator.evaluateTurnAnswer(session, currentTurn, standardKnowledge);
+        }
+
         currentTurn.setAiFeedback(evaluation.feedback());
         currentTurn.setTurnScore(evaluation.score());
         if (!StringUtils.hasText(currentTurn.getStandardReference()) && StringUtils.hasText(evaluation.standardRef())) {
@@ -201,11 +258,11 @@ public class InterviewServiceImpl implements IInterviewService {
         }
         turnMapper.updateById(currentTurn);
 
-        // 3. 推进或生成下一题
-        advanceTurnOrFinish(session, currentTurn, evaluation.score(), evaluation.feedback());
+        // 3. 推进或生成下一题（复用已合并/并发生成的题目，避免二次串行等待）
+        advanceTurnOrFinish(session, currentTurn, evaluation.score(), evaluation.feedback(),
+                existTurns, recentHistory, prebuiltDrill, prebuiltCoding);
 
-        int total = session.getTotalTurns() != null ? session.getTotalTurns() : 20;
-        int st = InterviewQuestionEngine.resolveStage(currentTurn.getTurnNum() != null ? currentTurn.getTurnNum() : 1, total);
+        int st = InterviewQuestionEngine.resolveStage(currentTurnNum, totalTurns);
         currentTurn.setStage(st);
         currentTurn.setStageName(InterviewQuestionEngine.resolveStageName(st));
 
@@ -511,6 +568,29 @@ public class InterviewServiceImpl implements IInterviewService {
         return evaluator.generateSocraticHint(question, currentCode, hintLevel);
     }
 
+    @Override
+    public Map<String, Object> chatWithTaffy(TaffyChatRequest request) {
+        if (request.getSessionId() != null) {
+            InterviewSession session = sessionMapper.selectById(request.getSessionId());
+            if (session != null) {
+                assertOwner(session);
+                if (!StringUtils.hasText(request.getCurrentQuestion()) && session.getCurrentTurn() != null) {
+                    InterviewTurn cur = turnMapper.selectOne(new LambdaQueryWrapper<InterviewTurn>()
+                            .eq(InterviewTurn::getSessionId, session.getId())
+                            .eq(InterviewTurn::getTurnNum, session.getCurrentTurn())
+                            .last("LIMIT 1"));
+                    if (cur != null) {
+                        request.setCurrentQuestion(cur.getQuestion());
+                        if (!StringUtils.hasText(request.getCurrentDimension())) {
+                            request.setCurrentDimension(cur.getDimension());
+                        }
+                    }
+                }
+            }
+        }
+        return evaluator.chatWithTaffy(request);
+    }
+
     @Scheduled(cron = "0 0 3 * * ?")
     public void scheduleCleanStagnantSessions() {
         try {
@@ -524,6 +604,18 @@ public class InterviewServiceImpl implements IInterviewService {
     }
 
     private void advanceTurnOrFinish(InterviewSession session, InterviewTurn currentTurn, Integer lastScore, String lastFeedback) {
+        advanceTurnOrFinish(session, currentTurn, lastScore, lastFeedback, null, null, null, null);
+    }
+
+    private void advanceTurnOrFinish(
+            InterviewSession session,
+            InterviewTurn currentTurn,
+            Integer lastScore,
+            String lastFeedback,
+            List<InterviewTurn> cachedExistTurns,
+            RecentHistory cachedRecentHistory,
+            InterviewQuestionEngine.ProjectDrillResult prebuiltDrill,
+            InterviewQuestionEngine.CodingProblemResult prebuiltCoding) {
         int currentTurnNum = (currentTurn != null && currentTurn.getTurnNum() != null) ? currentTurn.getTurnNum() : 1;
         int nextTurnNum = currentTurnNum + 1;
         int totalTurns = (session.getTotalTurns() != null && session.getTotalTurns() >= 5) ? session.getTotalTurns() : 20;
@@ -541,9 +633,12 @@ public class InterviewServiceImpl implements IInterviewService {
         int nextDepth = 1;
 
         int stage2End = totalTurns <= 10 ? Math.max(2, totalTurns / 2) : 11;
-        List<InterviewTurn> existTurns = turnMapper.selectList(new LambdaQueryWrapper<InterviewTurn>()
-                .eq(InterviewTurn::getSessionId, session.getId()));
-        RecentHistory recentHistory = loadRecentHistoryTurns(session.getUserId(), session.getId());
+        List<InterviewTurn> existTurns = cachedExistTurns != null
+                ? cachedExistTurns
+                : turnMapper.selectList(new LambdaQueryWrapper<InterviewTurn>().eq(InterviewTurn::getSessionId, session.getId()));
+        RecentHistory recentHistory = cachedRecentHistory != null
+                ? cachedRecentHistory
+                : loadRecentHistoryTurns(session.getUserId(), session.getId());
 
         if (nextStage == 2) {
             int fundamentalIndex = nextTurnNum - 1;
@@ -569,15 +664,18 @@ public class InterviewServiceImpl implements IInterviewService {
             if (nextTurnNum == totalTurns) {
                 nextDimension = "【环节三·终局挑战】算法设计与工程手撕";
                 nextDepth = 3;
-                InterviewQuestionEngine.CodingProblemResult coding = questionEngine.generateCodingProblem(
-                        session, track, combinedExcludedQuestions);
+                InterviewQuestionEngine.CodingProblemResult coding = prebuiltCoding != null
+                        ? prebuiltCoding
+                        : questionEngine.generateCodingProblem(session, track, combinedExcludedQuestions);
                 nextQuestion = coding.question();
                 nextStandardReference = coding.standardReference();
             } else {
                 nextDepth = questionEngine.resolveDrillDepth(projectIndex, lastScore);
-                InterviewQuestionEngine.ProjectDrillResult pdr = questionEngine.generateProjectDrillQuestion(
-                        session, track, projectIndex, nextDepth, currentTurn, lastScore, lastFeedback,
-                        combinedExcludedQuestions);
+                InterviewQuestionEngine.ProjectDrillResult pdr = prebuiltDrill != null
+                        ? prebuiltDrill
+                        : questionEngine.generateProjectDrillQuestion(
+                                session, track, projectIndex, nextDepth, currentTurn, lastScore, lastFeedback,
+                                combinedExcludedQuestions);
                 nextDimension = "【环节三·项目深挖】" + pdr.dimension();
                 nextQuestion = pdr.question();
                 nextStandardReference = pdr.standardReference();

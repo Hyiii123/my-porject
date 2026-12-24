@@ -18,6 +18,10 @@ export const runInterviewSandbox = (data) =>
 export const getInterviewHint = (params) =>
   request({ url: '/customer/interview/hint', method: 'get', params, timeout: 20000 })
 
+// 考场右侧 AI 考官（塔菲）自由对谈（走后端大模型安全代理）
+export const chatWithTaffy = (data) =>
+  request({ url: '/customer/interview/taffy-chat', method: 'post', data, timeout: 45000 })
+
 export const finishInterview = (sessionId) =>
   request({ url: `/customer/interview/finish/${sessionId}`, method: 'post', timeout: 60000 })
 
