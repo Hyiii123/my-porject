@@ -15,9 +15,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 模拟面试智能出题与三阶段状态机引擎
@@ -52,6 +58,22 @@ public class InterviewQuestionEngine {
             String question,
             String standardReference
     ) {}
+
+    public record CodingProblemResult(
+            String question,
+            String standardReference
+    ) {}
+
+    private static final int TOP_K_BASE = 6;
+    private static final int TOP_K_MAX = 10;
+    private static final int MAX_RESUME_TOKEN_SCORE = 45;
+
+    private static final String STAGE2_INTRO_PREFIX =
+            "很好，对你的背景有了初步了解。接下来我们进入第二环节【核心基础八股与底层技术考查】。首先深入聊聊：";
+    private static final String STAGE2_FALLBACK_PREFIX =
+            "很好，对你的背景有了初步了解。接下来我们进入第二环节【核心基础八股与底层技术考查】。首先：";
+    private static final String STAGE3_INTRO_PREFIX =
+            "基础八股考查告一段落。接下来进入第三环节【简历项目与生产实战深度追问】。";
 
     private final CustomerKnowledgeMapper knowledgeMapper;
     private final CustomerAiConfigMapper aiConfigMapper;
@@ -97,6 +119,9 @@ public class InterviewQuestionEngine {
         StringBuilder sb = new StringBuilder();
         sb.append("你现在是").append(stylePersona).append("。候选人正在面试【").append(session.getTargetJob()).append("】岗位。\n");
         sb.append("当前是面试的第一环节：【自我介绍】。\n");
+        if (session.getId() != null) {
+            sb.append("【场次标识】：").append(session.getId()).append("\n");
+        }
         if (StringUtils.hasText(session.getResumeSummary())) {
             sb.append("【候选人绑定的个人简历信息】：\n").append(session.getResumeSummary()).append("\n");
         }
@@ -141,21 +166,45 @@ public class InterviewQuestionEngine {
             int fundamentalIndex,
             List<InterviewTurn> existTurns,
             Integer previousScore) {
-        String category = resolveXiaolinCategory(track, fundamentalIndex, session.getResumeSummary());
-        try {
-            Set<Long> usedKnowledgeIds = new HashSet<>();
-            Set<String> usedQuestions = new HashSet<>();
-            if (existTurns != null) {
-                for (InterviewTurn et : existTurns) {
-                    if (et.getMatchedKnowledgeId() != null) {
-                        usedKnowledgeIds.add(et.getMatchedKnowledgeId());
-                    }
-                    if (StringUtils.hasText(et.getQuestion())) {
-                        usedQuestions.add(et.getQuestion().trim());
-                    }
+        return resolveXiaolinFundamentalQuestion(
+                session, track, fundamentalIndex, existTurns, previousScore,
+                Collections.emptySet(), Collections.emptySet());
+    }
+
+    public XiaolinQuestionResult resolveXiaolinFundamentalQuestion(
+            InterviewSession session,
+            JobTrack track,
+            int fundamentalIndex,
+            List<InterviewTurn> existTurns,
+            Integer previousScore,
+            Set<Long> recentHistoryKnowledgeIds,
+            Set<String> recentHistoryQuestions) {
+        String category = resolveXiaolinCategory(session.getId(), track, fundamentalIndex, session.getResumeSummary());
+        Set<Long> usedKnowledgeIds = new HashSet<>();
+        Set<String> currentSessionQuestions = new HashSet<>();
+        if (existTurns != null) {
+            for (InterviewTurn et : existTurns) {
+                if (et.getMatchedKnowledgeId() != null) {
+                    usedKnowledgeIds.add(et.getMatchedKnowledgeId());
+                }
+                String norm = normalizeQuestionForDedup(et.getQuestion());
+                if (StringUtils.hasText(norm)) {
+                    currentSessionQuestions.add(norm);
                 }
             }
+        }
+        Set<Long> safeHistoryIds = recentHistoryKnowledgeIds != null ? recentHistoryKnowledgeIds : Collections.emptySet();
+        Set<String> normalizedHistoryQuestions = new HashSet<>();
+        if (recentHistoryQuestions != null) {
+            for (String hq : recentHistoryQuestions) {
+                String norm = normalizeQuestionForDedup(hq);
+                if (StringUtils.hasText(norm)) {
+                    normalizedHistoryQuestions.add(norm);
+                }
+            }
+        }
 
+        try {
             LambdaQueryWrapper<CustomerKnowledge> wrapper = new LambdaQueryWrapper<CustomerKnowledge>()
                     .likeRight(CustomerKnowledge::getLegacyId, "xl-")
                     .eq(CustomerKnowledge::getCategory, category)
@@ -166,11 +215,11 @@ public class InterviewQuestionEngine {
             List<CustomerKnowledge> candidateList = knowledgeMapper.selectList(wrapper);
 
             if (candidateList != null && !candidateList.isEmpty()) {
-                CustomerKnowledge selected = filterXiaolinQuestionByResume(candidateList, session.getResumeSummary(), previousScore, usedQuestions);
+                CustomerKnowledge selected = filterXiaolinQuestionByResume(
+                        candidateList, session.getResumeSummary(), previousScore,
+                        currentSessionQuestions, safeHistoryIds, normalizedHistoryQuestions);
                 if (selected != null) {
-                    String prefix = (fundamentalIndex == 1)
-                            ? "很好，对你的背景有了初步了解。接下来我们进入第二环节【核心基础八股与底层技术考查】。首先深入聊聊："
-                            : "";
+                    String prefix = (fundamentalIndex == 1) ? STAGE2_INTRO_PREFIX : "";
                     String question = prefix + selected.getQuestion();
                     String stdRef = "【小林coding官方高分示范答案】\n" + selected.getAnswer();
                     int depth = (selected.getAnswer() != null && selected.getAnswer().length() > 500) ? 2 : 1;
@@ -182,11 +231,13 @@ public class InterviewQuestionEngine {
             log.warn("查询小林coding基础八股题库异常，启用高可用兜底: {}", ex.getMessage());
         }
 
-        String fallbackQ = resolveFundamentalFallback(track, fundamentalIndex);
+        int fallbackIdx = pickDeduplicatedFallbackIndex(
+                session.getId(), track, fundamentalIndex, currentSessionQuestions, normalizedHistoryQuestions);
+        String fallbackQ = resolveFundamentalFallback(track, fallbackIdx);
         if (fundamentalIndex == 1) {
-            fallbackQ = "很好，对你的背景有了初步了解。接下来我们进入第二环节【核心基础八股与底层技术考查】。首先：" + fallbackQ;
+            fallbackQ = STAGE2_FALLBACK_PREFIX + fallbackQ;
         }
-        String stdRef = resolveFundamentalFallbackRef(track, fundamentalIndex);
+        String stdRef = resolveFundamentalFallbackRef(track, fallbackIdx);
         return new XiaolinQuestionResult(safeTruncate("【环节二·" + category + "】核心八股考查", 64), safeTruncate(fallbackQ, 1000), stdRef, null, 2);
     }
 
@@ -198,10 +249,27 @@ public class InterviewQuestionEngine {
             InterviewTurn previousTurn,
             Integer previousScore,
             String previousFeedback) {
+        return generateProjectDrillQuestion(
+                session, track, projectIndex, nextDepth, previousTurn, previousScore, previousFeedback, Collections.emptySet());
+    }
+
+    public ProjectDrillResult generateProjectDrillQuestion(
+            InterviewSession session,
+            JobTrack track,
+            int projectIndex,
+            int nextDepth,
+            InterviewTurn previousTurn,
+            Integer previousScore,
+            String previousFeedback,
+            Set<String> excludedQuestions) {
         String stylePersona = getStylePersona(session.getInterviewerStyle());
         StringBuilder sb = new StringBuilder();
         sb.append("你现在是").append(stylePersona).append("。候选人正在面试【").append(session.getTargetJob()).append("】岗位。\n");
-        sb.append("当前进行到第三环节：【简历项目追问】第 ").append(projectIndex).append(" 题，考查深度：L").append(nextDepth).append("。\n\n");
+        sb.append("当前进行到第三环节：【简历项目追问】第 ").append(projectIndex).append(" 题，考查深度：L").append(nextDepth).append("。\n");
+        if (session.getId() != null) {
+            sb.append("【场次标识】：").append(session.getId()).append("\n");
+        }
+        sb.append("\n");
 
         String resumeSummary = session.getResumeSummary();
         if (StringUtils.hasText(resumeSummary)) {
@@ -216,6 +284,21 @@ public class InterviewQuestionEngine {
             sb.append("【上一题候选人真实回答】：").append(previousTurn.getUserAnswer()).append("\n");
             if (previousScore != null) {
                 sb.append("【上一题AI考官评审诊断】：得分 ").append(previousScore).append("分；").append(previousFeedback).append("\n");
+            }
+            sb.append("\n");
+        }
+
+        if (excludedQuestions != null && !excludedQuestions.isEmpty()) {
+            sb.append("【近期已考过的题目（严禁重复或换皮照搬，必须切入全新维度）】：\n");
+            int count = 0;
+            for (String eq : excludedQuestions) {
+                String norm = normalizeQuestionForDedup(eq);
+                if (StringUtils.hasText(norm)) {
+                    sb.append("- ").append(safeTruncate(norm, 120)).append("\n");
+                    if (++count >= 8) {
+                        break;
+                    }
+                }
             }
             sb.append("\n");
         }
@@ -244,7 +327,7 @@ public class InterviewQuestionEngine {
                 String ref = root.path("standardReference").asText("");
                 if (StringUtils.hasText(q)) {
                     if (projectIndex == 1) {
-                        q = "基础八股考查告一段落。接下来进入第三环节【简历项目与生产实战深度追问】。" + q;
+                        q = STAGE3_INTRO_PREFIX + q;
                     }
                     if (!StringUtils.hasText(ref)) {
                         ref = generateDefaultProjectRef(session, dim, q);
@@ -256,17 +339,835 @@ public class InterviewQuestionEngine {
             }
         }
 
-        return resolveContextualProjectFallback(session, track, projectIndex, nextDepth);
+        return resolveContextualProjectFallback(session, track, projectIndex, nextDepth, excludedQuestions);
     }
 
     public ProjectDrillResult resolveContextualProjectFallback(InterviewSession session, JobTrack track, int projectIndex, int depth) {
-        String dimension = resolveProjectDrillDimension(track, projectIndex);
-        String question = resolveProjectDrillFallback(session, dimension, track, projectIndex);
-        if (projectIndex == 1) {
-            question = "基础八股考查告一段落。接下来进入第三环节【简历项目与生产实战深度追问】。" + question;
+        return resolveContextualProjectFallback(session, track, projectIndex, depth, Collections.emptySet());
+    }
+
+    public ProjectDrillResult resolveContextualProjectFallback(
+            InterviewSession session, JobTrack track, int projectIndex, int depth, Set<String> excludedQuestions) {
+        Set<String> normExcluded = new HashSet<>();
+        if (excludedQuestions != null) {
+            for (String q : excludedQuestions) {
+                String norm = normalizeQuestionForDedup(q);
+                if (StringUtils.hasText(norm)) {
+                    normExcluded.add(norm);
+                }
+            }
         }
-        String ref = generateDefaultProjectRef(session, dimension, question);
-        return new ProjectDrillResult(dimension, question, ref);
+        List<Integer> order = new ArrayList<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9));
+        long seed = (session != null && session.getId() != null)
+                ? (session.getId() ^ 0x517CC1B727220A95L)
+                : ThreadLocalRandom.current().nextLong();
+        Collections.shuffle(order, new Random(seed));
+
+        int pickedIndex = order.get((Math.max(1, projectIndex) - 1) % order.size());
+        String pickedDim = resolveProjectDrillDimension(track, pickedIndex);
+        String pickedQ = resolveProjectDrillFallback(session, pickedDim, track, pickedIndex);
+        if (normExcluded.contains(normalizeQuestionForDedup(pickedQ))) {
+            for (int candidateIdx : order) {
+                String dim = resolveProjectDrillDimension(track, candidateIdx);
+                String q = resolveProjectDrillFallback(session, dim, track, candidateIdx);
+                if (!normExcluded.contains(normalizeQuestionForDedup(q))) {
+                    pickedDim = dim;
+                    pickedQ = q;
+                    break;
+                }
+            }
+        }
+        if (projectIndex == 1) {
+            pickedQ = STAGE3_INTRO_PREFIX + pickedQ;
+        }
+        String ref = generateDefaultProjectRef(session, pickedDim, pickedQ);
+        return new ProjectDrillResult(pickedDim, pickedQ, ref);
+    }
+
+    /**
+     * 终局算法与工程手撕题智能生成：优先 AI 结合岗位/简历定制并排除历史已考题；失败则从多题池去重随机抽取。
+     */
+    public CodingProblemResult generateCodingProblem(
+            InterviewSession session, JobTrack track, Set<String> excludedQuestions) {
+        Set<String> normExcluded = new LinkedHashSet<>();
+        if (excludedQuestions != null) {
+            for (String eq : excludedQuestions) {
+                String norm = normalizeQuestionForDedup(eq);
+                if (StringUtils.hasText(norm)) {
+                    normExcluded.add(norm);
+                }
+            }
+        }
+
+        // 1. 优先由大模型结合岗位轨道与简历定制原创/变式算法工程题
+        if (session != null) {
+            String stylePersona = getStylePersona(session.getInterviewerStyle());
+            StringBuilder sb = new StringBuilder();
+            sb.append("你现在是").append(stylePersona).append("。候选人正在面试【").append(session.getTargetJob()).append("】岗位。\n");
+            sb.append("现在进入面试最后一轮：【终局算法与工程代码手撕】。\n");
+            if (session.getId() != null) {
+                sb.append("【场次标识】：").append(session.getId()).append("\n");
+            }
+            if (StringUtils.hasText(session.getResumeSummary())) {
+                String trimmedResume = session.getResumeSummary().length() > 1000
+                        ? session.getResumeSummary().substring(0, 1000) + "..."
+                        : session.getResumeSummary();
+                sb.append("【候选人简历背景】：\n").append(trimmedResume).append("\n");
+            }
+            if (!normExcluded.isEmpty()) {
+                sb.append("【候选人近期已考过的算法/工程题（严禁重复或同题换皮）】：\n");
+                int cnt = 0;
+                for (String eq : normExcluded) {
+                    if (eq.contains("代码实战题") || eq.contains("沙箱") || eq.contains("实现一个") || eq.contains("手写")) {
+                        sb.append("- ").append(safeTruncate(eq, 120)).append("\n");
+                        if (++cnt >= 6) {
+                            break;
+                        }
+                    }
+                }
+            }
+            sb.append("\n请命制一道适合在 10~15 分钟内于右侧代码沙箱中手写完成的高含金量工程算法题（如数据结构手写、并发控制、缓存淘汰、调度/限流、流式统计或业务核心算法，严禁照搬已考旧题），并附上完整规范的参考实现与时空复杂度分析。\n");
+            sb.append("请严格按以下 JSON 格式返回（不要输出多余解释）：\n");
+            sb.append("{\n");
+            sb.append("  \"question\": \"【代码实战题】：请在右侧代码沙箱中实现一个『...』，要求...并分析时空复杂度。\",\n");
+            sb.append("  \"standardReference\": \"【标杆示范满分答案 (...)】\\n```java\\n...\\n```\\n【复杂度分析】：时间复杂度 ...，空间复杂度 ...。\"\n");
+            sb.append("}");
+
+            String aiRes = callAi(sb.toString(), null);
+            if (StringUtils.hasText(aiRes)) {
+                try {
+                    String cleanJson = extractJson(aiRes);
+                    JsonNode root = objectMapper.readTree(cleanJson);
+                    String q = cleanAiText(root.path("question").asText(""));
+                    String ref = root.path("standardReference").asText("").trim();
+                    if (StringUtils.hasText(q) && q.length() >= 20 && !isDuplicateCodingQuestion(q, normExcluded)) {
+                        if (!q.startsWith("【代码实战题】")) {
+                            q = "【代码实战题】：" + q;
+                        }
+                        if (!StringUtils.hasText(ref)) {
+                            ref = "【标杆示范满分答题思路】\n1. 先明确核心数据结构选型与并发/边界约束；\n2. 保证关键路径时间复杂度最优并做好空值、越界防御；\n3. 补充完整的时间与空间复杂度推导。";
+                        }
+                        return new CodingProblemResult(safeTruncate(q, 1000), ref);
+                    }
+                } catch (Exception ex) {
+                    log.warn("解析终局代码题 JSON 失败，降级至多题池去重随机抽题: {}", ex.getMessage());
+                }
+            }
+        }
+
+        // 2. 降级：从按岗位精心构建的多题池中排除历史已考题后随机抽取
+        List<CodingProblemResult> pool = resolveCodingProblemPool(track);
+        List<CodingProblemResult> unseen = new ArrayList<>();
+        for (CodingProblemResult item : pool) {
+            if (!isDuplicateCodingQuestion(item.question(), normExcluded)) {
+                unseen.add(item);
+            }
+        }
+        List<CodingProblemResult> activePool = unseen.isEmpty() ? pool : unseen;
+        return activePool.get(ThreadLocalRandom.current().nextInt(activePool.size()));
+    }
+
+    private boolean isDuplicateCodingQuestion(String candidateQuestion, Set<String> normExcluded) {
+        if (normExcluded == null || normExcluded.isEmpty() || !StringUtils.hasText(candidateQuestion)) {
+            return false;
+        }
+        String normCandidate = normalizeQuestionForDedup(candidateQuestion);
+        if (normExcluded.contains(normCandidate)) {
+            return true;
+        }
+        String title = extractQuotedTitle(normCandidate);
+        if (StringUtils.hasText(title) && title.length() >= 4) {
+            for (String ex : normExcluded) {
+                if (ex.contains(title)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private String extractQuotedTitle(String text) {
+        int s = text.indexOf('『');
+        int e = text.indexOf('』');
+        if (s >= 0 && e > s + 1) {
+            return text.substring(s + 1, e).trim();
+        }
+        return "";
+    }
+
+    public List<CodingProblemResult> resolveCodingProblemPool(JobTrack track) {
+        JobTrack safeTrack = track != null ? track : JobTrack.BACKEND_JAVA;
+        return switch (safeTrack) {
+            case SYSTEMS_HIGH_PERF -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『高并发无锁环形队列 (Lock-Free Ring Buffer)』，基于原子 CAS 保证并发安全并分析时空复杂度。",
+                            resolveCodingStandardRef(JobTrack.SYSTEMS_HIGH_PERF)
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『带虚拟节点的一致性哈希环 (Consistent Hashing Ring)』，支持节点动态增删、O(logN) 路由查找并分析数据倾斜与复杂度。",
+                            "【标杆示范满分答案 (一致性哈希环 ConsistentHashRing)】\n"
+                                    + "```java\n"
+                                    + "public class ConsistentHashRing {\n"
+                                    + "    private final int virtualNodes;\n"
+                                    + "    private final TreeMap<Long, String> ring = new TreeMap<>();\n"
+                                    + "    public ConsistentHashRing(int virtualNodes) { this.virtualNodes = virtualNodes; }\n"
+                                    + "    public synchronized void addNode(String node) {\n"
+                                    + "        for (int i = 0; i < virtualNodes; i++) ring.put(hash(node + \"#\" + i), node);\n"
+                                    + "    }\n"
+                                    + "    public synchronized void removeNode(String node) {\n"
+                                    + "        for (int i = 0; i < virtualNodes; i++) ring.remove(hash(node + \"#\" + i));\n"
+                                    + "    }\n"
+                                    + "    public synchronized String route(String key) {\n"
+                                    + "        if (ring.isEmpty()) return null;\n"
+                                    + "        Map.Entry<Long, String> entry = ring.ceilingEntry(hash(key));\n"
+                                    + "        return entry != null ? entry.getValue() : ring.firstEntry().getValue();\n"
+                                    + "    }\n"
+                                    + "    private long hash(String s) { long h = 1125899906842597L; for (char c : s.toCharArray()) h = 31 * h + c; return h & 0x7fffffffL; }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：路由查询基于红黑树 ceilingEntry 为 O(log(N*V))，空间复杂度 O(N*V)，引入虚拟节点可将标准差压降至 5% 以内。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『零 GC 固定容量并发对象池 (Concurrent Object Pool)』，支持 borrow/release 归还防泄漏与超时等待，并分析并发开销。",
+                            "【标杆示范满分答案 (零GC固定容量并发对象池)】\n"
+                                    + "```java\n"
+                                    + "public class ConcurrentObjectPool<T> {\n"
+                                    + "    private final ArrayBlockingQueue<T> pool;\n"
+                                    + "    public ConcurrentObjectPool(int capacity, java.util.function.Supplier<T> factory) {\n"
+                                    + "        this.pool = new ArrayBlockingQueue<>(capacity);\n"
+                                    + "        for (int i = 0; i < capacity; i++) pool.offer(factory.get());\n"
+                                    + "    }\n"
+                                    + "    public T borrow(long timeoutMs) throws InterruptedException {\n"
+                                    + "        return pool.poll(timeoutMs, TimeUnit.MILLISECONDS);\n"
+                                    + "    }\n"
+                                    + "    public boolean release(T obj) {\n"
+                                    + "        return obj != null && pool.offer(obj);\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：借出与归还时间复杂度均为 O(1)，空间复杂度 O(Capacity)，避免高频小对象创建导致的 GC 抖动。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『有界多生产者-多消费者任务调度线程池核心逻辑』，支持核心线程复用、有界队列背压与优雅停机。",
+                            "【标杆示范满分答案 (有界任务调度线程池核心)】\n"
+                                    + "```java\n"
+                                    + "public class MiniThreadPool {\n"
+                                    + "    private final BlockingQueue<Runnable> queue;\n"
+                                    + "    private volatile boolean shutdown = false;\n"
+                                    + "    public MiniThreadPool(int workers, int queueCap) {\n"
+                                    + "        this.queue = new ArrayBlockingQueue<>(queueCap);\n"
+                                    + "        for (int i = 0; i < workers; i++) {\n"
+                                    + "            new Thread(() -> {\n"
+                                    + "                while (!shutdown || !queue.isEmpty()) {\n"
+                                    + "                    try { Runnable r = queue.poll(200, TimeUnit.MILLISECONDS); if (r != null) r.run(); } catch (InterruptedException ignored) {}\n"
+                                    + "                }\n"
+                                    + "            }).start();\n"
+                                    + "        }\n"
+                                    + "    }\n"
+                                    + "    public boolean submit(Runnable task) { return !shutdown && queue.offer(task); }\n"
+                                    + "    public void shutdown() { this.shutdown = true; }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：任务提交与拉取均为 O(1)，有界阻塞队列天然形成背压防 OOM。"
+                    )
+            );
+            case FRONTEND_MOBILE -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中手写实现一个『支持并发限制的 Promise 并发调度器 (PromiseScheduler)』，确保任意时刻并发请求数不超过上限并分析复杂度。",
+                            resolveCodingStandardRef(JobTrack.FRONTEND_MOBILE)
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『支持 TTL 过期、LRU 淘汰与并发请求去重的前端缓存器 (AsyncLRUCache)』，避免同一接口并发穿透并分析时空复杂度。",
+                            "【标杆示范满分答案 (并发去重 + TTL LRU 缓存器)】\n"
+                                    + "```javascript\n"
+                                    + "class AsyncLRUCache {\n"
+                                    + "  constructor(capacity = 50, ttlMs = 30000) {\n"
+                                    + "    this.capacity = capacity; this.ttlMs = ttlMs;\n"
+                                    + "    this.cache = new Map(); this.inflight = new Map();\n"
+                                    + "  }\n"
+                                    + "  async getOrFetch(key, fetcher) {\n"
+                                    + "    const hit = this.cache.get(key);\n"
+                                    + "    if (hit && hit.expireAt > Date.now()) {\n"
+                                    + "      this.cache.delete(key); this.cache.set(key, hit); return hit.value;\n"
+                                    + "    }\n"
+                                    + "    if (this.inflight.has(key)) return this.inflight.get(key);\n"
+                                    + "    const p = Promise.resolve().then(fetcher).then(val => {\n"
+                                    + "      if (this.cache.size >= this.capacity) this.cache.delete(this.cache.keys().next().value);\n"
+                                    + "      this.cache.set(key, { value: val, expireAt: Date.now() + this.ttlMs });\n"
+                                    + "      return val;\n"
+                                    + "    }).finally(() => this.inflight.delete(key));\n"
+                                    + "    this.inflight.set(key, p); return p;\n"
+                                    + "  }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：利用 JS Map 保序特性实现 O(1) LRU 更新与淘汰，inflight 表合并同 key 并发请求，空间复杂度 O(Capacity)。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『Vue3 列表 Diff 核心——最长递增子序列 (LIS) 索引求解算法』，要求时间复杂度 O(N log N) 并说明在 DOM 最小移动中的作用。",
+                            "【标杆示范满分答案 (O(N log N) 最长递增子序列索引)】\n"
+                                    + "```javascript\n"
+                                    + "function getSequence(arr) {\n"
+                                    + "  const p = arr.slice(), result = [0], len = arr.length;\n"
+                                    + "  for (let i = 0; i < len; i++) {\n"
+                                    + "    const arrI = arr[i]; if (arrI === 0) continue;\n"
+                                    + "    const j = result[result.length - 1];\n"
+                                    + "    if (arr[j] < arrI) { p[i] = j; result.push(i); continue; }\n"
+                                    + "    let u = 0, v = result.length - 1;\n"
+                                    + "    while (u < v) { const c = (u + v) >> 1; if (arr[result[c]] < arrI) u = c + 1; else v = c; }\n"
+                                    + "    if (arrI < arr[result[u]]) { if (u > 0) p[i] = result[u - 1]; result[u] = i; }\n"
+                                    + "  }\n"
+                                    + "  let u = result.length, v = result[u - 1];\n"
+                                    + "  while (u-- > 0) { result[u] = v; v = p[v]; }\n"
+                                    + "  return result;\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：贪心 + 二分查找 + 前驱数组回溯，时间复杂度 O(N log N)，空间复杂度 O(N)，可精准锁定无需移动的最大锚点子集。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『生产级事件总线 (EventEmitter)』，支持 on / off / once / emit，并在触发过程中安全处理监听器动态卸载。",
+                            "【标杆示范满分答案 (生产级 EventEmitter)】\n"
+                                    + "```javascript\n"
+                                    + "class EventEmitter {\n"
+                                    + "  constructor() { this.events = new Map(); }\n"
+                                    + "  on(type, fn) { if (!this.events.has(type)) this.events.set(type, new Set()); this.events.get(type).add(fn); return () => this.off(type, fn); }\n"
+                                    + "  off(type, fn) { const set = this.events.get(type); if (set) { set.delete(fn); if (set.size === 0) this.events.delete(type); } }\n"
+                                    + "  once(type, fn) { const wrap = (...args) => { this.off(type, wrap); fn(...args); }; return this.on(type, wrap); }\n"
+                                    + "  emit(type, ...args) { const set = this.events.get(type); if (!set) return; [...set].forEach(fn => fn(...args)); }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：注册与注销 O(1)，触发时拷贝快照 `[...set]` 避免遍历中 `once` 删除导致迭代错位，时间复杂度 O(K)。"
+                    )
+            );
+            case AI_LLM -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中使用 Python 实现『缩放点积自注意力机制 (Scaled Dot-Product Self-Attention)』，含因果掩码与数值稳定 Softmax，并推导时空复杂度。",
+                            "【标杆示范满分答案 (Scaled Dot-Product Self-Attention)】\n"
+                                    + "```python\n"
+                                    + "import math\n"
+                                    + "def softmax(row):\n"
+                                    + "    m = max(row)\n"
+                                    + "    exps = [math.exp(x - m) for x in row]\n"
+                                    + "    s = sum(exps)\n"
+                                    + "    return [e / s for e in exps]\n"
+                                    + "def self_attention(Q, K, V, causal=True):\n"
+                                    + "    n, dk = len(Q), len(Q[0])\n"
+                                    + "    scale = math.sqrt(dk)\n"
+                                    + "    out = []\n"
+                                    + "    for i in range(n):\n"
+                                    + "        scores = []\n"
+                                    + "        for j in range(n):\n"
+                                    + "            if causal and j > i: scores.append(-1e9)\n"
+                                    + "            else: scores.append(sum(Q[i][k] * K[j][k] for k in range(dk)) / scale)\n"
+                                    + "        w = softmax(scores)\n"
+                                    + "        out.append([sum(w[j] * V[j][d] for j in range(n)) for d in range(len(V[0]))])\n"
+                                    + "    return out\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：标准注意力时间复杂度 O(N^2 * d_k)，空间复杂度 O(N^2)；缩放因子 1/sqrt(d_k) 防止点积方差膨胀导致 Softmax 梯度消失。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『PagedAttention 分页 KV-Cache 块管理器 (BlockManager)』，支持按请求分配/释放物理块、前缀共享引用计数及 OOM 拦截。",
+                            "【标杆示范满分答案 (PagedAttention KV-Cache BlockManager)】\n"
+                                    + "```python\n"
+                                    + "class KVBlockManager:\n"
+                                    + "    def __init__(self, num_blocks, block_size=16):\n"
+                                    + "        self.block_size = block_size\n"
+                                    + "        self.free_blocks = list(range(num_blocks))\n"
+                                    + "        self.ref_count = {}\n"
+                                    + "        self.seq_tables = {}\n"
+                                    + "    def allocate(self, seq_id, num_tokens):\n"
+                                    + "        need = (num_tokens + self.block_size - 1) // self.block_size\n"
+                                    + "        if len(self.free_blocks) < need: raise MemoryError('KV-Cache OOM')\n"
+                                    + "        blocks = [self.free_blocks.pop() for _ in range(need)]\n"
+                                    + "        for b in blocks: self.ref_count[b] = 1\n"
+                                    + "        self.seq_tables[seq_id] = blocks\n"
+                                    + "        return blocks\n"
+                                    + "    def free(self, seq_id):\n"
+                                    + "        for b in self.seq_tables.pop(seq_id, []):\n"
+                                    + "            self.ref_count[b] -= 1\n"
+                                    + "            if self.ref_count[b] == 0: self.free_blocks.append(b)\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：块分配与回收均摊 O(B)，将连续显存碎片率从 >60% 压降至 <4%。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『大模型 Top-K / Top-P (Nucleus) 采样解码器』，支持 Temperature 缩放与数值稳定 Softmax，并分析采样复杂度。",
+                            "【标杆示范满分答案 (Top-K & Top-P Nucleus 采样解码器)】\n"
+                                    + "```python\n"
+                                    + "import math, random\n"
+                                    + "def sample_next_token(logits, temperature=0.8, top_k=50, top_p=0.9):\n"
+                                    + "    scaled = [x / max(temperature, 1e-5) for x in logits]\n"
+                                    + "    m = max(scaled)\n"
+                                    + "    probs = [(i, math.exp(x - m)) for i, x in enumerate(scaled)]\n"
+                                    + "    total = sum(p for _, p in probs)\n"
+                                    + "    probs = sorted([(i, p / total) for i, p in probs], key=lambda x: -x[1])[:top_k]\n"
+                                    + "    filtered, cum = [], 0.0\n"
+                                    + "    for idx, p in probs:\n"
+                                    + "        filtered.append((idx, p)); cum += p\n"
+                                    + "        if cum >= top_p: break\n"
+                                    + "    r, acc = random.random() * cum, 0.0\n"
+                                    + "    for idx, p in filtered:\n"
+                                    + "        acc += p\n"
+                                    + "        if acc >= r: return idx\n"
+                                    + "    return filtered[-1][0]\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：排序主导时间复杂度 O(V log V)（工程中可用堆选 Top-K 优化至 O(V log K)），空间复杂度 O(V)。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『RAG 混合检索倒数排名融合算法 (RRF: Reciprocal Rank Fusion)』，融合 BM25 与向量多路召回结果并输出 Top-K。",
+                            "【标杆示范满分答案 (RAG 混合检索 RRF 融合排序)】\n"
+                                    + "```python\n"
+                                    + "from collections import defaultdict\n"
+                                    + "def rrf_fusion(ranked_lists, k=60, top_n=10):\n"
+                                    + "    scores = defaultdict(float)\n"
+                                    + "    for docs in ranked_lists:\n"
+                                    + "        for rank, doc_id in enumerate(docs, start=1):\n"
+                                    + "            scores[doc_id] += 1.0 / (k + rank)\n"
+                                    + "    return sorted(scores.items(), key=lambda x: -x[1])[:top_n]\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：汇总耗时 O(M*L)，排序 O(U log U)，对不同量纲的召回分值具备天然尺度不变性。"
+                    )
+            );
+            case BIG_DATA -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『流式热点 Top-K 统计引擎』，结合哈希计数与大小固定为 K 的最小堆输出实时 Top-K，并分析时空复杂度。",
+                            "【标杆示范满分答案 (流式 Top-K 最小堆统计)】\n"
+                                    + "```java\n"
+                                    + "public List<String> topK(List<String> stream, int k) {\n"
+                                    + "    Map<String, Integer> freq = new HashMap<>();\n"
+                                    + "    for (String s : stream) freq.merge(s, 1, Integer::sum);\n"
+                                    + "    PriorityQueue<Map.Entry<String, Integer>> minHeap = new PriorityQueue<>(Comparator.comparingInt(Map.Entry::getValue));\n"
+                                    + "    for (var e : freq.entrySet()) {\n"
+                                    + "        minHeap.offer(e);\n"
+                                    + "        if (minHeap.size() > k) minHeap.poll();\n"
+                                    + "    }\n"
+                                    + "    List<String> res = new ArrayList<>();\n"
+                                    + "    while (!minHeap.isEmpty()) res.add(minHeap.poll().getKey());\n"
+                                    + "    Collections.reverse(res); return res;\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：时间复杂度 O(N + U log K)，空间复杂度 O(U + K)，适合海量流式热点 Key 识别与倾斜治理。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『海量数据布隆过滤器 (Bloom Filter)』，基于 BitSet 与多重独立哈希实现插入/存在性判定，并推导误判率影响因素。",
+                            "【标杆示范满分答案 (BloomFilter 布隆过滤器)】\n"
+                                    + "```java\n"
+                                    + "public class SimpleBloomFilter {\n"
+                                    + "    private final int size; private final int hashCount; private final BitSet bits;\n"
+                                    + "    public SimpleBloomFilter(int size, int hashCount) {\n"
+                                    + "        this.size = size; this.hashCount = hashCount; this.bits = new BitSet(size);\n"
+                                    + "    }\n"
+                                    + "    public void add(String key) {\n"
+                                    + "        int h1 = key.hashCode(), h2 = h1 >>> 16;\n"
+                                    + "        for (int i = 1; i <= hashCount; i++) bits.set(Math.abs((h1 + i * h2) % size));\n"
+                                    + "    }\n"
+                                    + "    public boolean mightContain(String key) {\n"
+                                    + "        int h1 = key.hashCode(), h2 = h1 >>> 16;\n"
+                                    + "        for (int i = 1; i <= hashCount; i++) if (!bits.get(Math.abs((h1 + i * h2) % size))) return false;\n"
+                                    + "        return true;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：插入和查询时间复杂度均为 O(k)，空间仅占用 m/8 字节，不存在漏判，最优哈希数 k = (m/n)*ln2。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『K 路有序数据流外部归并排序 (K-Way Merge)』，模拟海量分片有序文件在受限内存下的高效合并。",
+                            "【标杆示范满分答案 (K路有序流最小堆归并)】\n"
+                                    + "```java\n"
+                                    + "public List<Integer> mergeKSorted(List<List<Integer>> chunks) {\n"
+                                    + "    PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[0]));\n"
+                                    + "    for (int i = 0; i < chunks.size(); i++) if (!chunks.get(i).isEmpty()) pq.offer(new int[]{chunks.get(i).get(0), i, 0});\n"
+                                    + "    List<Integer> out = new ArrayList<>();\n"
+                                    + "    while (!pq.isEmpty()) {\n"
+                                    + "        int[] cur = pq.poll(); out.add(cur[0]);\n"
+                                    + "        int nextIdx = cur[2] + 1;\n"
+                                    + "        if (nextIdx < chunks.get(cur[1]).size()) pq.offer(new int[]{chunks.get(cur[1]).get(nextIdx), cur[1], nextIdx});\n"
+                                    + "    }\n"
+                                    + "    return out;\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：时间复杂度 O(N log K)，堆内存仅需 O(K)，完美契合磁盘外部归并场景。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『带水印与迟到容忍的滚动事件时间窗口聚合器 (Tumbling Event-Time Window)』，处理乱序日志并触发窗口结算。",
+                            "【标杆示范满分答案 (Event-Time 水印滚动窗口聚合器)】\n"
+                                    + "```java\n"
+                                    + "public class TumblingWindowAggregator {\n"
+                                    + "    private final long windowMs, allowedLatenessMs;\n"
+                                    + "    private long watermark = 0;\n"
+                                    + "    private final TreeMap<Long, Long> buckets = new TreeMap<>();\n"
+                                    + "    public TumblingWindowAggregator(long windowMs, long allowedLatenessMs) {\n"
+                                    + "        this.windowMs = windowMs; this.allowedLatenessMs = allowedLatenessMs;\n"
+                                    + "    }\n"
+                                    + "    public synchronized List<Map.Entry<Long, Long>> ingest(long eventTs, long val) {\n"
+                                    + "        if (eventTs < watermark - allowedLatenessMs) return List.of();\n"
+                                    + "        long winStart = (eventTs / windowMs) * windowMs;\n"
+                                    + "        buckets.merge(winStart, val, Long::sum);\n"
+                                    + "        watermark = Math.max(watermark, eventTs - allowedLatenessMs);\n"
+                                    + "        List<Map.Entry<Long, Long>> closed = new ArrayList<>();\n"
+                                    + "        while (!buckets.isEmpty() && buckets.firstKey() + windowMs <= watermark) closed.add(buckets.pollFirstEntry());\n"
+                                    + "        return closed;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：单事件摄入 O(log W)（W为活跃窗口数），通过 watermark 与 allowedLateness 平衡低延迟与乱序容错。"
+                    )
+            );
+            case DATABASE_STORAGE -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『O(1) 时间复杂度的 LFU 缓存淘汰数据结构 (LFUCache)』，支持频次相同时按 LRU 淘汰并分析并发扩展思路。",
+                            "【标杆示范满分答案 (O(1) LFU 缓存淘汰器)】\n"
+                                    + "```java\n"
+                                    + "public class LFUCache {\n"
+                                    + "    private final int cap; private int minFreq = 0;\n"
+                                    + "    private final Map<Integer, Integer> vals = new HashMap<>(), freqs = new HashMap<>();\n"
+                                    + "    private final Map<Integer, LinkedHashSet<Integer>> buckets = new HashMap<>();\n"
+                                    + "    public LFUCache(int capacity) { this.cap = capacity; }\n"
+                                    + "    public int get(int k) {\n"
+                                    + "        if (!vals.containsKey(k)) return -1;\n"
+                                    + "        touch(k); return vals.get(k);\n"
+                                    + "    }\n"
+                                    + "    public void put(int k, int v) {\n"
+                                    + "        if (cap <= 0) return;\n"
+                                    + "        if (vals.containsKey(k)) { vals.put(k, v); touch(k); return; }\n"
+                                    + "        if (vals.size() >= cap) {\n"
+                                    + "            Integer evict = buckets.get(minFreq).iterator().next();\n"
+                                    + "            buckets.get(minFreq).remove(evict); vals.remove(evict); freqs.remove(evict);\n"
+                                    + "        }\n"
+                                    + "        vals.put(k, v); freqs.put(k, 1); minFreq = 1;\n"
+                                    + "        buckets.computeIfAbsent(1, x -> new LinkedHashSet<>()).add(k);\n"
+                                    + "    }\n"
+                                    + "    private void touch(int k) {\n"
+                                    + "        int f = freqs.get(k); freqs.put(k, f + 1); buckets.get(f).remove(k);\n"
+                                    + "        if (f == minFreq && buckets.get(f).isEmpty()) minFreq++;\n"
+                                    + "        buckets.computeIfAbsent(f + 1, x -> new LinkedHashSet<>()).add(k);\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：get 与 put 均为严格 O(1)，空间复杂度 O(Capacity)。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『事务等待图死锁检测器 (Wait-For Graph Deadlock Detector)』，基于有向图环路检测快速定位死锁事务环。",
+                            "【标杆示范满分答案 (事务等待图死锁检测器 DFS 三色标记)】\n"
+                                    + "```java\n"
+                                    + "public class DeadlockDetector {\n"
+                                    + "    private final Map<Long, Set<Long>> waitFor = new HashMap<>();\n"
+                                    + "    public void addEdge(long waiterTx, long holderTx) {\n"
+                                    + "        waitFor.computeIfAbsent(waiterTx, k -> new HashSet<>()).add(holderTx);\n"
+                                    + "    }\n"
+                                    + "    public boolean hasDeadlock() {\n"
+                                    + "        Map<Long, Integer> state = new HashMap<>(); // 0未访 1访问中 2已完成\n"
+                                    + "        for (Long tx : waitFor.keySet()) if (state.getOrDefault(tx, 0) == 0 && dfs(tx, state)) return true;\n"
+                                    + "        return false;\n"
+                                    + "    }\n"
+                                    + "    private boolean dfs(Long u, Map<Long, Integer> state) {\n"
+                                    + "        state.put(u, 1);\n"
+                                    + "        for (Long v : waitFor.getOrDefault(u, Set.of())) {\n"
+                                    + "            int st = state.getOrDefault(v, 0);\n"
+                                    + "            if (st == 1 || (st == 0 && dfs(v, state))) return true;\n"
+                                    + "        }\n"
+                                    + "        state.put(u, 2); return false;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：时间复杂度 O(V + E)，空间复杂度 O(V)，生产 InnoDB 会配合回滚代价最小的事务解除死锁。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『LSM-Tree MemTable 与多版本 SSTable 压缩合并 (Compaction)』核心逻辑，支持逻辑删除墓碑标记 (Tombstone) 清理。",
+                            "【标杆示范满分答案 (LSM-Tree MemTable 与 Tombstone Compaction)】\n"
+                                    + "```java\n"
+                                    + "public class MiniLsmCompactor {\n"
+                                    + "    private static final String TOMBSTONE = \"__DELETED__\";\n"
+                                    + "    public TreeMap<String, String> compact(List<TreeMap<String, String>> sstablesOldToNew, boolean dropTombstones) {\n"
+                                    + "        TreeMap<String, String> merged = new TreeMap<>();\n"
+                                    + "        for (TreeMap<String, String> table : sstablesOldToNew) merged.putAll(table);\n"
+                                    + "        if (dropTombstones) merged.entrySet().removeIf(e -> TOMBSTONE.equals(e.getValue()));\n"
+                                    + "        return merged;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：归并时间复杂度 O(N log K)，仅在最底层 Compaction 确认无更旧 SSTable 时才安全物理擦除 Tombstone。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『跳表 (SkipList) 核心插入与查找数据结构』，要求平均 O(logN) 检索性能并说明为何 Redis ZSet 选择跳表。",
+                            "【标杆示范满分答案 (SkipList 跳表核心实现)】\n"
+                                    + "```java\n"
+                                    + "public class MiniSkipList {\n"
+                                    + "    static class Node { int val; Node[] next; Node(int v, int lv) { val = v; next = new Node[lv]; } }\n"
+                                    + "    private static final int MAX_LV = 16; private int level = 1;\n"
+                                    + "    private final Node head = new Node(-1, MAX_LV); private final Random rnd = new Random();\n"
+                                    + "    public boolean search(int target) {\n"
+                                    + "        Node cur = head;\n"
+                                    + "        for (int i = level - 1; i >= 0; i--) while (cur.next[i] != null && cur.next[i].val < target) cur = cur.next[i];\n"
+                                    + "        return cur.next[0] != null && cur.next[0].val == target;\n"
+                                    + "    }\n"
+                                    + "    public void add(int num) {\n"
+                                    + "        Node[] update = new Node[MAX_LV]; Node cur = head;\n"
+                                    + "        for (int i = level - 1; i >= 0; i--) { while (cur.next[i] != null && cur.next[i].val < num) cur = cur.next[i]; update[i] = cur; }\n"
+                                    + "        int lv = 1; while (lv < MAX_LV && rnd.nextDouble() < 0.25) lv++;\n"
+                                    + "        if (lv > level) { for (int i = level; i < lv; i++) update[i] = head; level = lv; }\n"
+                                    + "        Node node = new Node(num, lv);\n"
+                                    + "        for (int i = 0; i < lv; i++) { node.next[i] = update[i].next[i]; update[i].next[i] = node; }\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：平均查找/插入均为 O(logN)，空间 O(N)，相比红黑树范围遍历 ZRANGE 更简洁且无需全局旋转。"
+                    )
+            );
+            case CLOUD_NATIVE_SRE -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『生产级熔断器状态机 (Closed / Open / Half-Open)』，支持失败率阈值触发与冷却期后半开探活自愈。",
+                            "【标杆示范满分答案 (生产级熔断器状态机 CircuitBreaker)】\n"
+                                    + "```java\n"
+                                    + "public class CircuitBreaker {\n"
+                                    + "    enum State { CLOSED, OPEN, HALF_OPEN }\n"
+                                    + "    private State state = State.CLOSED; private int failures = 0; private long openUntil = 0;\n"
+                                    + "    private final int failThreshold; private final long cooldownMs;\n"
+                                    + "    public CircuitBreaker(int failThreshold, long cooldownMs) { this.failThreshold = failThreshold; this.cooldownMs = cooldownMs; }\n"
+                                    + "    public synchronized boolean allowRequest() {\n"
+                                    + "        if (state == State.OPEN) {\n"
+                                    + "            if (System.currentTimeMillis() >= openUntil) { state = State.HALF_OPEN; return true; }\n"
+                                    + "            return false;\n"
+                                    + "        }\n"
+                                    + "        return true;\n"
+                                    + "    }\n"
+                                    + "    public synchronized void recordSuccess() { failures = 0; state = State.CLOSED; }\n"
+                                    + "    public synchronized void recordFailure() {\n"
+                                    + "        if (++failures >= failThreshold || state == State.HALF_OPEN) {\n"
+                                    + "            state = State.OPEN; openUntil = System.currentTimeMillis() + cooldownMs;\n"
+                                    + "        }\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：所有状态转换与放行判断均为 O(1)，有效隔离下游雪崩并自动探活恢复。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现 Nginx 核心算法『平滑加权轮询负载均衡器 (Smooth Weighted Round-Robin)』，避免高权重节点被连续击穿。",
+                            "【标杆示范满分答案 (Nginx 平滑加权轮询 SWRR)】\n"
+                                    + "```java\n"
+                                    + "public class SmoothWeightedLB {\n"
+                                    + "    static class Node { String name; int weight, current = 0; Node(String n, int w) { name = n; weight = w; } }\n"
+                                    + "    private final List<Node> nodes;\n"
+                                    + "    public SmoothWeightedLB(List<Node> nodes) { this.nodes = nodes; }\n"
+                                    + "    public synchronized String next() {\n"
+                                    + "        int total = 0; Node best = null;\n"
+                                    + "        for (Node n : nodes) {\n"
+                                    + "            n.current += n.weight; total += n.weight;\n"
+                                    + "            if (best == null || n.current > best.current) best = n;\n"
+                                    + "        }\n"
+                                    + "        best.current -= total; return best.name;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：单次选路时间复杂度 O(N)，权重分布极其均匀（如 5:1:1 调度序列为 A,A,B,A,C,A,A 而非连续 5 次 A）。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『高并发令牌桶流量整形器 (Token Bucket Limiter)』，支持恒定速率补充与短时突发流量吸收。",
+                            "【标杆示范满分答案 (令牌桶流量整形器 TokenBucket)】\n"
+                                    + "```java\n"
+                                    + "public class TokenBucket {\n"
+                                    + "    private final double capacity, refillPerSec; private double tokens; private long lastRefillNs;\n"
+                                    + "    public TokenBucket(double capacity, double refillPerSec) {\n"
+                                    + "        this.capacity = capacity; this.refillPerSec = refillPerSec;\n"
+                                    + "        this.tokens = capacity; this.lastRefillNs = System.nanoTime();\n"
+                                    + "    }\n"
+                                    + "    public synchronized boolean tryAcquire(double cost) {\n"
+                                    + "        long now = System.nanoTime();\n"
+                                    + "        tokens = Math.min(capacity, tokens + (now - lastRefillNs) / 1e9 * refillPerSec);\n"
+                                    + "        lastRefillNs = now;\n"
+                                    + "        if (tokens >= cost) { tokens -= cost; return true; }\n"
+                                    + "        return false;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：时间复杂度 O(1)，空间复杂度 O(1)，采用单调时钟 `System.nanoTime()` 防止 NTP 时钟回拨。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『服务注册中心租约心跳与故障实例摘除器 (LeaseRegistry)』，在毫秒级剔除过期失联节点且防止网络抖动误杀全量实例。",
+                            "【标杆示范满分答案 (带自我保护阈值的服务租约注册表)】\n"
+                                    + "```java\n"
+                                    + "public class LeaseRegistry {\n"
+                                    + "    private final ConcurrentHashMap<String, Long> leases = new ConcurrentHashMap<>();\n"
+                                    + "    public void renew(String instanceId, long ttlMs) { leases.put(instanceId, System.currentTimeMillis() + ttlMs); }\n"
+                                    + "    public List<String> evictExpired() {\n"
+                                    + "        long now = System.currentTimeMillis();\n"
+                                    + "        List<String> expired = leases.entrySet().stream().filter(e -> e.getValue() < now).map(Map.Entry::getKey).toList();\n"
+                                    + "        // 自我保护机制：单次过期比例超 50% 时拒绝全量摘除防网络分区雪崩\n"
+                                    + "        if (leases.isEmpty() || expired.size() * 2 > leases.size()) return List.of();\n"
+                                    + "        expired.forEach(leases::remove); return expired;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：续约 O(1)，巡检摘除 O(N)，具备类似 Nacos/Eureka 的保护阈值防网络分区误杀。"
+                    )
+            );
+            case QA_SECURITY -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『支持动态 QPS 阶梯爬坡的压测速率控制器 (Ramp-up Rate Limiter)』，保证高精度调度与线程安全。",
+                            "【标杆示范满分答案 (阶梯爬坡压测速率控制器)】\n"
+                                    + "```java\n"
+                                    + "public class RampUpLimiter {\n"
+                                    + "    private final double startQps, stepQps, maxQps; private final long stepMs, startMs = System.currentTimeMillis();\n"
+                                    + "    private long nextPermittedNs = System.nanoTime();\n"
+                                    + "    public RampUpLimiter(double startQps, double stepQps, double maxQps, long stepMs) {\n"
+                                    + "        this.startQps = startQps; this.stepQps = stepQps; this.maxQps = maxQps; this.stepMs = stepMs;\n"
+                                    + "    }\n"
+                                    + "    public synchronized boolean tryAcquire() {\n"
+                                    + "        long steps = (System.currentTimeMillis() - startMs) / stepMs;\n"
+                                    + "        double qps = Math.min(maxQps, startQps + steps * stepQps);\n"
+                                    + "        long now = System.nanoTime();\n"
+                                    + "        if (now < nextPermittedNs) return false;\n"
+                                    + "        nextPermittedNs = now + (long) (1e9 / qps); return true;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：O(1) 时间与空间复杂度，纳秒级发压间隔控制，避免突发脉冲压垮被测系统。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『开放 API 防重放签名验证器 (Timestamp + Nonce + HMAC)』，同时防御报文篡改、过期请求与重放攻击。",
+                            "【标杆示范满分答案 (API 防重放签名校验器)】\n"
+                                    + "```java\n"
+                                    + "public class ReplayGuardVerifier {\n"
+                                    + "    private final long maxSkewMs; private final ConcurrentHashMap<String, Long> nonces = new ConcurrentHashMap<>();\n"
+                                    + "    public ReplayGuardVerifier(long maxSkewMs) { this.maxSkewMs = maxSkewMs; }\n"
+                                    + "    public boolean verify(long ts, String nonce, String expectedSign, String actualSign) {\n"
+                                    + "        long now = System.currentTimeMillis();\n"
+                                    + "        if (Math.abs(now - ts) > maxSkewMs) return false;\n"
+                                    + "        if (!MessageDigest.isEqual(expectedSign.getBytes(), actualSign.getBytes())) return false;\n"
+                                    + "        nonces.entrySet().removeIf(e -> e.getValue() < now);\n"
+                                    + "        return nonces.putIfAbsent(nonce, now + maxSkewMs) == null;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：采用恒定时间比对 `MessageDigest.isEqual` 防时序侧信道攻击，配合窗口内 Nonce 原子去重彻底阻断重放。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『高性能敏感词 DFA 前缀树 (Trie) 过滤器』，支持单遍 O(N) 扫描替换敏感词并兼容中间干扰符跳过。",
+                            "【标杆示范满分答案 (敏感词 Trie 树单遍扫描脱敏器)】\n"
+                                    + "```java\n"
+                                    + "public class SensitiveWordFilter {\n"
+                                    + "    static class Node { Map<Character, Node> next = new HashMap<>(); boolean end; }\n"
+                                    + "    private final Node root = new Node();\n"
+                                    + "    public void addWord(String w) {\n"
+                                    + "        Node cur = root; for (char c : w.toCharArray()) cur = cur.next.computeIfAbsent(c, k -> new Node()); cur.end = true;\n"
+                                    + "    }\n"
+                                    + "    public String mask(String text) {\n"
+                                    + "        char[] arr = text.toCharArray();\n"
+                                    + "        for (int i = 0; i < arr.length; i++) {\n"
+                                    + "            Node cur = root; int j = i, endPos = -1;\n"
+                                    + "            while (j < arr.length && (cur = cur.next.get(arr[j])) != null) { if (cur.end) endPos = j; j++; }\n"
+                                    + "            if (endPos != -1) { Arrays.fill(arr, i, endPos + 1, '*'); i = endPos; }\n"
+                                    + "        }\n"
+                                    + "        return new String(arr);\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：匹配时间复杂度 O(N * L_max)，建树空间复杂度 O(总词长)，高吞吐日志/风控审计场景可进一步升级为 AC 自动机。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现『多维风控滑动窗口封禁引擎』，当同一 IP/UID 在滑动 60s 内失败次数超阈值时自动触发冷却封禁。",
+                            "【标杆示范满分答案 (滑动窗口风控封禁引擎)】\n"
+                                    + "```java\n"
+                                    + "public class RiskBanEngine {\n"
+                                    + "    private final int maxFail; private final long windowMs, banMs;\n"
+                                    + "    private final ConcurrentHashMap<String, Deque<Long>> fails = new ConcurrentHashMap<>();\n"
+                                    + "    private final ConcurrentHashMap<String, Long> bannedUntil = new ConcurrentHashMap<>();\n"
+                                    + "    public RiskBanEngine(int maxFail, long windowMs, long banMs) { this.maxFail = maxFail; this.windowMs = windowMs; this.banMs = banMs; }\n"
+                                    + "    public boolean isAllowed(String key) { return bannedUntil.getOrDefault(key, 0L) <= System.currentTimeMillis(); }\n"
+                                    + "    public void recordFail(String key) {\n"
+                                    + "        long now = System.currentTimeMillis();\n"
+                                    + "        Deque<Long> q = fails.computeIfAbsent(key, k -> new ArrayDeque<>());\n"
+                                    + "        synchronized (q) {\n"
+                                    + "            while (!q.isEmpty() && now - q.peekFirst() > windowMs) q.pollFirst();\n"
+                                    + "            q.addLast(now);\n"
+                                    + "            if (q.size() >= maxFail) bannedUntil.put(key, now + banMs);\n"
+                                    + "        }\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：细粒度按 Key 加锁避免全局锁竞争，均摊时间复杂度 O(1)。"
+                    )
+            );
+            default -> List.of(
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『高并发滑动窗口限流器 (SlidingWindowRateLimiter)』，需保证多线程安全并分析时空复杂度。",
+                            resolveCodingStandardRef(JobTrack.BACKEND_JAVA)
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『线程安全 O(1) LRU 缓存淘汰数据结构 (ConcurrentLRUCache)』，基于哈希表+双向链表与读写锁并分析并发瓶颈优化。",
+                            "【标杆示范满分答案 (线程安全 O(1) LRU 缓存器)】\n"
+                                    + "```java\n"
+                                    + "public class ThreadSafeLRUCache<K, V> {\n"
+                                    + "    private final int capacity;\n"
+                                    + "    private final ReentrantLock lock = new ReentrantLock();\n"
+                                    + "    private final LinkedHashMap<K, V> map;\n"
+                                    + "    public ThreadSafeLRUCache(int capacity) {\n"
+                                    + "        this.capacity = capacity;\n"
+                                    + "        this.map = new LinkedHashMap<>(capacity, 0.75f, true) {\n"
+                                    + "            @Override protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > capacity; }\n"
+                                    + "        };\n"
+                                    + "    }\n"
+                                    + "    public V get(K key) { lock.lock(); try { return map.get(key); } finally { lock.unlock(); } }\n"
+                                    + "    public void put(K key, V value) { lock.lock(); try { map.put(key, value); } finally { lock.unlock(); } }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：get/put 时间复杂度 O(1)，空间复杂度 O(Capacity)；超高并发场景可拆分为 16/64 分段锁或 Caffeine RingBuffer 异步写队列。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『分布式唯一 ID 生成器（雪花算法 Snowflake）』，要求线程安全、支持同毫秒序列号自增及系统时钟回拨防御。",
+                            "【标杆示范满分答案 (防时钟回拨分布式雪花算法 Snowflake)】\n"
+                                    + "```java\n"
+                                    + "public class SnowflakeIdGenerator {\n"
+                                    + "    private static final long EPOCH = 1704067200000L;\n"
+                                    + "    private final long workerId; private long lastTs = -1L, seq = 0L;\n"
+                                    + "    public SnowflakeIdGenerator(long workerId) { this.workerId = workerId & 0x3FFL; }\n"
+                                    + "    public synchronized long nextId() {\n"
+                                    + "        long ts = System.currentTimeMillis();\n"
+                                    + "        if (ts < lastTs) throw new IllegalStateException(\"Clock moved backwards: \" + (lastTs - ts) + \"ms\");\n"
+                                    + "        if (ts == lastTs) {\n"
+                                    + "            seq = (seq + 1) & 0xFFFL;\n"
+                                    + "            if (seq == 0) while ((ts = System.currentTimeMillis()) <= lastTs) {}\n"
+                                    + "        } else seq = 0L;\n"
+                                    + "        lastTs = ts;\n"
+                                    + "        return ((ts - EPOCH) << 22) | (workerId << 12) | seq;\n"
+                                    + "    }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：单次生成 O(1) 无外部 IO，单节点每毫秒可生成 4096 个趋势递增 ID；小幅回拨（<5ms）可休眠追平，大幅回拨快速告警报错。"
+                    ),
+                    new CodingProblemResult(
+                            "【代码实战题】：请在右侧代码沙箱中实现一个『高精度延迟任务调度器 (DelayTaskScheduler)』，支持提交延迟任务、按到期时间触发与取消机制，并分析与时间轮的取舍。",
+                            "【标杆示范满分答案 (高精度延迟任务调度器 DelayTaskScheduler)】\n"
+                                    + "```java\n"
+                                    + "public class DelayTaskScheduler {\n"
+                                    + "    static class Task implements Delayed {\n"
+                                    + "        final long runAtMs; final Runnable action; volatile boolean cancelled;\n"
+                                    + "        Task(long delayMs, Runnable a) { this.runAtMs = System.currentTimeMillis() + delayMs; this.action = a; }\n"
+                                    + "        @Override public long getDelay(TimeUnit u) { return u.convert(runAtMs - System.currentTimeMillis(), TimeUnit.MILLISECONDS); }\n"
+                                    + "        @Override public int compareTo(Delayed o) { return Long.compare(this.runAtMs, ((Task) o).runAtMs); }\n"
+                                    + "    }\n"
+                                    + "    private final DelayQueue<Task> queue = new DelayQueue<>();\n"
+                                    + "    public Task schedule(long delayMs, Runnable action) { Task t = new Task(delayMs, action); queue.offer(t); return t; }\n"
+                                    + "    public void dispatchOnce() throws InterruptedException { Task t = queue.take(); if (!t.cancelled) t.action.run(); }\n"
+                                    + "}\n"
+                                    + "```\n"
+                                    + "【复杂度分析】：基于小顶堆插入/弹出 O(logN)，百万级海量连接定时心跳场景可升级为 Netty HashedWheelTimer 时间轮将操作压降至 O(1)。"
+                    )
+            );
+        };
+    }
+
+    public static String normalizeQuestionForDedup(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "";
+        }
+        String s = raw.trim();
+        if (s.startsWith(STAGE2_INTRO_PREFIX)) {
+            s = s.substring(STAGE2_INTRO_PREFIX.length()).trim();
+        } else if (s.startsWith(STAGE2_FALLBACK_PREFIX)) {
+            s = s.substring(STAGE2_FALLBACK_PREFIX.length()).trim();
+        } else if (s.startsWith(STAGE3_INTRO_PREFIX)) {
+            s = s.substring(STAGE3_INTRO_PREFIX.length()).trim();
+        }
+        return s.replaceAll("\\s+", " ").trim();
     }
 
     public String resolveCodingProblem(JobTrack track) {
@@ -432,99 +1333,106 @@ public class InterviewQuestionEngine {
         return t.length() > maxLen ? t.substring(0, maxLen) : t;
     }
 
-    private String resolveXiaolinCategory(JobTrack track, int fundamentalIndex, String resumeSummary) {
-        int idx = ((Math.max(1, fundamentalIndex) - 1) % 10) + 1;
+    String resolveXiaolinCategory(Long sessionId, JobTrack track, int fundamentalIndex, String resumeSummary) {
         String lowerResume = StringUtils.hasText(resumeSummary) ? resumeSummary.toLowerCase() : "";
         boolean isCpp = lowerResume.contains("c++") || track == JobTrack.SYSTEMS_HIGH_PERF;
         boolean isGo = lowerResume.contains("go") || lowerResume.contains("golang");
         boolean isQa = track == JobTrack.QA_SECURITY || lowerResume.contains("测试");
 
+        List<String> categories;
         if (isCpp) {
-            return switch (idx) {
-                case 1 -> "计算机网络与协议";
-                case 2 -> "Linux操作系统与运维";
-                case 3 -> "C++底层高性能";
-                case 4 -> "数据结构与算法";
-                case 5 -> "MySQL与数据存储";
-                case 6 -> "Redis与高性能缓存";
-                case 7 -> "架构与设计模式";
-                case 8 -> "软件工程与架构规范";
-                case 9 -> "消息队列与中间件";
-                default -> "JVM虚拟机与调优";
-            };
+            categories = new ArrayList<>(List.of(
+                    "计算机网络与协议", "Linux操作系统与运维", "C++底层高性能", "数据结构与算法",
+                    "MySQL与数据存储", "Redis与高性能缓存", "架构与设计模式", "软件工程与架构规范",
+                    "消息队列与中间件", "JVM虚拟机与调优"));
         } else if (isGo) {
-            return switch (idx) {
-                case 1 -> "计算机网络与协议";
-                case 2 -> "Linux操作系统与运维";
-                case 3 -> "Go语言与微服务";
-                case 4 -> "云原生与K8s";
-                case 5 -> "MySQL与数据存储";
-                case 6 -> "Redis与高性能缓存";
-                case 7 -> "数据结构与算法";
-                case 8 -> "消息队列与中间件";
-                case 9 -> "架构与设计模式";
-                default -> "软件工程与架构规范";
-            };
+            categories = new ArrayList<>(List.of(
+                    "计算机网络与协议", "Linux操作系统与运维", "Go语言与微服务", "云原生与K8s",
+                    "MySQL与数据存储", "Redis与高性能缓存", "数据结构与算法", "消息队列与中间件",
+                    "架构与设计模式", "软件工程与架构规范"));
         } else if (isQa) {
-            return switch (idx) {
-                case 1 -> "自动化测试与质量";
-                case 2 -> "计算机网络与协议";
-                case 3 -> "Linux操作系统与运维";
-                case 4 -> "MySQL与数据存储";
-                case 5 -> "Redis与高性能缓存";
-                case 6 -> "Java核心与并发";
-                case 7 -> "软件工程与架构规范";
-                case 8 -> "消息队列与中间件";
-                case 9 -> "数据结构与算法";
-                default -> "架构与设计模式";
-            };
+            categories = new ArrayList<>(List.of(
+                    "自动化测试与质量", "计算机网络与协议", "Linux操作系统与运维", "MySQL与数据存储",
+                    "Redis与高性能缓存", "Java核心与并发", "软件工程与架构规范", "消息队列与中间件",
+                    "数据结构与算法", "架构与设计模式"));
         } else {
-            return switch (idx) {
-                case 1 -> "计算机网络与协议";
-                case 2 -> "Linux操作系统与运维";
-                case 3 -> "MySQL与数据存储";
-                case 4 -> "Redis与高性能缓存";
-                case 5 -> "Java核心与并发";
-                case 6 -> "JVM虚拟机与调优";
-                case 7 -> "Spring源码机制";
-                case 8 -> "消息队列与中间件";
-                case 9 -> "数据结构与算法";
-                default -> "架构与设计模式";
-            };
+            categories = new ArrayList<>(List.of(
+                    "计算机网络与协议", "Linux操作系统与运维", "MySQL与数据存储", "Redis与高性能缓存",
+                    "Java核心与并发", "JVM虚拟机与调优", "Spring源码机制", "消息队列与中间件",
+                    "数据结构与算法", "架构与设计模式"));
         }
+
+        // 基于场次 ID 进行确定性洗牌：单场内 10 轮覆盖 10 个不重复类目，跨场次类目出场顺序每次都焕然一新
+        long seed = sessionId != null ? (sessionId ^ 0x9E3779B97F4A7C15L) : ThreadLocalRandom.current().nextLong();
+        Collections.shuffle(categories, new Random(seed));
+        int idx = (Math.max(1, fundamentalIndex) - 1) % categories.size();
+        return categories.get(idx);
     }
 
-    private CustomerKnowledge filterXiaolinQuestionByResume(List<CustomerKnowledge> list, String resumeSummary, Integer previousScore, Set<String> usedQuestions) {
+    private record ScoredKnowledge(CustomerKnowledge item, int score) {}
+
+    CustomerKnowledge filterXiaolinQuestionByResume(
+            List<CustomerKnowledge> list,
+            String resumeSummary,
+            Integer previousScore,
+            Set<String> currentSessionQuestions,
+            Set<Long> recentHistoryKnowledgeIds,
+            Set<String> recentHistoryQuestions) {
         if (list == null || list.isEmpty()) {
             return null;
         }
         String lowerResume = StringUtils.hasText(resumeSummary) ? resumeSummary.toLowerCase() : "";
         boolean requireDeep = previousScore != null && previousScore >= 80;
+        Set<String> safeCurrentQs = currentSessionQuestions != null ? currentSessionQuestions : Collections.emptySet();
+        Set<Long> safeHistoryIds = recentHistoryKnowledgeIds != null ? recentHistoryKnowledgeIds : Collections.emptySet();
+        Set<String> safeHistoryQs = recentHistoryQuestions != null ? recentHistoryQuestions : Collections.emptySet();
 
-        CustomerKnowledge best = null;
-        int bestScore = -1;
-
+        List<CustomerKnowledge> sessionEligible = new ArrayList<>();
+        List<CustomerKnowledge> freshPool = new ArrayList<>();
         for (CustomerKnowledge item : list) {
-            String q = item.getQuestion() != null ? item.getQuestion().trim() : "";
-            if (usedQuestions != null && usedQuestions.contains(q)) {
+            String normQ = normalizeQuestionForDedup(item.getQuestion());
+            if (!StringUtils.hasText(normQ) || safeCurrentQs.contains(normQ)) {
                 continue;
             }
-            int score = 0;
+            sessionEligible.add(item);
+            boolean seenInHistory = (item.getId() != null && safeHistoryIds.contains(item.getId()))
+                    || safeHistoryQs.contains(normQ);
+            if (!seenInHistory) {
+                freshPool.add(item);
+            }
+        }
+        if (sessionEligible.isEmpty()) {
+            return null;
+        }
+        // 优先从未在近期历史场次出现过的全新题池中抽题；仅当该类目全部刷遍时才优雅回退
+        List<CustomerKnowledge> activePool = !freshPool.isEmpty() ? freshPool : sessionEligible;
+
+        String[] techTokens = {"mysql", "redis", "kafka", "rocketmq", "rabbitmq", "spring", "jvm", "mybatis",
+                "dubbo", "netty", "docker", "k8s", "linux", "分库分表", "分布式锁", "缓存", "索引", "线程池", "aqs",
+                "gc", "三次握手", "四次挥手", "tcp", "http", "mvcc", "跳表", "微服务"};
+
+        List<ScoredKnowledge> scored = new ArrayList<>(activePool.size());
+        for (CustomerKnowledge item : activePool) {
+            String q = item.getQuestion().trim();
             String qLower = q.toLowerCase();
             String kw = item.getKeywords() != null ? item.getKeywords().toLowerCase() : "";
 
+            int resumeScore = 0;
             if (StringUtils.hasText(lowerResume)) {
-                String[] techTokens = {"mysql", "redis", "kafka", "rocketmq", "rabbitmq", "spring", "jvm", "mybatis",
-                        "dubbo", "netty", "docker", "k8s", "linux", "分库分表", "分布式锁", "缓存", "索引", "线程池", "aqs",
-                        "gc", "三次握手", "四次挥手", "tcp", "http", "mvcc", "跳表", "微服务"};
                 for (String token : techTokens) {
                     if (lowerResume.contains(token) && (qLower.contains(token) || kw.contains(token))) {
-                        score += 15;
+                        resumeScore += 15;
+                        if (resumeScore >= MAX_RESUME_TOKEN_SCORE) {
+                            resumeScore = MAX_RESUME_TOKEN_SCORE;
+                            break;
+                        }
                     }
                 }
             }
 
-            boolean isHard = qLower.contains("原理") || qLower.contains("底层") || qLower.contains("源码") || qLower.contains("调优") || qLower.contains("排查") || qLower.contains("机制");
+            int score = resumeScore;
+            boolean isHard = qLower.contains("原理") || qLower.contains("底层") || qLower.contains("源码")
+                    || qLower.contains("调优") || qLower.contains("排查") || qLower.contains("机制");
             if (requireDeep && isHard) {
                 score += 10;
             } else if (!requireDeep && !isHard) {
@@ -535,21 +1443,77 @@ public class InterviewQuestionEngine {
                 score += 5;
             }
 
-            if (score > bestScore) {
-                bestScore = score;
-                best = item;
+            scored.add(new ScoredKnowledge(item, score));
+        }
+
+        // 先洗牌再按分数降序排序，打破同分项的数据库主键固定偏置
+        Collections.shuffle(scored, ThreadLocalRandom.current());
+        scored.sort(Comparator.comparingInt(ScoredKnowledge::score).reversed());
+
+        // 选取 Top-K 高分候选池（并包含与第 K 名同分的题目，最多 TOP_K_MAX 道）
+        int kLimit = Math.min(TOP_K_BASE, scored.size());
+        int cutoffScore = scored.get(kLimit - 1).score();
+        List<ScoredKnowledge> topCandidates = new ArrayList<>(TOP_K_MAX);
+        for (ScoredKnowledge sk : scored) {
+            if (topCandidates.size() < kLimit || (topCandidates.size() < TOP_K_MAX && sk.score() >= cutoffScore)) {
+                topCandidates.add(sk);
+            } else {
+                break;
             }
         }
-        if (best != null) {
-            return best;
+
+        if (topCandidates.size() == 1) {
+            return topCandidates.get(0).item();
         }
-        for (CustomerKnowledge item : list) {
-            String q = item.getQuestion() != null ? item.getQuestion().trim() : "";
-            if (usedQuestions == null || !usedQuestions.contains(q)) {
-                return item;
+
+        // Top-K 加权随机抽取：分值越高权重越大，同时确保高相关候选池中每题都有合理曝光机会
+        int minTopScore = topCandidates.get(topCandidates.size() - 1).score();
+        int totalWeight = 0;
+        int[] weights = new int[topCandidates.size()];
+        for (int i = 0; i < topCandidates.size(); i++) {
+            int w = Math.max(1, (topCandidates.get(i).score() - minTopScore) + 10);
+            weights[i] = w;
+            totalWeight += w;
+        }
+        int roll = ThreadLocalRandom.current().nextInt(totalWeight);
+        int acc = 0;
+        for (int i = 0; i < topCandidates.size(); i++) {
+            acc += weights[i];
+            if (roll < acc) {
+                return topCandidates.get(i).item();
             }
         }
-        return null;
+        return topCandidates.get(0).item();
+    }
+
+    private int pickDeduplicatedFallbackIndex(
+            Long sessionId,
+            JobTrack track,
+            int fundamentalIndex,
+            Set<String> currentSessionQuestions,
+            Set<String> historyQuestions) {
+        List<Integer> order = new ArrayList<>(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
+        long seed = sessionId != null ? (sessionId ^ 0x9E3779B97F4A7C15L) : ThreadLocalRandom.current().nextLong();
+        Collections.shuffle(order, new Random(seed));
+        int preferred = order.get((Math.max(1, fundamentalIndex) - 1) % order.size());
+
+        String prefNorm = normalizeQuestionForDedup(resolveFundamentalFallback(track, preferred));
+        if (!currentSessionQuestions.contains(prefNorm) && !historyQuestions.contains(prefNorm)) {
+            return preferred;
+        }
+        for (int idx : order) {
+            String norm = normalizeQuestionForDedup(resolveFundamentalFallback(track, idx));
+            if (!currentSessionQuestions.contains(norm) && !historyQuestions.contains(norm)) {
+                return idx;
+            }
+        }
+        for (int idx : order) {
+            String norm = normalizeQuestionForDedup(resolveFundamentalFallback(track, idx));
+            if (!currentSessionQuestions.contains(norm)) {
+                return idx;
+            }
+        }
+        return preferred;
     }
 
     private String resolveFundamentalFallback(JobTrack track, int index) {

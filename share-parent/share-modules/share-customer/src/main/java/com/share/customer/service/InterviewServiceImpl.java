@@ -541,29 +541,43 @@ public class InterviewServiceImpl implements IInterviewService {
         int nextDepth = 1;
 
         int stage2End = totalTurns <= 10 ? Math.max(2, totalTurns / 2) : 11;
+        List<InterviewTurn> existTurns = turnMapper.selectList(new LambdaQueryWrapper<InterviewTurn>()
+                .eq(InterviewTurn::getSessionId, session.getId()));
+        RecentHistory recentHistory = loadRecentHistoryTurns(session.getUserId(), session.getId());
 
         if (nextStage == 2) {
             int fundamentalIndex = nextTurnNum - 1;
-            List<InterviewTurn> existTurns = turnMapper.selectList(new LambdaQueryWrapper<InterviewTurn>()
-                    .eq(InterviewTurn::getSessionId, session.getId()));
             InterviewQuestionEngine.XiaolinQuestionResult xq = questionEngine.resolveXiaolinFundamentalQuestion(
-                    session, track, fundamentalIndex, existTurns, lastScore);
+                    session, track, fundamentalIndex, existTurns, lastScore,
+                    recentHistory.knowledgeIds(), recentHistory.questions());
             nextDimension = xq.dimension();
             nextQuestion = xq.question();
             nextStandardReference = xq.standardReference();
             matchedKnowledgeId = xq.knowledgeId();
             nextDepth = xq.depthLevel();
         } else {
+            Set<String> combinedExcludedQuestions = new LinkedHashSet<>(recentHistory.questions());
+            if (existTurns != null) {
+                for (InterviewTurn et : existTurns) {
+                    String norm = InterviewQuestionEngine.normalizeQuestionForDedup(et.getQuestion());
+                    if (StringUtils.hasText(norm)) {
+                        combinedExcludedQuestions.add(norm);
+                    }
+                }
+            }
             int projectIndex = Math.max(1, nextTurnNum - stage2End);
             if (nextTurnNum == totalTurns) {
                 nextDimension = "【环节三·终局挑战】算法设计与工程手撕";
                 nextDepth = 3;
-                nextQuestion = questionEngine.resolveCodingProblem(track);
-                nextStandardReference = questionEngine.resolveCodingStandardRef(track);
+                InterviewQuestionEngine.CodingProblemResult coding = questionEngine.generateCodingProblem(
+                        session, track, combinedExcludedQuestions);
+                nextQuestion = coding.question();
+                nextStandardReference = coding.standardReference();
             } else {
                 nextDepth = questionEngine.resolveDrillDepth(projectIndex, lastScore);
                 InterviewQuestionEngine.ProjectDrillResult pdr = questionEngine.generateProjectDrillQuestion(
-                        session, track, projectIndex, nextDepth, currentTurn, lastScore, lastFeedback);
+                        session, track, projectIndex, nextDepth, currentTurn, lastScore, lastFeedback,
+                        combinedExcludedQuestions);
                 nextDimension = "【环节三·项目深挖】" + pdr.dimension();
                 nextQuestion = pdr.question();
                 nextStandardReference = pdr.standardReference();
@@ -586,6 +600,60 @@ public class InterviewServiceImpl implements IInterviewService {
         session.setCurrentTurn(nextTurnNum);
         session.setUpdateTime(LocalDateTime.now());
         sessionMapper.updateById(session);
+    }
+
+    private record RecentHistory(Set<Long> knowledgeIds, Set<String> questions) {}
+
+    /**
+     * 拉取学员近 8 场历史面试已考过的题库 ID 与题干，用于跨场次去重避免重复抽题。
+     */
+    private RecentHistory loadRecentHistoryTurns(Long userId, Long currentSessionId) {
+        if (userId == null) {
+            return new RecentHistory(Collections.emptySet(), Collections.emptySet());
+        }
+        try {
+            LambdaQueryWrapper<InterviewSession> sessionQuery = new LambdaQueryWrapper<InterviewSession>()
+                    .select(InterviewSession::getId)
+                    .eq(InterviewSession::getUserId, userId)
+                    .orderByDesc(InterviewSession::getCreateTime)
+                    .last("LIMIT 8");
+            if (currentSessionId != null) {
+                sessionQuery.ne(InterviewSession::getId, currentSessionId);
+            }
+            List<InterviewSession> recentSessions = sessionMapper.selectList(sessionQuery);
+            if (recentSessions == null || recentSessions.isEmpty()) {
+                return new RecentHistory(Collections.emptySet(), Collections.emptySet());
+            }
+            List<Long> sessionIds = recentSessions.stream()
+                    .map(InterviewSession::getId)
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (sessionIds.isEmpty()) {
+                return new RecentHistory(Collections.emptySet(), Collections.emptySet());
+            }
+            List<InterviewTurn> historyTurns = turnMapper.selectList(new LambdaQueryWrapper<InterviewTurn>()
+                    .select(InterviewTurn::getMatchedKnowledgeId, InterviewTurn::getQuestion)
+                    .in(InterviewTurn::getSessionId, sessionIds)
+                    .orderByDesc(InterviewTurn::getId)
+                    .last("LIMIT 160"));
+            Set<Long> knowledgeIds = new HashSet<>();
+            Set<String> questions = new LinkedHashSet<>();
+            if (historyTurns != null) {
+                for (InterviewTurn ht : historyTurns) {
+                    if (ht.getMatchedKnowledgeId() != null) {
+                        knowledgeIds.add(ht.getMatchedKnowledgeId());
+                    }
+                    String norm = InterviewQuestionEngine.normalizeQuestionForDedup(ht.getQuestion());
+                    if (StringUtils.hasText(norm)) {
+                        questions.add(norm);
+                    }
+                }
+            }
+            return new RecentHistory(knowledgeIds, questions);
+        } catch (Exception ex) {
+            log.warn("查询历史面试已考题目失败，跳过跨场次去重: {}", ex.getMessage());
+            return new RecentHistory(Collections.emptySet(), Collections.emptySet());
+        }
     }
 
     private boolean isSessionStagnant(InterviewSession session, int hours) {
