@@ -38,37 +38,36 @@ public class TwoLevelCacheService {
     public <T> T get(String key, Class<T> clazz, Callable<T> loader, long l2Ttl, TimeUnit l2Unit) {
         if (key == null) return null;
 
-        // 1. L1 (Caffeine)
+        // 1. L1 (Caffeine) 快速路径
         Object l1Val = l1Cache.getIfPresent(key);
         if (l1Val != null) {
             if (NULL_SENTINEL.equals(l1Val)) return null;
             if (clazz.isInstance(l1Val)) return (T) l1Val;
         }
 
-        // 2. L2 (Redis)
-        if (redisService != null) {
-            try {
-                Object l2Val = redisService.getCacheObject(key);
-                if (l2Val != null) {
-                    if (NULL_SENTINEL.equals(l2Val)) {
-                        l1Cache.put(key, NULL_SENTINEL);
-                        return null;
-                    }
-                    if (clazz.isInstance(l2Val)) {
-                        l1Cache.put(key, l2Val);
-                        return (T) l2Val;
-                    }
-                }
-            } catch (Exception ex) {
-                log.warn("[TwoLevelCache] 读取 L2 Redis 异常: key={}, err={}", key, ex.getMessage());
-            }
-        }
-
-        // 3. 回源加载防击穿
+        // 2. 单飞防击穿：先抢锁再查 L2 Redis / 回源 DB，杜绝 L1 过期瞬间并发惊群打爆 Redis
         synchronized (key.intern()) {
             Object recheck = l1Cache.getIfPresent(key);
             if (recheck != null) {
                 return NULL_SENTINEL.equals(recheck) ? null : (T) recheck;
+            }
+
+            if (redisService != null) {
+                try {
+                    Object l2Val = redisService.getCacheObject(key);
+                    if (l2Val != null) {
+                        if (NULL_SENTINEL.equals(l2Val)) {
+                            l1Cache.put(key, NULL_SENTINEL);
+                            return null;
+                        }
+                        if (clazz.isInstance(l2Val)) {
+                            l1Cache.put(key, l2Val);
+                            return (T) l2Val;
+                        }
+                    }
+                } catch (Exception ex) {
+                    log.warn("[TwoLevelCache] 读取 L2 Redis 异常: key={}, err={}", key, ex.getMessage());
+                }
             }
 
             T loaded = null;

@@ -9,6 +9,11 @@ server:
 
 spring:
   cloud:
+    loadbalancer:
+      cache:
+        enabled: true
+        ttl: 30s
+        capacity: 256
     gateway:
       httpclient:
         connect-timeout: 15000

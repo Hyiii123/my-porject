@@ -50,7 +50,7 @@ public class LegacyZhiwenUserController extends BaseController {
 
     private final Cache<Long, Map<String, Object>> userProfileLocalCache = Caffeine.newBuilder()
             .maximumSize(5000)
-            .expireAfterWrite(5, TimeUnit.SECONDS)
+            .expireAfterWrite(15, TimeUnit.SECONDS)
             .build();
 
 
@@ -73,17 +73,14 @@ public class LegacyZhiwenUserController extends BaseController {
         if (userId == null) {
             return error("当前登录用户不存在");
         }
-        Map<String, Object> cached = userProfileLocalCache.getIfPresent(userId);
-        if (cached != null) {
-            return success(cached);
-        }
-        SysUser user = userService.selectUserById(userId);
-        if (user == null) {
+        Map<String, Object> cached = userProfileLocalCache.get(userId, uid -> {
+            SysUser user = userService.selectUserById(uid);
+            return user == null ? null : toView(user);
+        });
+        if (cached == null) {
             return error("当前登录用户不存在");
         }
-        Map<String, Object> view = toView(user);
-        userProfileLocalCache.put(userId, view);
-        return success(view);
+        return success(cached);
     }
 
     @RequiresPermissions("system:user:list")
@@ -173,7 +170,10 @@ public class LegacyZhiwenUserController extends BaseController {
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         user.setCreateBy(SecurityUtils.getUsername());
         int rows = userService.insertUser(user);
-        if (rows > 0) syncTeacherProfile(user, body);
+        if (rows > 0) {
+            userProfileLocalCache.invalidate(user.getUserId());
+            syncTeacherProfile(user, body);
+        }
         return toAjax(rows);
     }
 
@@ -199,7 +199,10 @@ public class LegacyZhiwenUserController extends BaseController {
         int rows = hasRoleAssignment(body)
                 ? userService.updateUser(user)
                 : userService.updateUserProfile(user);
-        if (rows > 0) syncTeacherProfile(user, body);
+        if (rows > 0) {
+            userProfileLocalCache.invalidate(user.getUserId());
+            syncTeacherProfile(user, body);
+        }
         return toAjax(rows);
     }
 
@@ -219,7 +222,10 @@ public class LegacyZhiwenUserController extends BaseController {
                 .map(SysUser::getUserId)
                 .toList();
         int rows = userService.deleteUserByIds(ids);
-        if (rows > 0) teacherIds.forEach(this::deleteTeacherProfile);
+        if (rows > 0) {
+            for (Long id : ids) userProfileLocalCache.invalidate(id);
+            teacherIds.forEach(this::deleteTeacherProfile);
+        }
         return toAjax(rows);
     }
 
@@ -243,7 +249,10 @@ public class LegacyZhiwenUserController extends BaseController {
         SysUser existing = userService.selectUserById(userId);
         if (existing != null) user.setUserType(existing.getUserType());
         int rows = userService.updateUserStatus(user);
-        if (rows > 0) syncTeacherProfile(user, Map.of());
+        if (rows > 0) {
+            userProfileLocalCache.invalidate(userId);
+            syncTeacherProfile(user, Map.of());
+        }
         return toAjax(rows);
     }
 
@@ -259,7 +268,11 @@ public class LegacyZhiwenUserController extends BaseController {
         if (StringUtils.isNotEmpty(user.getEmail()) && !userService.checkEmailUnique(user)) {
             return error("修改个人信息失败，邮箱账号已存在");
         }
-        return toAjax(userService.updateUserProfile(user));
+        int rows = userService.updateUserProfile(user);
+        if (rows > 0 && user.getUserId() != null) {
+            userProfileLocalCache.invalidate(user.getUserId());
+        }
+        return toAjax(rows);
     }
 
     @RequiresLogin

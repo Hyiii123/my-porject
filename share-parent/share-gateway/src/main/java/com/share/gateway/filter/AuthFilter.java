@@ -20,6 +20,8 @@ import com.share.common.redis.service.RedisService;
 import com.share.gateway.config.properties.IgnoreWhiteProperties;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import io.jsonwebtoken.Claims;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -47,12 +49,66 @@ public class AuthFilter implements GlobalFilter, Ordered
     @Autowired(required = false)
     private StringRedisTemplate stringRedisTemplate;
 
+    private static final class CachedAuthPrincipal
+    {
+        static final CachedAuthPrincipal INVALID_TOKEN = new CachedAuthPrincipal(null, null, null, null, "令牌已过期或验证不正确！");
+        static final CachedAuthPrincipal EXPIRED_SESSION = new CachedAuthPrincipal(null, null, null, null, "登录状态已过期");
+        static final CachedAuthPrincipal INVALID_CLAIMS = new CachedAuthPrincipal(null, null, null, null, "令牌验证失败");
+
+        final String tokenKey;
+        final String encodedUserKey;
+        final String encodedUserId;
+        final String encodedUsername;
+        final String errorMsg;
+
+        CachedAuthPrincipal(String tokenKey, String encodedUserKey, String encodedUserId, String encodedUsername, String errorMsg)
+        {
+            this.tokenKey = tokenKey;
+            this.encodedUserKey = encodedUserKey;
+            this.encodedUserId = encodedUserId;
+            this.encodedUsername = encodedUsername;
+            this.errorMsg = errorMsg;
+        }
+
+        boolean isValid()
+        {
+            return errorMsg == null;
+        }
+    }
+
     /**
-     * 网关层 L1 鉴权令牌本地极速缓存（5秒短 TTL + Redis Pub/Sub 跨节点实时驱逐，消除登出/封号延迟窗口）
+     * tokenKey -> rawTokens 反向索引，保证 Pub/Sub 驱逐或登出时瞬时清理原始 Token L1 缓存
+     */
+    private final ConcurrentHashMap<String, Set<String>> tokenKeyToRawTokens = new ConcurrentHashMap<>();
+
+    /**
+     * 网关层 L1 鉴权令牌本地极速缓存（15秒短 TTL + Redis Pub/Sub 跨节点实时驱逐，消除登出/封号延迟窗口）
      */
     private final Cache<String, Boolean> tokenLoginCache = Caffeine.newBuilder()
-            .maximumSize(10000)
-            .expireAfterWrite(5, TimeUnit.SECONDS)
+            .maximumSize(20000)
+            .expireAfterWrite(15, TimeUnit.SECONDS)
+            .build();
+
+    /**
+     * 原始 JWT Token -> 已验签解析主体的原子单飞 L1 缓存（消除高频重复 HMAC-SHA512 验签与 Netty 阻塞 Redis 惊群）
+     */
+    private final Cache<String, CachedAuthPrincipal> tokenAuthCache = Caffeine.newBuilder()
+            .maximumSize(20000)
+            .expireAfterWrite(15, TimeUnit.SECONDS)
+            .<String, CachedAuthPrincipal>removalListener((rawToken, principal, cause) -> {
+                if (rawToken != null && principal != null && principal.tokenKey != null)
+                {
+                    Set<String> set = tokenKeyToRawTokens.get(principal.tokenKey);
+                    if (set != null)
+                    {
+                        set.remove(rawToken);
+                        if (set.isEmpty())
+                        {
+                            tokenKeyToRawTokens.remove(principal.tokenKey, set);
+                        }
+                    }
+                }
+            })
             .build();
 
     public void evictLocalToken(String tokenKey)
@@ -60,6 +116,11 @@ public class AuthFilter implements GlobalFilter, Ordered
         if (StringUtils.isNotEmpty(tokenKey))
         {
             tokenLoginCache.invalidate(tokenKey);
+            Set<String> rawTokens = tokenKeyToRawTokens.remove(tokenKey);
+            if (rawTokens != null && !rawTokens.isEmpty())
+            {
+                tokenAuthCache.invalidateAll(rawTokens);
+            }
             log.info("[AuthFilter] 收到令牌即时驱逐信号，已清除 L1 缓存: {}", tokenKey);
         }
     }
@@ -84,11 +145,12 @@ public class AuthFilter implements GlobalFilter, Ordered
             String rawToken = getToken(request);
             if (StringUtils.isNotEmpty(rawToken))
             {
+                tokenAuthCache.invalidate(rawToken);
                 Claims evictClaims = JwtUtils.parseToken(rawToken);
                 if (evictClaims != null)
                 {
                     String evictKey = getTokenKey(JwtUtils.getUserKey(evictClaims));
-                    tokenLoginCache.invalidate(evictKey);
+                    evictLocalToken(evictKey);
                     if (stringRedisTemplate != null)
                     {
                         try
@@ -113,37 +175,55 @@ public class AuthFilter implements GlobalFilter, Ordered
         {
             return unauthorizedResponse(exchange, "令牌不能为空");
         }
-        Claims claims = JwtUtils.parseToken(token);
-        if (claims == null)
+        CachedAuthPrincipal principal = tokenAuthCache.getIfPresent(token);
+        if (principal == null)
         {
-            return unauthorizedResponse(exchange, "令牌已过期或验证不正确！");
+            principal = tokenAuthCache.get(token, raw -> {
+                Claims claims = JwtUtils.parseToken(raw);
+                if (claims == null)
+                {
+                    return CachedAuthPrincipal.INVALID_TOKEN;
+                }
+                String userkey = JwtUtils.getUserKey(claims);
+                String tokenKey = getTokenKey(userkey);
+                Boolean islogin = tokenLoginCache.getIfPresent(tokenKey);
+                if (islogin == null)
+                {
+                    islogin = redisService.hasKey(tokenKey);
+                    if (Boolean.TRUE.equals(islogin))
+                    {
+                        tokenLoginCache.put(tokenKey, Boolean.TRUE);
+                    }
+                }
+                if (!Boolean.TRUE.equals(islogin))
+                {
+                    return CachedAuthPrincipal.EXPIRED_SESSION;
+                }
+                String userid = JwtUtils.getUserId(claims);
+                String username = JwtUtils.getUserName(claims);
+                if (StringUtils.isEmpty(userid) || StringUtils.isEmpty(username))
+                {
+                    return CachedAuthPrincipal.INVALID_CLAIMS;
+                }
+                tokenKeyToRawTokens.computeIfAbsent(tokenKey, k -> ConcurrentHashMap.newKeySet()).add(raw);
+                return new CachedAuthPrincipal(
+                        tokenKey,
+                        ServletUtils.urlEncode(userkey),
+                        ServletUtils.urlEncode(userid),
+                        ServletUtils.urlEncode(username),
+                        null);
+            });
         }
-        String userkey = JwtUtils.getUserKey(claims);
-        String tokenKey = getTokenKey(userkey);
-        Boolean islogin = tokenLoginCache.getIfPresent(tokenKey);
-        if (islogin == null)
+        if (principal == null || !principal.isValid())
         {
-            islogin = redisService.hasKey(tokenKey);
-            if (Boolean.TRUE.equals(islogin))
-            {
-                tokenLoginCache.put(tokenKey, true);
-            }
-        }
-        if (!Boolean.TRUE.equals(islogin))
-        {
-            return unauthorizedResponse(exchange, "登录状态已过期");
-        }
-        String userid = JwtUtils.getUserId(claims);
-        String username = JwtUtils.getUserName(claims);
-        if (StringUtils.isEmpty(userid) || StringUtils.isEmpty(username))
-        {
-            return unauthorizedResponse(exchange, "令牌验证失败");
+            tokenAuthCache.invalidate(token);
+            return unauthorizedResponse(exchange, principal != null ? principal.errorMsg : "令牌验证失败");
         }
 
-        // 设置用户信息到请求
-        addHeader(mutate, SecurityConstants.USER_KEY, userkey);
-        addHeader(mutate, SecurityConstants.DETAILS_USER_ID, userid);
-        addHeader(mutate, SecurityConstants.DETAILS_USERNAME, username);
+        // 设置已预编码的用户信息到请求
+        mutate.header(SecurityConstants.USER_KEY, principal.encodedUserKey);
+        mutate.header(SecurityConstants.DETAILS_USER_ID, principal.encodedUserId);
+        mutate.header(SecurityConstants.DETAILS_USERNAME, principal.encodedUsername);
         // 内部请求来源参数再次确保清除
         removeHeader(mutate, SecurityConstants.FROM_SOURCE);
         return chain.filter(exchange.mutate().request(mutate.build()).build());

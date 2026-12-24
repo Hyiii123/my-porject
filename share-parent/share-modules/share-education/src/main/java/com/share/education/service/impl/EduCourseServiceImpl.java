@@ -41,7 +41,9 @@ public class EduCourseServiceImpl implements IEduCourseService {
 
     private static final int ENABLED = 1;
 
-    private final Cache<String, List<Map<String, Object>>> simpleCoursesCache = Caffeine.newBuilder().maximumSize(100).expireAfterWrite(5, TimeUnit.SECONDS).build();
+    private final Cache<String, List<Map<String, Object>>> simpleCoursesCache = Caffeine.newBuilder().maximumSize(100).expireAfterWrite(15, TimeUnit.SECONDS).build();
+    private final Cache<String, List<Map<String, Object>>> catalogLocalCache = Caffeine.newBuilder().maximumSize(2000).expireAfterWrite(30, TimeUnit.SECONDS).build();
+    private final Cache<Integer, List<Map<String, Object>>> likeRankingLocalCache = Caffeine.newBuilder().maximumSize(50).expireAfterWrite(15, TimeUnit.SECONDS).build();
 
     private final EduCourseMapper courseMapper;
     private final EduCourseCatalogMapper catalogMapper;
@@ -670,13 +672,18 @@ public class EduCourseServiceImpl implements IEduCourseService {
 
     @Override
     public List<Map<String, Object>> catalogs(Long courseId, boolean onlyLessons) {
-        LambdaQueryWrapper<EduCourseCatalog> wrapper = new LambdaQueryWrapper<EduCourseCatalog>()
-                .eq(EduCourseCatalog::getCourseId, courseId)
-                .eq(EduCourseCatalog::getStatus, ENABLED)
-                .orderByAsc(EduCourseCatalog::getParentId).orderByAsc(EduCourseCatalog::getSortNum);
-        return catalogMapper.selectList(wrapper).stream()
-                .filter(item -> !onlyLessons || item.getCatalogType() == null || item.getCatalogType() == 2)
-                .map(this::catalogView).toList();
+        if (courseId == null) return Collections.emptyList();
+        String key = "cat:" + courseId + ":" + onlyLessons;
+        List<Map<String, Object>> cached = catalogLocalCache.get(key, k -> {
+            LambdaQueryWrapper<EduCourseCatalog> wrapper = new LambdaQueryWrapper<EduCourseCatalog>()
+                    .eq(EduCourseCatalog::getCourseId, courseId)
+                    .eq(EduCourseCatalog::getStatus, ENABLED)
+                    .orderByAsc(EduCourseCatalog::getParentId).orderByAsc(EduCourseCatalog::getSortNum);
+            return catalogMapper.selectList(wrapper).stream()
+                    .filter(item -> !onlyLessons || item.getCatalogType() == null || item.getCatalogType() == 2)
+                    .map(this::catalogView).toList();
+        });
+        return cached != null ? cached : Collections.emptyList();
     }
 
     @Override
@@ -690,34 +697,47 @@ public class EduCourseServiceImpl implements IEduCourseService {
 
     @Override
     public List<Map<String, Object>> legacyCatalogs(Long courseId) {
-        List<EduCourseCatalog> rows = catalogMapper.selectList(new LambdaQueryWrapper<EduCourseCatalog>()
-                .eq(EduCourseCatalog::getCourseId, courseId).eq(EduCourseCatalog::getStatus, ENABLED)
-                .orderByAsc(EduCourseCatalog::getParentId).orderByAsc(EduCourseCatalog::getSortNum)
-                .orderByAsc(EduCourseCatalog::getId));
-        Map<Long, Map<String, Object>> views = new LinkedHashMap<>();
-        for (EduCourseCatalog row : rows) {
-            Map<String, Object> view = legacyCatalogView(row);
-            view.put("sections", new ArrayList<Map<String, Object>>());
-            views.put(row.getId(), view);
-        }
-        List<Map<String, Object>> roots = new ArrayList<>();
-        for (EduCourseCatalog row : rows) {
-            Map<String, Object> view = views.get(row.getId());
-            Map<String, Object> parent = views.get(row.getParentId());
-            if (parent == null || row.getParentId() == null || row.getParentId() == 0L) {
-                roots.add(view);
-            } else {
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> sections = (List<Map<String, Object>>) parent.get("sections");
-                sections.add(view);
+        if (courseId == null) return Collections.emptyList();
+        String key = "legcat:" + courseId;
+        List<Map<String, Object>> cached = catalogLocalCache.get(key, k -> {
+            List<EduCourseCatalog> rows = catalogMapper.selectList(new LambdaQueryWrapper<EduCourseCatalog>()
+                    .eq(EduCourseCatalog::getCourseId, courseId).eq(EduCourseCatalog::getStatus, ENABLED)
+                    .orderByAsc(EduCourseCatalog::getParentId).orderByAsc(EduCourseCatalog::getSortNum)
+                    .orderByAsc(EduCourseCatalog::getId));
+            Map<Long, Map<String, Object>> views = new LinkedHashMap<>();
+            for (EduCourseCatalog row : rows) {
+                Map<String, Object> view = legacyCatalogView(row);
+                view.put("sections", new ArrayList<Map<String, Object>>());
+                views.put(row.getId(), view);
             }
-        }
-        return roots;
+            List<Map<String, Object>> roots = new ArrayList<>();
+            for (EduCourseCatalog row : rows) {
+                Map<String, Object> view = views.get(row.getId());
+                Map<String, Object> parent = views.get(row.getParentId());
+                if (parent == null || row.getParentId() == null || row.getParentId() == 0L) {
+                    roots.add(view);
+                } else {
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, Object>> sections = (List<Map<String, Object>>) parent.get("sections");
+                    sections.add(view);
+                }
+            }
+            return roots;
+        });
+        return cached != null ? cached : Collections.emptyList();
     }
 
     @Override
     public List<Map<String, Object>> courseLikeRanking(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 50));
+        List<Map<String, Object>> l1Hit = likeRankingLocalCache.getIfPresent(safeLimit);
+        if (l1Hit != null && !l1Hit.isEmpty()) {
+            return l1Hit;
+        }
+        return likeRankingLocalCache.get(safeLimit, lim -> loadCourseLikeRanking(lim));
+    }
+
+    private List<Map<String, Object>> loadCourseLikeRanking(int safeLimit) {
         String rankingKey = "edu:course:likes:zset";
         Long size = redisService.zCard(rankingKey);
         if (size == null || size == 0) {
@@ -956,6 +976,7 @@ public class EduCourseServiceImpl implements IEduCourseService {
         if (value.getId() == null) { value.setId(newId()); catalogMapper.insert(value); }
         else if (catalogMapper.selectById(value.getId()) == null) catalogMapper.insert(value);
         else catalogMapper.updateById(value);
+        catalogLocalCache.invalidateAll();
         if (StringUtils.hasText(sourceKey)) {
             references.put(sourceKey, value.getId());
             references.put(String.valueOf(value.getId()), value.getId());

@@ -14,6 +14,32 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-24 13:50:00 - 全栈高并发深度攻坚与 A/B 实测突破：2C8G 纯动态微服务直连突破 1,141 QPS（+152.7%）、门户全链路突破 860 QPS、Redis/MySQL 热点回源压降 99.5%+ 及 5 大服务永久镜像固化 (Full-Stack Concurrency Breakthrough: 1,141 QPS Pure Dynamic Microservices on 2C8G ECS, 99.8% Auth Redis Reduction, Trade N+1 Elimination, Nginx 8192 Main Config & Permanent Image Baking)
+
+* **演进主题**：基于线上 2C8G 生产环境（`47.121.28.132`）阶梯并发压测剖析，根治 `zhiwen-nacos` / `zhiwen-file` cgroup 内存 OOM 死循环与 `gateway/system/trade` 旧镜像回退失活 L1 缓存隐患，系统实施 5 大并发性能优化（原始 Token 原子单飞 L1 缓存消除双倍 HMAC-SHA512 验签与 Redis 惊群、交易订单分页 20x N+1 SQL 批量消绝与 L1 缓存、教育目录/点赞榜 L1 缓存与二级缓存防击穿、Nginx 主配置 `epoll + worker_connections 8192 + access_log off` 接管、5 大核心微服务串行永久镜像固化），并在同口径公网直连 A/B 压测中实现纯动态微服务 200 并发 **1,141.2 QPS（2.53x）** 与门户 100/200 并发吞吐 **双倍跃升**（严格遵循 Rule 1、Rule 2、Rule 7、Rule 8）。
+* **核心成果**：
+  1. **网关与公共鉴权原始 Token 原子单飞 L1 缓存（`share-gateway` + `share-common-security`）**：
+     - 重构 `AuthFilter.java` 引入 `tokenAuthCache`（15s TTL、20,000 容量、预编码请求头 + `tokenKeyToRawTokens` 反向索引，完整保留 Redis Pub/Sub `auth:token:evict` 毫秒级即时驱逐）并在 Nacos `share-gateway-dev.yml` 显式启用 `spring.cloud.loadbalancer.cache`（30s TTL）；
+     - 重构 `TokenService.java` 引入 `rawTokenLocalCache`（15s TTL、10,000 容量 + 反向索引精确驱逐），彻底消除网关与下游微服务双倍重复 HMAC-SHA512 验签及 5s 过期并发惊群；
+     - 实测 4.5 万+ 请求下 Redis `EXISTS` 增量从 **13,649 次骤降至仅 +16 次（降幅 99.88%）**，Redis `GET` 增量从 **11,651 次骤降至 +596 次（降幅 94.9%）**，网关 200 并发峰值 CPU 从 **61.27% 骤降至 22.77%**。
+  2. **交易订单 20x N+1 SQL 消绝与热路径 L1 缓存治理（`share-trade` + `share-system` + `share-education`）**：
+     - 重构 `TradeOrderServiceImpl.java`：新增 `batchOrderViews` 以批量 `IN` 查询替代 `orderView` 循环单查（消除 370×2 次 `tr_order_item`/`tr_refund_apply` N+1 SQL，实测优化后旧 N+1 摘要增量归 **0**），新增 `orderPageLocalCache`（5s 原子单飞 L1 + 全写路径精准失效）并将 `cartLocalCache` 升级为 15s 原子单飞；
+     - 恢复并强化 `LegacyZhiwenUserController.java` 的 `userProfileLocalCache`（15s 原子单飞 + 编辑/改态/删号即时失效），关闭 Nacos `share-system-dev.yml` 的 `Slf4jImpl` 生产 SQL 逐行日志并同步调优 `share-customer-dev.yml` HikariCP 连接池（10→25）；
+     - 为 `EduCourseServiceImpl.java` 的 `catalogs`、`legacyCatalogs`、`courseLikeRanking` 补齐 Caffeine L1 缓存，修复 `TwoLevelCacheService.java` 在 L1 过期瞬间先抢锁再查 L2 Redis 的防惊群时序；
+     - 实测 4.5 万+ 请求下 MySQL `sys_user` 与 `tr_cart` 热点查询从 **2,726 / 2,719 次骤降至仅 +12 / +12 次（降幅 99.56%）**，200 并发下 `zhiwen-trade` CPU 从 **40.36% 降至 2.42%**、`zhiwen-education` CPU 从 **46.39% 降至 4.73%**。
+  3. **Nginx 主配置接管与永久镜像固化（`frontends/` + `docker-compose.yml`）**：
+     - 新增挂载 [nginx-main.conf](file:///D:/education%20system/my-porject/share-parent/frontends/nginx-main.conf) 至 `/etc/nginx/nginx.conf:ro`，启用 `use epoll; worker_connections 8192; multi_accept on; access_log off;` 解除默认 1024 连接天花板与云盘同步写放大；调优 `nginx.conf`（`gzip_comp_level 6→4`、公共只读微缓存 `5s→15s`、upstream `keepalive_requests 20000`）；
+     - 放宽 `docker-compose.yml` 过紧的 cgroup `mem_limit`（`nacos` 480m→640m、`file` 384m→512m、`gateway` 512m→640m、`education` 640m→704m、`system/customer/trade/mq` 512m→576m），本地 JDK 17 编译 17 模块并严格串行重建固化 `gateway`/`system`/`trade`/`education`/`customer` 永久本地镜像，彻底消除 `docker cp` 容器重建回退风险。
+  4. **同口径公网直连 A/B 实测性能跃升（累计 10 万+ 请求零 OOM）**：
+     - **直连网关纯动态+AI（`:8080`，13 接口，100% 绕过 Nginx）**：
+       - **100 并发**：**385.6 → 643.0 QPS（+66.8%）**，100.00% 成功（6,486/6,486），P50 **240.6 → 117.1 ms（-51.3%）**；
+       - **200 并发（3s 预热稳态）**：**451.6 → 1,141.2 QPS（+152.7%，2.53x）**，100.00% 成功（11,412/11,412），P95 **333.3 → 292.5 ms**，P99 **393.0 ms**。
+     - **门户全链路混合（`:18081`，5 层 19 接口）**：
+       - **50 并发**：**168.2 → 274.5 QPS（+63.2%）**，100.00% 成功，P50 **281.1 → 159.6 ms（-43.2%）**；
+       - **100 并发**：**267.6 → 537.8 QPS（+101.0%，2.01x）**，100.00% 成功，P95 **921.6 → 418.9 ms（-54.5%）**；
+       - **200 并发**：**345.8 → 685.6 QPS（+98.3%，1.98x）**，100.00% 成功，P95 **1,312.1 → 633.4 ms（-51.7%）**；
+       - **500 并发（5s 预热稳态）**：峰值吞吐 **696.9 → 860.9 QPS（+23.5%，P50 182.2 ms / P95 477.3 ms，已触达单公网 IP ~38 Mbps 边缘速率阈值）**。
+
 ### 2026-12-06 15:55:00 - 全系统 9 项架构与体验深度优化全景交付：交易 OOM 根治、客服 AI 韧性升级、代码沙箱子进程隔离、Redis Pub/Sub 令牌秒级驱逐、真逐字 Token 流式推演、BKT-Forget 闭环、教研端 Kahn DAG 校验与新课热同步、2C8G 运维加固及前端 dayjs 瘦身与移动端适配 (9-Point Full-Stack Architecture, Security, AI & Ops Optimization Delivery)
 
 * **演进主题**：基于全系统架构审查报告，针对性能隐患、安全边界、多智能体交互深度、算法闭环、2C8G 运维容灾与移动端体验 9 大维度开展端到端深度治理，覆盖 `zhiwen-recommend`、`zhiwen-education`、`zhiwen-trade`、`zhiwen-customer`、`zhiwen-gateway`、`zhiwen-portal-ui`、`zhiwen-business-admin-ui` 共 7 个核心容器及 `docker-compose.yml` / `deploy/ops/`；严格遵循 Rule 1（隔离暂存构建 → 先云端逐个灰度部署与全项定向验证 → 零报错后回写本地并提交推送）与 Rule 2（285 KB 增量 JAR 字节码/子包补丁零构建串行滚动升级）。

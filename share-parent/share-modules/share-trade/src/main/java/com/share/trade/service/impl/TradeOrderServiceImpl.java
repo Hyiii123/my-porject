@@ -49,12 +49,32 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
     private static final Logger log = LoggerFactory.getLogger(TradeOrderServiceImpl.class);
 
     /**
-     * L1 shopping cart cache (5s TTL, 5000 capacity)
+     * L1 shopping cart cache (15s TTL, 5000 capacity, atomic single-flight)
      */
     private final Cache<Long, List<Map<String, Object>>> cartLocalCache = Caffeine.newBuilder()
             .maximumSize(5000)
+            .expireAfterWrite(15, TimeUnit.SECONDS)
+            .build();
+
+    /**
+     * L1 paged orders cache (5s short TTL, 5000 capacity, atomic single-flight + write invalidation)
+     */
+    private final Cache<String, Map<String, Object>> orderPageLocalCache = Caffeine.newBuilder()
+            .maximumSize(5000)
             .expireAfterWrite(5, TimeUnit.SECONDS)
             .build();
+
+    private void invalidateOrderCaches(Long userId) {
+        orderPageLocalCache.invalidateAll();
+        if (redisService != null && userId != null) {
+            try {
+                Collection<String> keys = redisService.keys("trade:order:paged:" + userId + ":*");
+                if (keys != null && !keys.isEmpty()) {
+                    redisService.deleteObject(keys);
+                }
+            } catch (Exception ignored) {}
+        }
+    }
 
 
     private final TrCartMapper cartMapper;
@@ -99,16 +119,12 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         if (userId == null) {
             return Collections.emptyList();
         }
-        List<Map<String, Object>> cached = cartLocalCache.getIfPresent(userId);
-        if (cached != null) {
-            return cached;
-        }
-        List<Map<String, Object>> list = cartMapper.selectList(new LambdaQueryWrapper<TrCart>()
-                .eq(TrCart::getUserId, userId)
-                .orderByDesc(TrCart::getCreateTime))
-                .stream().map(this::cartView).toList();
-        cartLocalCache.put(userId, list);
-        return list;
+        List<Map<String, Object>> result = cartLocalCache.get(userId, uid -> cartMapper.selectList(
+                new LambdaQueryWrapper<TrCart>()
+                        .eq(TrCart::getUserId, uid)
+                        .orderByDesc(TrCart::getCreateTime))
+                .stream().map(this::cartView).toList());
+        return result != null ? result : Collections.emptyList();
     }
 
     /**
@@ -176,6 +192,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             cartMapper.updateById(value);
         }
         cartLocalCache.invalidate(currentUserId());
+        invalidateOrderCaches(currentUserId());
         return cartView(value);
     }
 
@@ -185,6 +202,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         List<Long> cartIds = longValues(ids);
         if (!cartIds.isEmpty()) {
             cartLocalCache.invalidate(currentUserId());
+        invalidateOrderCaches(currentUserId());
             cartMapper.delete(new LambdaQueryWrapper<TrCart>()
                     .eq(TrCart::getUserId, currentUserId())
                     .in(TrCart::getId, cartIds));
@@ -200,19 +218,49 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         Integer status = intValue(params == null ? null : params.get("status"));
         Long userId = admin ? longValue(params == null ? null : params.get("userId")) : currentUserId();
 
-        // 高性能优化：当无关键词深层扫描时，直接走数据库原生 LIMIT 分页与二级缓存
-        if (!StringUtils.hasText(keyword)) {
+        // 高性能优化：当无关键词深层扫描时，走 L1 Caffeine 原子单飞 + L2 Redis + 批量 IN 消 N+1 分页
+        if (!StringUtils.hasText(keyword) && !StringUtils.hasText(orderNo)) {
             String cacheKey = "trade:order:paged:" + (admin ? "admin" : (userId != null ? userId : 0L)) + ":"
                     + (status != null ? status : "all") + ":" + safePage(pageNo) + ":" + safeSize(pageSize);
-            if (redisService != null) {
-                try {
-                    Map<String, Object> cached = redisService.getCacheObject(cacheKey);
-                    if (cached != null && !cached.isEmpty()) {
-                        return cached;
-                    }
-                } catch (Exception ignored) {}
+            Map<String, Object> l1Hit = orderPageLocalCache.getIfPresent(cacheKey);
+            if (l1Hit != null) {
+                return l1Hit;
             }
+            return orderPageLocalCache.get(cacheKey, key -> {
+                if (redisService != null) {
+                    try {
+                        Map<String, Object> cached = redisService.getCacheObject(key);
+                        if (cached != null && !cached.isEmpty()) {
+                            return cached;
+                        }
+                    } catch (Exception ignored) {}
+                }
 
+                com.baomidou.mybatisplus.extension.plugins.pagination.Page<TrOrder> page =
+                        new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(safePage(pageNo), safeSize(pageSize));
+                LambdaQueryWrapper<TrOrder> q = new LambdaQueryWrapper<TrOrder>()
+                        .eq(userId != null, TrOrder::getUserId, userId)
+                        .orderByDesc(TrOrder::getCreateTime);
+                if (status != null) {
+                    Integer newStatus = status == 5 ? 4 : status;
+                    q.eq(TrOrder::getOrderStatus, newStatus);
+                }
+                orderMapper.selectPage(page, q);
+                for (TrOrder order : page.getRecords()) {
+                    checkAndExpireOrder(order);
+                }
+                List<Map<String, Object>> pagedRows = batchOrderViews(page.getRecords());
+                Map<String, Object> resultPage = pageView(page.getTotal(), pagedRows);
+                if (redisService != null && !pagedRows.isEmpty()) {
+                    try {
+                        redisService.setCacheObject(key, resultPage, 30L, TimeUnit.SECONDS);
+                    } catch (Exception ignored) {}
+                }
+                return resultPage;
+            });
+        }
+
+        if (!StringUtils.hasText(keyword)) {
             com.baomidou.mybatisplus.extension.plugins.pagination.Page<TrOrder> page =
                     new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(safePage(pageNo), safeSize(pageSize));
             LambdaQueryWrapper<TrOrder> q = new LambdaQueryWrapper<TrOrder>()
@@ -227,14 +275,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             for (TrOrder order : page.getRecords()) {
                 checkAndExpireOrder(order);
             }
-            List<Map<String, Object>> pagedRows = page.getRecords().stream().map(this::orderView).toList();
-            Map<String, Object> resultPage = pageView(page.getTotal(), pagedRows);
-            if (redisService != null && !pagedRows.isEmpty()) {
-                try {
-                    redisService.setCacheObject(cacheKey, resultPage, 30L, TimeUnit.SECONDS);
-                } catch (Exception ignored) {}
-            }
-            return resultPage;
+            return pageView(page.getTotal(), batchOrderViews(page.getRecords()));
         }
 
         List<TrOrder> rows = orderMapper.selectList(new LambdaQueryWrapper<TrOrder>()
@@ -489,6 +530,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         }
 
         cartLocalCache.invalidate(currentUserId());
+        invalidateOrderCaches(currentUserId());
         // 订单创建成功后，统一清理当前用户购物车中已购买的课程项
         List<Long> purchasedCourseIds = items.stream().map(TrOrderItem::getCourseId).filter(Objects::nonNull).toList();
         if (!purchasedCourseIds.isEmpty()) {
@@ -675,6 +717,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         order.setUpdateTime(LocalDateTime.now());
         orderMapper.updateById(order);
         restoreOrderCoupon(order);
+        invalidateOrderCaches(order.getUserId());
         return orderView(order);
     }
 
@@ -687,6 +730,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         order.setDelFlag(1);
         order.setUpdateTime(LocalDateTime.now());
         orderMapper.updateById(order);
+        invalidateOrderCaches(order.getUserId());
     }
 
     @Override
@@ -737,6 +781,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         order.setOrderStatus(status);
         order.setUpdateTime(LocalDateTime.now());
         orderMapper.updateById(order);
+        invalidateOrderCaches(order.getUserId());
     }
 
     @Override
@@ -817,9 +862,59 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         }
     }
 
+    private List<Map<String, Object>> batchOrderViews(List<TrOrder> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> orderIds = orders.stream().map(TrOrder::getId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, List<TrOrderItem>> itemsByOrderId = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            for (TrOrderItem detail : itemMapper.selectList(new LambdaQueryWrapper<TrOrderItem>().in(TrOrderItem::getOrderId, orderIds))) {
+                itemsByOrderId.computeIfAbsent(detail.getOrderId(), k -> new ArrayList<>()).add(detail);
+            }
+        }
+        Map<Long, TrRefundApply> latestRefundByOrderId = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            for (TrRefundApply r : refundMapper.selectList(new LambdaQueryWrapper<TrRefundApply>()
+                    .in(TrRefundApply::getOrderId, orderIds)
+                    .orderByDesc(TrRefundApply::getCreateTime))) {
+                latestRefundByOrderId.putIfAbsent(r.getOrderId(), r);
+            }
+        }
+        List<Long> couponIds = orders.stream().map(TrOrder::getCouponId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, MktCoupon> couponById = new HashMap<>();
+        if (!couponIds.isEmpty()) {
+            for (MktCoupon c : couponMapper.selectBatchIds(couponIds)) {
+                if (c != null && c.getId() != null) {
+                    couponById.put(c.getId(), c);
+                }
+            }
+        }
+        List<Map<String, Object>> views = new ArrayList<>(orders.size());
+        for (TrOrder o : orders) {
+            views.add(buildOrderView(
+                    o,
+                    latestRefundByOrderId.get(o.getId()),
+                    itemsByOrderId.getOrDefault(o.getId(), Collections.emptyList()),
+                    o.getCouponId() == null ? null : couponById.get(o.getCouponId())
+            ));
+        }
+        return views;
+    }
+
     @Override
     public Map<String, Object> orderView(TrOrder item) {
         checkAndExpireOrder(item);
+        TrRefundApply refund = refundMapper.selectOne(new LambdaQueryWrapper<TrRefundApply>()
+                .eq(TrRefundApply::getOrderId, item.getId())
+                .orderByDesc(TrRefundApply::getCreateTime).last("limit 1"));
+        List<TrOrderItem> orderItems = itemMapper.selectList(new LambdaQueryWrapper<TrOrderItem>()
+                .eq(TrOrderItem::getOrderId, item.getId()));
+        MktCoupon coupon = item.getCouponId() == null ? null : couponMapper.selectById(item.getCouponId());
+        return buildOrderView(item, refund, orderItems, coupon);
+    }
+
+    private Map<String, Object> buildOrderView(TrOrder item, TrRefundApply refund, List<TrOrderItem> orderItems, MktCoupon coupon) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", item.getId());
         result.put("orderNo", item.getOrderNo());
@@ -841,9 +936,6 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         result.put("refundTime", item.getRefundTime());
         result.put("refundReason", item.getRefundReason());
 
-        TrRefundApply refund = refundMapper.selectOne(new LambdaQueryWrapper<TrRefundApply>()
-                .eq(TrRefundApply::getOrderId, item.getId())
-                .orderByDesc(TrRefundApply::getCreateTime).last("limit 1"));
         boolean hasActiveOrApprovedRefund = (refund != null && refund.getStatus() != 2);
         Integer refundStatusCode = null;
         if (refund != null) {
@@ -851,8 +943,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         }
         final Integer finalRefundStatus = refundStatusCode;
 
-        List<Map<String, Object>> details = itemMapper.selectList(new LambdaQueryWrapper<TrOrderItem>()
-                .eq(TrOrderItem::getOrderId, item.getId())).stream().map(detail -> {
+        List<Map<String, Object>> details = (orderItems == null ? Collections.<TrOrderItem>emptyList() : orderItems).stream().map(detail -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", detail.getId());
             row.put("courseId", detail.getCourseId());
@@ -874,7 +965,6 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
 
         String couponName = "已使用优惠券";
         if (item.getCouponId() != null) {
-            MktCoupon coupon = couponMapper.selectById(item.getCouponId());
             if (coupon != null && StringUtils.hasText(coupon.getCouponName())) {
                 BigDecimal discVal = item.getDiscountAmount() != null ? item.getDiscountAmount().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
                 couponName = coupon.getCouponName() + " (优惠¥" + discVal.toPlainString() + ")";

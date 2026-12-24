@@ -2,6 +2,8 @@ package com.share.common.security.service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -46,11 +48,39 @@ public class TokenService
     private final static Long MILLIS_MINUTE_TEN = CacheConstants.REFRESH_TIME * MILLIS_MINUTE;
 
     /**
-     * L1 authentication token cache (5 seconds TTL, 10000 capacity)
+     * L1 authentication token cache by cacheKey (15 seconds TTL, 10000 capacity)
      */
     private final Cache<String, LoginUser> tokenLocalCache = Caffeine.newBuilder()
             .maximumSize(10000)
-            .expireAfterWrite(5, TimeUnit.SECONDS)
+            .expireAfterWrite(15, TimeUnit.SECONDS)
+            .build();
+
+    /**
+     * cacheKey -> rawTokens 反向索引，保证登出或刷新令牌时精确驱逐原始 Token L1 缓存
+     */
+    private final ConcurrentHashMap<String, Set<String>> cacheKeyToRawTokens = new ConcurrentHashMap<>();
+
+    /**
+     * 原始 JWT Token -> LoginUser 的原子单飞 L1 缓存（跳过下游微服务重复 HMAC-SHA512 验签与 Redis GET）
+     */
+    private final Cache<String, LoginUser> rawTokenLocalCache = Caffeine.newBuilder()
+            .maximumSize(10000)
+            .expireAfterWrite(15, TimeUnit.SECONDS)
+            .<String, LoginUser>removalListener((rawToken, loginUser, cause) -> {
+                if (rawToken != null && loginUser != null && StringUtils.isNotEmpty(loginUser.getToken()))
+                {
+                    String ck = getTokenKey(loginUser.getToken());
+                    Set<String> set = cacheKeyToRawTokens.get(ck);
+                    if (set != null)
+                    {
+                        set.remove(rawToken);
+                        if (set.isEmpty())
+                        {
+                            cacheKeyToRawTokens.remove(ck, set);
+                        }
+                    }
+                }
+            })
             .build();
 
 
@@ -115,22 +145,30 @@ public class TokenService
         {
             if (StringUtils.isNotEmpty(token) && !"null".equalsIgnoreCase(token.trim()) && !"undefined".equalsIgnoreCase(token.trim()))
             {
-                String userkey = JwtUtils.getUserKey(token);
-                if (StringUtils.isNotEmpty(userkey))
+                user = rawTokenLocalCache.getIfPresent(token);
+                if (user != null)
                 {
-                    String cacheKey = getTokenKey(userkey);
-                    user = tokenLocalCache.getIfPresent(cacheKey);
-                    if (user != null)
-                    {
-                        return user;
-                    }
-                    user = redisService.getCacheObject(cacheKey);
-                    if (user != null)
-                    {
-                        tokenLocalCache.put(cacheKey, user);
-                    }
                     return user;
                 }
+                user = rawTokenLocalCache.get(token, raw -> {
+                    String userkey = JwtUtils.getUserKey(raw);
+                    if (StringUtils.isEmpty(userkey))
+                    {
+                        return null;
+                    }
+                    String cacheKey = getTokenKey(userkey);
+                    LoginUser cached = tokenLocalCache.getIfPresent(cacheKey);
+                    if (cached == null)
+                    {
+                        cached = tokenLocalCache.get(cacheKey, k -> redisService.getCacheObject(k));
+                    }
+                    if (cached != null)
+                    {
+                        cacheKeyToRawTokens.computeIfAbsent(cacheKey, k -> ConcurrentHashMap.newKeySet()).add(raw);
+                    }
+                    return cached;
+                });
+                return user;
             }
         }
         catch (Exception e)
@@ -158,11 +196,17 @@ public class TokenService
     {
         if (StringUtils.isNotEmpty(token))
         {
+            rawTokenLocalCache.invalidate(token);
             String userkey = JwtUtils.getUserKey(token);
             if (StringUtils.isNotEmpty(userkey))
             {
                 String userKey = getTokenKey(userkey);
                 tokenLocalCache.invalidate(userKey);
+                Set<String> rawTokens = cacheKeyToRawTokens.remove(userKey);
+                if (rawTokens != null && !rawTokens.isEmpty())
+                {
+                    rawTokenLocalCache.invalidateAll(rawTokens);
+                }
                 redisService.deleteObject(userKey);
             }
         }
@@ -198,6 +242,14 @@ public class TokenService
         if (loginUser != null)
         {
             tokenLocalCache.put(userKey, loginUser);
+            Set<String> rawTokens = cacheKeyToRawTokens.get(userKey);
+            if (rawTokens != null && !rawTokens.isEmpty())
+            {
+                for (String raw : rawTokens)
+                {
+                    rawTokenLocalCache.put(raw, loginUser);
+                }
+            }
         }
     }
 
