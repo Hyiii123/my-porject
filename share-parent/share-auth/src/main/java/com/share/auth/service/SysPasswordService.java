@@ -1,7 +1,13 @@
 package com.share.auth.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.share.system.api.model.LoginUser;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -19,6 +25,24 @@ import com.share.common.security.utils.SecurityUtils;
 @Component
 public class SysPasswordService
 {
+    /** 进程级随机盐，仅用于构造内存态已验密单向 SHA-256 摘要，不存明文密码 */
+    private static final String PROCESS_PEPPER;
+
+    static
+    {
+        byte[] bytes = new byte[16];
+        new SecureRandom().nextBytes(bytes);
+        PROCESS_PEPPER = Base64.getEncoder().encodeToString(bytes);
+    }
+
+    /**
+     * 已通过完整 BCrypt 校验的短时单向摘要缓存（60s TTL、绑定数据库当前 BCrypt 哈希，改密即自动失效；错误密码绝不入缓存）
+     */
+    private final Cache<String, Boolean> verifiedDigestCache = Caffeine.newBuilder()
+            .maximumSize(2000)
+            .expireAfterWrite(60, TimeUnit.SECONDS)
+            .build();
+
     @Autowired
     private RedisService redisService;
 
@@ -54,7 +78,7 @@ public class SysPasswordService
         if (retryCount >= Integer.valueOf(maxRetryCount).intValue())
         {
             String errMsg = String.format("密码输入错误%s次，帐户锁定%s分钟", maxRetryCount, lockTime);
-            recordLogService.recordLogininfor(username, Constants.LOGIN_FAIL,errMsg);
+            recordLogService.recordLogininfor(username, Constants.LOGIN_FAIL, errMsg);
             throw new ServiceException(errMsg);
         }
 
@@ -65,7 +89,7 @@ public class SysPasswordService
             redisService.setCacheObject(getCacheKey(username), retryCount, lockTime, TimeUnit.MINUTES);
             throw new ServiceException("用户不存在/密码错误");
         }
-        else
+        else if (retryCount > 0)
         {
             clearLoginRecordCache(username);
         }
@@ -73,7 +97,37 @@ public class SysPasswordService
 
     public boolean matches(LoginUser user, String rawPassword)
     {
-        return SecurityUtils.matchesPassword(rawPassword, user.getPassword());
+        String storedHash = user.getPassword();
+        if (storedHash == null || rawPassword == null)
+        {
+            return false;
+        }
+        String digestKey = buildVerifiedDigestKey(user.getUsername(), storedHash, rawPassword);
+        if (digestKey != null && Boolean.TRUE.equals(verifiedDigestCache.getIfPresent(digestKey)))
+        {
+            return true;
+        }
+        boolean matched = SecurityUtils.matchesPassword(rawPassword, storedHash);
+        if (matched && digestKey != null)
+        {
+            verifiedDigestCache.put(digestKey, Boolean.TRUE);
+        }
+        return matched;
+    }
+
+    private String buildVerifiedDigestKey(String username, String storedHash, String rawPassword)
+    {
+        try
+        {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            String payload = PROCESS_PEPPER + '\0' + (username != null ? username : "") + '\0' + storedHash + '\0' + rawPassword;
+            byte[] hash = md.digest(payload.getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(hash);
+        }
+        catch (Exception ignored)
+        {
+            return null;
+        }
     }
 
     public void clearLoginRecordCache(String loginName)

@@ -53,6 +53,11 @@ public class LegacyZhiwenUserController extends BaseController {
             .expireAfterWrite(15, TimeUnit.SECONDS)
             .build();
 
+    private final Cache<String, TableDataInfo> userPageLocalCache = Caffeine.newBuilder()
+            .maximumSize(500)
+            .expireAfterWrite(15, TimeUnit.SECONDS)
+            .build();
+
 
     @Autowired
     private ISysUserService userService;
@@ -92,10 +97,15 @@ public class LegacyZhiwenUserController extends BaseController {
         String cacheKey = null;
         if (redisService != null && !StringUtils.isNotEmpty(query.getUserName()) && !StringUtils.isNotEmpty(query.getNickName()) && !StringUtils.isNotEmpty(query.getPhonenumber())) {
             cacheKey = "sys:user:legacy:page:" + type + ":" + query.getStatus() + ":" + pageNum + ":" + pageSize;
+            TableDataInfo l1Hit = userPageLocalCache.getIfPresent(cacheKey);
+            if (l1Hit != null) {
+                return l1Hit;
+            }
             try {
                 Object raw = redisService.getCacheObject(cacheKey);
                 TableDataInfo cached = parseCachedTable(raw);
                 if (cached != null && cached.getRows() != null && !cached.getRows().isEmpty()) {
+                    userPageLocalCache.put(cacheKey, cached);
                     return cached;
                 }
             } catch (Exception ignored) {}
@@ -103,10 +113,13 @@ public class LegacyZhiwenUserController extends BaseController {
         com.github.pagehelper.PageHelper.startPage(pageNum, Math.min(pageSize, 100));
         List<SysUser> users = userService.selectUserList(query);
         TableDataInfo result = table(users);
-        if (cacheKey != null && redisService != null && result.getRows() != null && !result.getRows().isEmpty()) {
-            try {
-                redisService.setCacheObject(cacheKey, com.alibaba.fastjson2.JSON.toJSONString(result), 120L, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (Exception ignored) {}
+        if (cacheKey != null && result.getRows() != null && !result.getRows().isEmpty()) {
+            userPageLocalCache.put(cacheKey, result);
+            if (redisService != null) {
+                try {
+                    redisService.setCacheObject(cacheKey, com.alibaba.fastjson2.JSON.toJSONString(result), 120L, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception ignored) {}
+            }
         }
         return result;
     }
@@ -134,10 +147,15 @@ public class LegacyZhiwenUserController extends BaseController {
         if (redisService != null && !StringUtils.isNotEmpty(query.getUserName()) && !StringUtils.isNotEmpty(query.getNickName()) && !StringUtils.isNotEmpty(query.getPhonenumber())) {
             cacheKey = "sys:user:role:page:" + (path.endsWith("/teachers/page") ? "teachers" : (path.endsWith("/students/page") ? "students" : "staffs"))
                     + ":" + query.getStatus() + ":" + pageNum + ":" + pageSize;
+            TableDataInfo l1Hit = userPageLocalCache.getIfPresent(cacheKey);
+            if (l1Hit != null) {
+                return l1Hit;
+            }
             try {
                 Object raw = redisService.getCacheObject(cacheKey);
                 TableDataInfo cached = parseCachedTable(raw);
                 if (cached != null && cached.getRows() != null && !cached.getRows().isEmpty()) {
+                    userPageLocalCache.put(cacheKey, cached);
                     return cached;
                 }
             } catch (Exception ignored) {}
@@ -145,10 +163,13 @@ public class LegacyZhiwenUserController extends BaseController {
         com.github.pagehelper.PageHelper.startPage(pageNum, Math.min(pageSize, 100));
         List<SysUser> users = userService.selectUserList(query);
         TableDataInfo result = table(users);
-        if (cacheKey != null && redisService != null && result.getRows() != null && !result.getRows().isEmpty()) {
-            try {
-                redisService.setCacheObject(cacheKey, com.alibaba.fastjson2.JSON.toJSONString(result), 120L, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (Exception ignored) {}
+        if (cacheKey != null && result.getRows() != null && !result.getRows().isEmpty()) {
+            userPageLocalCache.put(cacheKey, result);
+            if (redisService != null) {
+                try {
+                    redisService.setCacheObject(cacheKey, com.alibaba.fastjson2.JSON.toJSONString(result), 120L, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception ignored) {}
+            }
         }
         return result;
     }
@@ -172,6 +193,7 @@ public class LegacyZhiwenUserController extends BaseController {
         int rows = userService.insertUser(user);
         if (rows > 0) {
             userProfileLocalCache.invalidate(user.getUserId());
+            userPageLocalCache.invalidateAll();
             syncTeacherProfile(user, body);
         }
         return toAjax(rows);
@@ -201,6 +223,7 @@ public class LegacyZhiwenUserController extends BaseController {
                 : userService.updateUserProfile(user);
         if (rows > 0) {
             userProfileLocalCache.invalidate(user.getUserId());
+            userPageLocalCache.invalidateAll();
             syncTeacherProfile(user, body);
         }
         return toAjax(rows);
@@ -224,6 +247,7 @@ public class LegacyZhiwenUserController extends BaseController {
         int rows = userService.deleteUserByIds(ids);
         if (rows > 0) {
             for (Long id : ids) userProfileLocalCache.invalidate(id);
+            userPageLocalCache.invalidateAll();
             teacherIds.forEach(this::deleteTeacherProfile);
         }
         return toAjax(rows);
@@ -251,6 +275,7 @@ public class LegacyZhiwenUserController extends BaseController {
         int rows = userService.updateUserStatus(user);
         if (rows > 0) {
             userProfileLocalCache.invalidate(userId);
+            userPageLocalCache.invalidateAll();
             syncTeacherProfile(user, Map.of());
         }
         return toAjax(rows);
@@ -271,6 +296,7 @@ public class LegacyZhiwenUserController extends BaseController {
         int rows = userService.updateUserProfile(user);
         if (rows > 0 && user.getUserId() != null) {
             userProfileLocalCache.invalidate(user.getUserId());
+            userPageLocalCache.invalidateAll();
         }
         return toAjax(rows);
     }

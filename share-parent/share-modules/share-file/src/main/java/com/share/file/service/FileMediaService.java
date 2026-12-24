@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.share.common.core.exception.ServiceException;
 import com.share.common.security.utils.SecurityUtils;
 import com.share.file.domain.FileMedia;
@@ -28,6 +30,23 @@ public class FileMediaService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.share.common.redis.service.RedisService redisService;
+
+    private final Cache<String, Map<String, Object>> mediaPageLocalCache = Caffeine.newBuilder()
+            .maximumSize(1000)
+            .expireAfterWrite(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build();
+
+    private void invalidateMediaPageCaches() {
+        mediaPageLocalCache.invalidateAll();
+        if (redisService != null) {
+            try {
+                java.util.Collection<String> keys = redisService.keys("file:media:page:*");
+                if (keys != null && !keys.isEmpty()) {
+                    redisService.deleteObject(keys);
+                }
+            } catch (Exception ignored) {}
+        }
+    }
     public FileMediaService(FileMediaMapper mediaMapper) {
         this.mediaMapper = mediaMapper;
     }
@@ -59,30 +78,46 @@ public class FileMediaService {
         return value;
     }
 
-    /** 返回旧智问页面使用的 {total,list} 结构。 */
+    /** 返回旧智问页面使用的 {total,list} 结构（L1 Caffeine 原子单飞 + L2 Redis 二级缓存）。 */
     public Map<String, Object> pageView(Map<String, ?> params) {
         String keyword = firstText(params, "keyword", "mediaName", "name");
-        String cacheKey = null;
-        if (!StringUtils.hasText(keyword) && redisService != null) {
+        String type = text(params, "type", text(params, "mediaType", null));
+        String status = text(params, "status", null);
+        Long courseId = longValue(params == null ? null : params.get("courseId"));
+        if (courseId == null && params != null) courseId = longValue(params.get("course_id"));
+        if (!StringUtils.hasText(keyword) && !StringUtils.hasText(type) && !StringUtils.hasText(status) && courseId == null) {
             long pNo = number(params, "pageNo", number(params, "pageNum", 1));
             long pSz = number(params, "pageSize", 10);
-            cacheKey = "file:media:page:" + pNo + ":" + pSz;
-            try {
-                Map<String, Object> cached = redisService.getCacheObject(cacheKey);
-                if (cached != null && !cached.isEmpty()) {
-                    return cached;
+            String cacheKey = "file:media:page:" + pNo + ":" + pSz;
+            Map<String, Object> l1 = mediaPageLocalCache.getIfPresent(cacheKey);
+            if (l1 != null) {
+                return l1;
+            }
+            return mediaPageLocalCache.get(cacheKey, k -> {
+                if (redisService != null) {
+                    try {
+                        Map<String, Object> cached = redisService.getCacheObject(k);
+                        if (cached != null && !cached.isEmpty()) {
+                            return cached;
+                        }
+                    } catch (Exception ignored) {}
                 }
-            } catch (Exception ignored) {}
+                IPage<FileMedia> page = page(params);
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("total", page.getTotal());
+                result.put("list", page.getRecords().stream().map(this::view).toList());
+                if (redisService != null) {
+                    try {
+                        redisService.setCacheObject(k, result, 60L, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (Exception ignored) {}
+                }
+                return result;
+            });
         }
         IPage<FileMedia> page = page(params);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("total", page.getTotal());
         result.put("list", page.getRecords().stream().map(this::view).toList());
-        if (cacheKey != null && redisService != null) {
-            try {
-                redisService.setCacheObject(cacheKey, result, 60L, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (Exception ignored) {}
-        }
         return result;
     }
 
@@ -148,6 +183,7 @@ public class FileMediaService {
         } else {
             mediaMapper.updateById(value);
         }
+        invalidateMediaPageCaches();
         return view(value);
     }
 
@@ -155,6 +191,7 @@ public class FileMediaService {
     public void remove(List<Long> ids) {
         if (ids != null) {
             ids.stream().filter(Objects::nonNull).forEach(mediaMapper::deleteById);
+            invalidateMediaPageCaches();
         }
     }
 

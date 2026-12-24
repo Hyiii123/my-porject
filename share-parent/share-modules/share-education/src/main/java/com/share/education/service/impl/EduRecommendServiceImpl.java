@@ -4,6 +4,8 @@ import com.share.common.core.exception.ServiceException;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.share.common.security.utils.SecurityUtils;
 import com.share.education.ai.evals.AgentEvalMetricsVO;
 import com.share.education.ai.model.ActiveProbeQuestion;
@@ -51,6 +53,16 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.share.common.redis.service.RedisService redisService;
+
+    private final Cache<String, List<Map<String, Object>>> personalizedRecLocalCache = Caffeine.newBuilder()
+            .maximumSize(2000)
+            .expireAfterWrite(60, java.util.concurrent.TimeUnit.SECONDS)
+            .build();
+
+    private final Cache<Long, LearningPathPlan> learningPathLocalCache = Caffeine.newBuilder()
+            .maximumSize(2000)
+            .expireAfterWrite(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build();
 
     public EduRecommendServiceImpl(EduCourseRecommendMapper recommendMapper,
                                   EduCourseMapper courseMapper,
@@ -120,9 +132,14 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
         } catch (Exception ignored) {}
 
         String cacheKey = "edu:recommend:personalized:" + (currentUid != null ? currentUid : 0L) + ":" + safeLimit;
+        List<Map<String, Object>> l1Hit = personalizedRecLocalCache.getIfPresent(cacheKey);
+        if (l1Hit != null && !l1Hit.isEmpty()) {
+            return l1Hit;
+        }
         if (redisService != null) {
             List<Map<String, Object>> cached = redisService.getCacheObject(cacheKey);
             if (cached != null && !cached.isEmpty()) {
+                personalizedRecLocalCache.put(cacheKey, cached);
                 return cached;
             }
         }
@@ -166,10 +183,13 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
             result.add(view);
         }
 
-        if (redisService != null && !result.isEmpty()) {
-            try {
-                redisService.setCacheObject(cacheKey, result, 180L, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (Exception ignored) {}
+        if (!result.isEmpty()) {
+            personalizedRecLocalCache.put(cacheKey, result);
+            if (redisService != null) {
+                try {
+                    redisService.setCacheObject(cacheKey, result, 180L, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception ignored) {}
+            }
         }
 
         return result;
@@ -181,7 +201,16 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
         try {
             currentUid = SecurityUtils.getUserId();
         } catch (Exception ignored) {}
-        return multiAgentOrchestrator.getLearningPath(currentUid);
+        long uidKey = currentUid != null ? currentUid : 0L;
+        LearningPathPlan cached = learningPathLocalCache.getIfPresent(uidKey);
+        if (cached != null) {
+            return cached;
+        }
+        LearningPathPlan plan = multiAgentOrchestrator.getLearningPath(currentUid);
+        if (plan != null) {
+            learningPathLocalCache.put(uidKey, plan);
+        }
+        return plan;
     }
 
     @Override
@@ -190,6 +219,10 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
         try {
             currentUid = SecurityUtils.getUserId();
         } catch (Exception ignored) {}
+        if (currentUid != null) {
+            learningPathLocalCache.invalidate(currentUid);
+            personalizedRecLocalCache.invalidateAll();
+        }
         return multiAgentOrchestrator.refineLearningPath(currentUid, overrides);
     }
 
@@ -296,6 +329,8 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
             }
             portrait.setUpdateTime(LocalDateTime.now());
             portraitMapper.updateById(portrait);
+            learningPathLocalCache.invalidate(targetUid);
+            personalizedRecLocalCache.invalidateAll();
             multiAgentOrchestrator.invalidateUserCache(targetUid);
         }
         return portraitView(portrait);

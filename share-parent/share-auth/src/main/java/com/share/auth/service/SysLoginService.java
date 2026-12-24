@@ -3,6 +3,8 @@ package com.share.auth.service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import java.util.concurrent.TimeUnit;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.share.common.core.constant.CacheConstants;
 import com.share.common.core.constant.Constants;
 import com.share.common.core.constant.SecurityConstants;
@@ -44,6 +46,11 @@ public class SysLoginService
     @Autowired
     private RedisService redisService;
 
+    private final Cache<String, String> blackIpLocalCache = Caffeine.newBuilder()
+            .maximumSize(4)
+            .expireAfterWrite(30, TimeUnit.SECONDS)
+            .build();
+
     /**
      * 登录
      */
@@ -69,8 +76,12 @@ public class SysLoginService
             recordLogService.recordLogininfor(username, Constants.LOGIN_FAIL, "用户名不在指定范围");
             throw new ServiceException("用户名不在指定范围");
         }
-        // IP黑名单校验
-        String blackStr = Convert.toStr(redisService.getCacheObject(CacheConstants.SYS_LOGIN_BLACKIPLIST));
+        // IP黑名单校验（30s L1 缓存）
+        String blackStr = blackIpLocalCache.get(CacheConstants.SYS_LOGIN_BLACKIPLIST,
+                k -> {
+                    String val = Convert.toStr(redisService.getCacheObject(k));
+                    return val != null ? val : "";
+                });
         if (IpUtils.isMatchedIp(blackStr, IpUtils.getIpAddr()))
         {
             recordLogService.recordLogininfor(username, Constants.LOGIN_FAIL, "很遗憾，访问IP已被列入系统黑名单");

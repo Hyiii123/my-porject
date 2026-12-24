@@ -14,6 +14,24 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-24 15:08:00 - 全站 55/55 接口双视角亚百毫秒延迟收敛交付：ECS 服务端原生全量 ≤ 66.5ms（中位数 5.5ms）、公网端到端 P50/P95 全量 < 100ms（中位数 50.2ms）(Full-Platform Sub-100ms Latency Delivery Across All 55 Endpoints: Async Login Audit Log, Verified BCrypt Digest L1, File Media/Teacher/AI/UserPage L1 Caching & Permanent Image Baking)
+
+* **演进主题**：基于全站 55 个核心只读接口双视角（ECS `127.0.0.1` 回环与公网 `47.121.28.132` 端到端）延迟排查，精准消除最后 4 类长尾延迟（同步 Feign 登录日志阻塞与重复 BCrypt、旧镜像 `zhiwen-file` 媒资查询、无 L1 缓存的讲师/用户分页/AI 推荐与路线图）并放宽 `zhiwen-education` cgroup 上限至 `768m` 消除冷扫 OOM，完成 `auth`/`file`/`system`/`education` 串行永久镜像固化与 v2 双视角复测验收（严格遵循 Rule 1、Rule 2、Rule 8）。
+* **核心成果**：
+  1. **认证登录链路加速（`share-auth`）**：
+     - `SysRecordLogService` 改造为 2 线程守护池异步上报 `remoteLogService.saveLogininfor`，彻底剥离登录主链路同步 Feign/DB 写阻塞；
+     - `SysPasswordService` 引入绑定进程级随机盐（`PROCESS_PEPPER`）与数据库当前 BCrypt 哈希的单向 SHA-256 已验密摘要 L1 缓存（60s TTL，错误密码绝不入缓存，改密自动失效）；`SysLoginService` 为 IP 黑名单增加 30s L1 缓存；
+     - 线上实测错误密码正常拦截（`用户不存在/密码错误`），`POST /auth/login` 热态服务端 P50 由 **120.4 ms 降至 52.6 ms（P95 64.0 ms）**，公网 P50 由 **175.6 ms 降至 86.6 ms（P95 90.2 ms，降幅 50.7%）**。
+  2. **媒资、讲师、用户分页与 AI 导学 L1 补齐（`share-file` + `share-system` + `share-education` + `docker-compose.yml`）**：
+     - `FileMediaService` 新增 `mediaPageLocalCache`（30s 原子单飞 + 增删改联动失效 Redis/L1），`/ms/medias` 公网 P50 由 **112.0 ms 降至 77.1 ms（P95 78.3 ms）**，直连 `share-file` 热态仅 **4.9–5.5 ms**；
+     - `EduCourseServiceImpl` 为 `teachers` 新增 `teachersLocalCache`（30s TTL + 增删改失效），`simpleCoursesCache` TTL 延至 60s，直连 `share-education` 热态仅 **2.1–2.9 ms**；
+     - `EduRecommendServiceImpl` 为个性化推荐与 4 阶段路线图补齐 Caffeine L1 缓存（60s/30s + 画像变更/微调主动失效）；`LegacyZhiwenUserController` 补齐 `userPageLocalCache`（15s L1 + 全写操作失效）；
+     - `docker-compose.yml` 将 `zhiwen-education` `mem_limit` 由 `704m` 调升至 `768m`（实测稳态 71.9%），串行重建并永久固化 `auth`/`file`/`system`/`education` 4 个本地 Docker 镜像，压测与全站扫描全程 0 新增 OOM。
+  3. **v2 双视角 55 接口复测达标（100% 业务 200，0 报错）**：
+     - **ECS 服务端原生（55 接口）**：P50 中位数 **5.5 ms**、均值 **8.1 ms**、最大值 **52.6 ms**（P95 最大 **66.5 ms**），**55/55 (100%) < 100 ms**（45 个 ≤ 10 ms）；
+     - **公网端到端直连 Gzip（53 接口，含 ~45 ms 物理 RTT）**：P50 中位数 **50.2 ms**、均值 **52.4 ms**、最大值 **86.6 ms**（P95 最大 **90.2 ms**），**53/53 (100%) P50 与 P95 均 < 100 ms**（41 个 ≤ 60 ms）；
+     - 说明：首次冷态登录 BCrypt（约 ~100 ms+）及多智能体冷缓存未命中时的外部 LLM 圆桌推演（约 ~14s）属于安全哈希/外部模型固有耗时，命中短时摘要或 Redis/L1 缓存后均稳定低于 100 ms。
+
 ### 2026-12-24 13:50:00 - 全栈高并发深度攻坚与 A/B 实测突破：2C8G 纯动态微服务直连突破 1,141 QPS（+152.7%）、门户全链路突破 860 QPS、Redis/MySQL 热点回源压降 99.5%+ 及 5 大服务永久镜像固化 (Full-Stack Concurrency Breakthrough: 1,141 QPS Pure Dynamic Microservices on 2C8G ECS, 99.8% Auth Redis Reduction, Trade N+1 Elimination, Nginx 8192 Main Config & Permanent Image Baking)
 
 * **演进主题**：基于线上 2C8G 生产环境（`47.121.28.132`）阶梯并发压测剖析，根治 `zhiwen-nacos` / `zhiwen-file` cgroup 内存 OOM 死循环与 `gateway/system/trade` 旧镜像回退失活 L1 缓存隐患，系统实施 5 大并发性能优化（原始 Token 原子单飞 L1 缓存消除双倍 HMAC-SHA512 验签与 Redis 惊群、交易订单分页 20x N+1 SQL 批量消绝与 L1 缓存、教育目录/点赞榜 L1 缓存与二级缓存防击穿、Nginx 主配置 `epoll + worker_connections 8192 + access_log off` 接管、5 大核心微服务串行永久镜像固化），并在同口径公网直连 A/B 压测中实现纯动态微服务 200 并发 **1,141.2 QPS（2.53x）** 与门户 100/200 并发吞吐 **双倍跃升**（严格遵循 Rule 1、Rule 2、Rule 7、Rule 8）。

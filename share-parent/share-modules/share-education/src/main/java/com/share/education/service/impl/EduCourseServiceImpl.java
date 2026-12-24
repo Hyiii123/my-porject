@@ -41,9 +41,10 @@ public class EduCourseServiceImpl implements IEduCourseService {
 
     private static final int ENABLED = 1;
 
-    private final Cache<String, List<Map<String, Object>>> simpleCoursesCache = Caffeine.newBuilder().maximumSize(100).expireAfterWrite(15, TimeUnit.SECONDS).build();
+    private final Cache<String, List<Map<String, Object>>> simpleCoursesCache = Caffeine.newBuilder().maximumSize(100).expireAfterWrite(60, TimeUnit.SECONDS).build();
     private final Cache<String, List<Map<String, Object>>> catalogLocalCache = Caffeine.newBuilder().maximumSize(2000).expireAfterWrite(30, TimeUnit.SECONDS).build();
     private final Cache<Integer, List<Map<String, Object>>> likeRankingLocalCache = Caffeine.newBuilder().maximumSize(50).expireAfterWrite(15, TimeUnit.SECONDS).build();
+    private final Cache<Long, List<Map<String, Object>>> teachersLocalCache = Caffeine.newBuilder().maximumSize(500).expireAfterWrite(30, TimeUnit.SECONDS).build();
 
     private final EduCourseMapper courseMapper;
     private final EduCourseCatalogMapper catalogMapper;
@@ -580,19 +581,23 @@ public class EduCourseServiceImpl implements IEduCourseService {
 
     @Override
     public List<Map<String, Object>> teachers(Long courseId) {
-        List<EduTeacher> teachers;
-        if (courseId == null) {
-            teachers = teacherMapper.selectList(new LambdaQueryWrapper<EduTeacher>()
-                    .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating));
-        } else {
-            List<Long> ids = courseTeacherMapper.selectList(new LambdaQueryWrapper<EduCourseTeacher>()
-                    .eq(EduCourseTeacher::getCourseId, courseId).orderByAsc(EduCourseTeacher::getSortNum))
-                    .stream().map(EduCourseTeacher::getTeacherId).toList();
-            teachers = ids.isEmpty() ? teacherMapper.selectList(new LambdaQueryWrapper<EduTeacher>()
-                    .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating))
-                    : teacherMapper.selectBatchIds(ids);
-        }
-        return teachers.stream().map(this::teacherView).toList();
+        long cacheKey = courseId == null ? -1L : courseId;
+        List<Map<String, Object>> cached = teachersLocalCache.get(cacheKey, cid -> {
+            List<EduTeacher> teachers;
+            if (cid < 0) {
+                teachers = teacherMapper.selectList(new LambdaQueryWrapper<EduTeacher>()
+                        .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating));
+            } else {
+                List<Long> ids = courseTeacherMapper.selectList(new LambdaQueryWrapper<EduCourseTeacher>()
+                        .eq(EduCourseTeacher::getCourseId, cid).orderByAsc(EduCourseTeacher::getSortNum))
+                        .stream().map(EduCourseTeacher::getTeacherId).toList();
+                teachers = ids.isEmpty() ? teacherMapper.selectList(new LambdaQueryWrapper<EduTeacher>()
+                        .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating))
+                        : teacherMapper.selectBatchIds(ids);
+            }
+            return teachers.stream().map(this::teacherView).toList();
+        });
+        return cached != null ? cached : Collections.emptyList();
     }
 
     @Override
@@ -660,6 +665,7 @@ public class EduCourseServiceImpl implements IEduCourseService {
 
         if (created) teacherMapper.insert(teacher);
         else teacherMapper.updateById(teacher);
+        teachersLocalCache.invalidateAll();
         return teacherView(teacher);
     }
 
@@ -667,7 +673,10 @@ public class EduCourseServiceImpl implements IEduCourseService {
     @Transactional
     public void deleteTeacherProfile(Long userId) {
         EduTeacher teacher = findTeacherByUserId(userId);
-        if (teacher != null) teacherMapper.deleteById(teacher.getId());
+        if (teacher != null) {
+            teacherMapper.deleteById(teacher.getId());
+            teachersLocalCache.invalidateAll();
+        }
     }
 
     @Override
