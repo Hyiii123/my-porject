@@ -195,7 +195,7 @@ services:
       - zhiwen-net
 
   # Apache RocketMQ 5.x 路由中心（极轻量调优：堆内存 128M，物理常驻 ~128MB）
-    mem_limit: 480m
+    mem_limit: 640m
     logging:
       driver: "json-file"
       options:
@@ -317,7 +317,7 @@ services:
       - zhiwen-net
 
   # 三个前端均为独立应用：若依基础管理端默认停用，业务管理端承载全部管理能力。
-    mem_limit: 512m
+    mem_limit: 640m
     logging:
       driver: "json-file"
       options:
@@ -442,7 +442,7 @@ services:
     networks:
       - zhiwen-net
 
-    mem_limit: 512m
+    mem_limit: 576m
     logging:
       driver: "json-file"
       options:
@@ -484,7 +484,7 @@ services:
     networks:
       - zhiwen-net
 
-    mem_limit: 512m
+    mem_limit: 576m
     logging:
       driver: "json-file"
       options:
@@ -521,7 +521,7 @@ services:
     networks:
       - zhiwen-net
 
-    mem_limit: 384m
+    mem_limit: 512m
     logging:
       driver: "json-file"
       options:
@@ -560,7 +560,7 @@ services:
     networks:
       - zhiwen-net
 
-    mem_limit: 640m
+    mem_limit: 704m
     logging:
       driver: "json-file"
       options:
@@ -596,7 +596,7 @@ services:
     networks:
       - zhiwen-net
 
-    mem_limit: 512m
+    mem_limit: 576m
     logging:
       driver: "json-file"
       options:
@@ -628,7 +628,7 @@ services:
       - zhiwen-net
 
   # 代码生成服务：默认永久停用（释放 520MB+ 内存），非核心业务必需，禁止随站点默认拉起。
-    mem_limit: 512m
+    mem_limit: 576m
     logging:
       driver: "json-file"
       options:
