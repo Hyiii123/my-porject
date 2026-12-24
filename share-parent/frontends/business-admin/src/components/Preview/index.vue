@@ -100,7 +100,7 @@ defineExpose({ getId })
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f7fa;
+  background: #F4F3EF;
   border-radius: 8px;
   overflow: hidden;
 }

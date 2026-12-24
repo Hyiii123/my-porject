@@ -77,18 +77,18 @@ onMounted(() => {
     width: 100%;
     height: 40px;
     border-radius: 20px;
-    background: linear-gradient(90deg, #38b6ff, #2a8fff);
+    background: linear-gradient(90deg, #2E7D5B, #245B63);
     color: #fff;
     font-size: 14px;
     font-weight: 700;
     border: none;
     cursor: pointer;
-    box-shadow: 0 4px 14px rgba(42, 143, 255, 0.35);
+    box-shadow: 0 4px 14px rgba(36, 91, 99, 0.35);
     transition: all 0.2s;
 
     &:hover {
       transform: translateY(-2px);
-      box-shadow: 0 6px 18px rgba(42, 143, 255, 0.5);
+      box-shadow: 0 6px 18px rgba(36, 91, 99, 0.5);
     }
   }
 

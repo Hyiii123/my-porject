@@ -100,7 +100,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 12px rgba(33, 198, 232, 0.35);
+    box-shadow: 0 4px 12px rgba(36, 91, 99, 0.35);
   }
   .footer-brand-text {
     display: flex;

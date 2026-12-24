@@ -583,7 +583,7 @@ const getScoreClass = (score) => {
 
 const getProgressColor = (score) => {
   if (score >= 90) return '#67C23A'
-  if (score >= 80) return '#409EFF'
+  if (score >= 80) return '#245B63'
   return '#E6A23C'
 }
 
@@ -596,12 +596,12 @@ const getDimScoreClass = (score, maxScore) => {
 }
 
 const getDimProgressColor = (score, maxScore) => {
-  if (!maxScore || score <= 0) return '#EF4444'
+  if (!maxScore || score <= 0) return '#B4413C'
   const ratio = score / maxScore
-  if (ratio >= 0.8) return '#10B981'
-  if (ratio >= 0.6) return '#2563EB'
-  if (ratio >= 0.3) return '#F59E0B'
-  return '#EF4444'
+  if (ratio >= 0.8) return '#2E7D5B'
+  if (ratio >= 0.6) return '#245B63'
+  if (ratio >= 0.3) return '#A96E24'
+  return '#B4413C'
 }
 
 const getRatingTagClass = (rating) => {
@@ -632,7 +632,7 @@ onMounted(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    background: linear-gradient(135deg, #242C34 0%, #1D232A 100%);
     border-radius: 12px;
     padding: 24px 30px;
     color: #fff;
@@ -647,7 +647,7 @@ onMounted(() => {
 
       .sub-text {
         font-size: 13px;
-        color: #94a3b8;
+        color: #6C7582;
       }
     }
 
@@ -659,7 +659,7 @@ onMounted(() => {
 
     .desc {
       font-size: 13px;
-      color: #cbd5e1;
+      color: #CEC9BE;
       line-height: 1.6;
       margin: 0;
       max-width: 680px;
@@ -676,20 +676,20 @@ onMounted(() => {
         .score-num {
           font-size: 32px;
           font-weight: 800;
-          color: #38bdf8;
+          color: #2E7D5B;
           line-height: 1.1;
 
           .score-unit {
             font-size: 14px;
             font-weight: normal;
-            color: #94a3b8;
+            color: #6C7582;
             margin-left: 2px;
           }
         }
 
         .score-level {
           font-size: 12px;
-          color: #e2e8f0;
+          color: #E0DDD5;
           margin-top: 4px;
         }
 
@@ -738,11 +738,11 @@ onMounted(() => {
           align-items: center;
           justify-content: center;
           border-radius: 8px;
-          background: #f8fafc;
-          border: 2px dashed #cbd5e1;
+          background: #F8F7F3;
+          border: 2px dashed #CEC9BE;
 
           &:hover {
-            border-color: #2563eb;
+            border-color: #245B63;
           }
         }
       }
@@ -765,7 +765,7 @@ onMounted(() => {
       justify-content: space-between;
       gap: 16px;
       padding-top: 16px;
-      border-top: 1px solid #f1f5f9;
+      border-top: 1px solid #ECEAE3;
 
       .bar-item {
         display: flex;
@@ -775,7 +775,7 @@ onMounted(() => {
         .label {
           font-size: 14px;
           font-weight: 600;
-          color: #334155;
+          color: #3A444F;
           white-space: nowrap;
         }
       }
@@ -790,7 +790,7 @@ onMounted(() => {
 
         .analyze-btn {
           font-weight: 600;
-          background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+          background: linear-gradient(135deg, #245B63 0%, #1B464C 100%);
           border: none;
         }
       }
@@ -818,12 +818,12 @@ onMounted(() => {
 
         .report-meta {
           font-size: 13px;
-          color: #64748b;
+          color: #5B6470;
           display: flex;
           gap: 16px;
 
           b {
-            color: #1e293b;
+            color: #242C34;
           }
         }
       }
@@ -837,13 +837,13 @@ onMounted(() => {
         .metric-card {
           padding: 20px;
           border-radius: 10px;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
+          background: #F8F7F3;
+          border: 1px solid #E0DDD5;
 
           .metric-header {
             font-size: 14px;
             font-weight: 600;
-            color: #475569;
+            color: #4F5965;
             margin-bottom: 12px;
           }
         }
@@ -854,12 +854,12 @@ onMounted(() => {
           .score-display {
             font-size: 38px;
             font-weight: 800;
-            color: #2563eb;
+            color: #245B63;
             line-height: 1;
 
             .unit {
               font-size: 14px;
-              color: #94a3b8;
+              color: #6C7582;
               font-weight: normal;
             }
           }
@@ -867,13 +867,13 @@ onMounted(() => {
           .score-badge-inline {
             font-size: 13px;
             font-weight: 600;
-            color: #059669;
+            color: #2E7D5B;
             margin: 10px 0 6px;
           }
 
           .base-score-tip {
             font-size: 11px;
-            color: #64748b;
+            color: #5B6470;
             margin-top: 4px;
             font-weight: 500;
           }
@@ -891,7 +891,7 @@ onMounted(() => {
             }
 
             .empty-hint {
-              color: #94a3b8;
+              color: #6C7582;
               font-size: 13px;
             }
           }
@@ -899,8 +899,8 @@ onMounted(() => {
       }
 
       .breakdown-card {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: #F8F7F3;
+        border: 1px solid #E0DDD5;
         border-radius: 12px;
         padding: 18px 20px;
         margin-bottom: 24px;
@@ -925,15 +925,15 @@ onMounted(() => {
             .bt-main {
               font-size: 15px;
               font-weight: 700;
-              color: #1e293b;
+              color: #242C34;
             }
           }
 
           .bt-badge {
             font-size: 12px;
-            color: #2563eb;
-            background: #eff6ff;
-            border: 1px solid #dbeafe;
+            color: #245B63;
+            background: #E6EFEF;
+            border: 1px solid #E6EFEF;
             padding: 3px 10px;
             border-radius: 12px;
             font-weight: 600;
@@ -947,7 +947,7 @@ onMounted(() => {
 
           .breakdown-item {
             background: #ffffff;
-            border: 1px solid #e2e8f0;
+            border: 1px solid #E0DDD5;
             border-radius: 8px;
             padding: 12px 14px;
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
@@ -961,7 +961,7 @@ onMounted(() => {
               .bi-name {
                 font-size: 13px;
                 font-weight: 600;
-                color: #334155;
+                color: #3A444F;
                 display: flex;
                 align-items: center;
                 gap: 6px;
@@ -974,14 +974,14 @@ onMounted(() => {
                   line-height: 1.4;
 
                   &.tag-success {
-                    background: #ecfdf5;
-                    color: #059669;
+                    background: #E8F2ED;
+                    color: #2E7D5B;
                     border: 1px solid #a7f3d0;
                   }
                   &.tag-primary {
-                    background: #eff6ff;
-                    color: #2563eb;
-                    border: 1px solid #bfdbfe;
+                    background: #E6EFEF;
+                    color: #245B63;
+                    border: 1px solid #B8CCCE;
                   }
                   &.tag-warning {
                     background: #fefce8;
@@ -995,7 +995,7 @@ onMounted(() => {
                   }
                   &.tag-danger {
                     background: #fef2f2;
-                    color: #dc2626;
+                    color: #B4413C;
                     border: 1px solid #fecaca;
                   }
                 }
@@ -1009,22 +1009,22 @@ onMounted(() => {
                   font-weight: 700;
 
                   &.score-perfect {
-                    color: #10b981;
+                    color: #2E7D5B;
                   }
                   &.score-good {
-                    color: #2563eb;
+                    color: #245B63;
                   }
                   &.score-normal {
-                    color: #d97706;
+                    color: #A96E24;
                   }
                   &.score-low,
                   &.score-zero {
-                    color: #dc2626;
+                    color: #B4413C;
                   }
                 }
 
                 .score-max {
-                  color: #94a3b8;
+                  color: #6C7582;
                   margin-left: 2px;
                 }
               }
@@ -1036,7 +1036,7 @@ onMounted(() => {
 
             .bi-desc {
               font-size: 11px;
-              color: #64748b;
+              color: #5B6470;
               line-height: 1.5;
             }
           }
@@ -1053,7 +1053,7 @@ onMounted(() => {
           padding: 20px;
           border-radius: 10px;
           background: #fff;
-          border: 1px solid #e2e8f0;
+          border: 1px solid #E0DDD5;
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
 
           .box-title {
@@ -1072,24 +1072,24 @@ onMounted(() => {
             li {
               font-size: 13px;
               line-height: 1.8;
-              color: #334155;
+              color: #3A444F;
               margin-bottom: 8px;
             }
           }
         }
 
         .highlight-box {
-          border-left: 4px solid #10b981;
+          border-left: 4px solid #2E7D5B;
           .box-title { color: #065f46; }
         }
 
         .risk-box {
-          border-left: 4px solid #f59e0b;
+          border-left: 4px solid #A96E24;
           .box-title { color: #92400e; }
         }
 
         .predicted-box {
-          border-left: 4px solid #6366f1;
+          border-left: 4px solid #4A6572;
           .box-title { color: #3730a3; }
 
           .question-list {
@@ -1101,7 +1101,7 @@ onMounted(() => {
               display: flex;
               align-items: flex-start;
               gap: 8px;
-              background: #f8fafc;
+              background: #F8F7F3;
               padding: 10px 12px;
               border-radius: 6px;
 
@@ -1117,7 +1117,7 @@ onMounted(() => {
 
               .q-text {
                 font-size: 13px;
-                color: #1e293b;
+                color: #242C34;
                 line-height: 1.5;
               }
             }
@@ -1125,14 +1125,14 @@ onMounted(() => {
         }
 
         .star-box {
-          border-left: 4px solid #3b82f6;
-          .box-title { color: #1e40af; }
+          border-left: 4px solid #245B63;
+          .box-title { color: #163A3F; }
 
           .star-content {
             font-size: 13px;
             line-height: 1.8;
-            color: #334155;
-            background: #eff6ff;
+            color: #3A444F;
+            background: #E6EFEF;
             padding: 12px 16px;
             border-radius: 6px;
           }
@@ -1143,8 +1143,8 @@ onMounted(() => {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-        border: 1px solid #bfdbfe;
+        background: linear-gradient(135deg, #E6EFEF 0%, #E6EFEF 100%);
+        border: 1px solid #B8CCCE;
         border-radius: 10px;
         padding: 20px 26px;
 
@@ -1158,7 +1158,7 @@ onMounted(() => {
 
           .b-desc {
             font-size: 13px;
-            color: #3b82f6;
+            color: #245B63;
           }
         }
 

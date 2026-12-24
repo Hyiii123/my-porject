@@ -184,9 +184,9 @@ const goLogin = () => {
       height: 40px;
       font-size: 13px;
       border-radius: 6px;
-      border-color: #CBD5E1;
-      color: #334155;
-      background-color: #F8FAFC;
+      border-color: #CEC9BE;
+      color: #3A444F;
+      background-color: #F8F7F3;
       &:hover {
         color: var(--accent);
         border-color: var(--accent);
@@ -212,8 +212,8 @@ const goLogin = () => {
       color: #F8F7F3 !important;
     }
     &:active {
-      background-color: #1E40AF !important;
-      border-color: #1E40AF !important;
+      background-color: #163A3F !important;
+      border-color: #163A3F !important;
       color: #FFFFFF !important;
     }
   }

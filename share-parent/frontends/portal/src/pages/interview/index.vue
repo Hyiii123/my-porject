@@ -846,8 +846,8 @@ onBeforeUnmount(() => {
 
 .lobby-banner {
   background: #ffffff;
-  color: #0f172a;
-  border: 1px solid #e2e8f0;
+  color: #1D232A;
+  border: 1px solid #E0DDD5;
   border-radius: 16px;
   padding: 36px 40px;
   margin-bottom: 24px;
@@ -870,20 +870,20 @@ onBeforeUnmount(() => {
 
 .tag-sub {
   font-size: 13px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .banner-title {
   font-size: 28px;
   font-weight: 700;
-  color: #0f172a;
+  color: #1D232A;
   margin: 0 0 12px 0;
   letter-spacing: -0.4px;
 }
 
 .banner-desc {
   font-size: 14px;
-  color: #475569;
+  color: #4F5965;
   line-height: 1.6;
   margin: 0;
 }
@@ -895,8 +895,8 @@ onBeforeUnmount(() => {
 }
 
 .stat-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #F8F7F3;
+  border: 1px solid #E0DDD5;
   border-radius: 12px;
   padding: 16px 20px;
   text-align: center;
@@ -906,13 +906,13 @@ onBeforeUnmount(() => {
   font-size: 22px;
   font-weight: 700;
   font-family: var(--mono, monospace);
-  color: #2563eb;
+  color: #245B63;
   margin-bottom: 4px;
 }
 
 .stat-label {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .lobby-body {
@@ -937,8 +937,8 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  background: #F8F7F3;
+  border: 1px dashed #CEC9BE;
   border-radius: 8px;
   padding: 12px 16px;
   margin-bottom: 20px;
@@ -960,7 +960,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
+  color: #242C34;
   margin-bottom: 4px;
 }
 
@@ -970,7 +970,7 @@ onBeforeUnmount(() => {
 
 .resume-link-status .status-desc {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
   line-height: 1.4;
 }
 
@@ -999,21 +999,21 @@ onBeforeUnmount(() => {
 }
 
 .style-card {
-  border: 1.5px solid #e2e8f0;
+  border: 1.5px solid #E0DDD5;
   border-radius: 10px;
   padding: 14px;
   cursor: pointer;
   transition: all 0.25s ease;
-  background: #f8fafc;
+  background: #F8F7F3;
 }
 
 .style-card:hover {
-  border-color: #3182ce;
+  border-color: #245B63;
   background: #ebf8ff;
 }
 
 .style-card.active {
-  border-color: #3182ce;
+  border-color: #245B63;
   background: #ebf8ff;
   box-shadow: 0 4px 12px rgba(49, 130, 206, 0.18);
 }
@@ -1024,7 +1024,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   font-weight: 600;
   font-size: 14px;
-  color: #2b6cb0;
+  color: #1B464C;
   margin-bottom: 6px;
 }
 
@@ -1052,7 +1052,7 @@ onBeforeUnmount(() => {
   font-size: 16px;
   font-weight: 600;
   border-radius: 10px;
-  background: linear-gradient(135deg, #3182ce 0%, #2b6cb0 100%);
+  background: linear-gradient(135deg, #245B63 0%, #1B464C 100%);
   border: none;
 }
 
@@ -1156,13 +1156,13 @@ onBeforeUnmount(() => {
   margin-right: 0;
   padding: 16px 20px;
   border-bottom: 1px solid #edf2f7;
-  background: #f8fafc;
+  background: #F8F7F3;
 }
 
 :deep(.device-check-dialog .el-dialog__title) {
   font-size: 16px;
   font-weight: 700;
-  color: #1e293b;
+  color: #242C34;
 }
 
 .device-modal-body {
@@ -1173,8 +1173,8 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 12px;
   padding: 12px 16px;
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
+  background: #E6EFEF;
+  border: 1px solid #E6EFEF;
   border-radius: 10px;
   margin-bottom: 16px;
 }
@@ -1186,18 +1186,18 @@ onBeforeUnmount(() => {
 .inst-title {
   font-size: 14px;
   font-weight: 600;
-  color: #1e40af;
+  color: #163A3F;
   margin-bottom: 4px;
 }
 
 .inst-desc {
   font-size: 12px;
-  color: #3b82f6;
+  color: #245B63;
   line-height: 1.5;
 }
 
 .preview-stage-box {
-  background: #0f172a;
+  background: #1D232A;
   border-radius: 12px;
   padding: 14px;
   margin-bottom: 16px;
@@ -1235,7 +1235,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  color: #94a3b8;
+  color: #6C7582;
 }
 
 .placeholder-icon {
@@ -1259,8 +1259,8 @@ onBeforeUnmount(() => {
 
 .hud-live-tag {
   background: rgba(16, 185, 129, 0.2);
-  border: 1px solid #10b981;
-  color: #10b981;
+  border: 1px solid #2E7D5B;
+  color: #2E7D5B;
   font-size: 11px;
   font-weight: 600;
   padding: 3px 8px;
@@ -1269,9 +1269,9 @@ onBeforeUnmount(() => {
 }
 
 .hud-live-tag.virtual {
-  background: rgba(14, 165, 233, 0.25);
-  border: 1px solid #0ea5e9;
-  color: #38bdf8;
+  background: rgba(36, 91, 99, 0.25);
+  border: 1px solid #245B63;
+  color: #2E7D5B;
 }
 
 .http-alert-card {
@@ -1341,22 +1341,22 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #e2e8f0;
+  color: #E0DDD5;
   white-space: nowrap;
 }
 
 .vu-meter-container {
   flex: 1;
   height: 10px;
-  background: #1e293b;
+  background: #242C34;
   border-radius: 5px;
   overflow: hidden;
-  border: 1px solid #334155;
+  border: 1px solid #3A444F;
 }
 
 .vu-meter-bar {
   height: 100%;
-  background: linear-gradient(90deg, #10b981 0%, #3b82f6 70%, #ef4444 100%);
+  background: linear-gradient(90deg, #2E7D5B 0%, #245B63 70%, #B4413C 100%);
   border-radius: 5px;
   transition: width 0.08s ease-out;
 }
@@ -1365,7 +1365,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
   font-family: monospace;
   font-weight: 600;
-  color: #38bdf8;
+  color: #2E7D5B;
   width: 38px;
   text-align: right;
 }
@@ -1374,10 +1374,10 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #f8fafc;
+  background: #F8F7F3;
   padding: 12px 16px;
   border-radius: 10px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
 }
 
 .check-item {
@@ -1385,12 +1385,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #64748b;
+  color: #5B6470;
   transition: color 0.2s;
 }
 
 .check-item.ok {
-  color: #0f172a;
+  color: #1D232A;
   font-weight: 500;
 }
 
@@ -1403,7 +1403,7 @@ onBeforeUnmount(() => {
 .voice-check-item .preview-btn {
   margin-left: auto;
   font-size: 12px;
-  color: #0284c7;
+  color: #245B63;
   font-weight: 600;
 }
 
@@ -1416,11 +1416,11 @@ onBeforeUnmount(() => {
 
 .mock-mode-btn {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .mock-mode-btn:hover {
-  color: #3b82f6;
+  color: #245B63;
 }
 
 .main-actions {

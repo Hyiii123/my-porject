@@ -63,18 +63,18 @@
         </el-table-column>
         <el-table-column prop="price" label="价格" width="100" align="center">
           <template #default="{ row }">
-            <span v-if="!row.price || row.price === 0" style="color: #10B981; font-weight: 600; font-size: 13px;">免费</span>
+            <span v-if="!row.price || row.price === 0" style="color: #2E7D5B; font-weight: 600; font-size: 13px;">免费</span>
             <span v-else class="tabular-nums" style="color: #F43F5E; font-weight: 600; font-size: 13.5px;">¥{{ (row.price / 100).toFixed(0) }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="learners" label="学习人数" width="100" align="center">
           <template #default="{ row }">
-            <span class="tabular-nums" style="color: #334155; font-size: 13px;">{{ Number(row.learners || 0).toLocaleString() }}</span>
+            <span class="tabular-nums" style="color: #3A444F; font-size: 13px;">{{ Number(row.learners || 0).toLocaleString() }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="lessons" label="课时" width="80" align="center">
           <template #default="{ row }">
-            <span class="tabular-nums" style="color: #334155; font-size: 13px;">{{ row.lessons || 0 }}</span>
+            <span class="tabular-nums" style="color: #3A444F; font-size: 13px;">{{ row.lessons || 0 }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="100" align="center">
@@ -84,7 +84,7 @@
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="170" align="center">
           <template #default="{ row }">
-            <span class="tabular-nums" style="color: #64748B; font-size: 12.5px;">{{ formatDateTime(row.createTime) }}</span>
+            <span class="tabular-nums" style="color: #5B6470; font-size: 12.5px;">{{ formatDateTime(row.createTime) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="150" fixed="right">
@@ -193,17 +193,17 @@
           <svg :viewBox="`0 0 ${dagSvgLayout.width} ${dagSvgLayout.height}`" class="dag-svg">
             <defs>
               <marker id="dag-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-                <polygon points="0 0, 8 3, 0 6" fill="#94a3b8" />
+                <polygon points="0 0, 8 3, 0 6" fill="#6C7582" />
               </marker>
               <marker id="dag-arrow-red" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-                <polygon points="0 0, 8 3, 0 6" fill="#ef4444" />
+                <polygon points="0 0, 8 3, 0 6" fill="#B4413C" />
               </marker>
             </defs>
             <line
               v-for="(e, idx) in dagSvgLayout.edges"
               :key="'e-' + idx"
               :x1="e.x1" :y1="e.y1" :x2="e.x2" :y2="e.y2"
-              :stroke="e.isCycle ? '#ef4444' : '#94a3b8'"
+              :stroke="e.isCycle ? '#B4413C' : '#6C7582'"
               :stroke-width="e.isCycle ? 2.2 : 1.5"
               :marker-end="e.isCycle ? 'url(#dag-arrow-red)' : 'url(#dag-arrow)'"
             />
@@ -211,10 +211,10 @@
               <rect
                 x="0" y="0" width="180" height="36" rx="8"
                 :fill="n.isCycle ? '#fef2f2' : '#ffffff'"
-                :stroke="n.isCycle ? '#ef4444' : '#2563eb'"
+                :stroke="n.isCycle ? '#B4413C' : '#245B63'"
                 stroke-width="1.4"
               />
-              <text x="10" y="22" font-size="11.5" :fill="n.isCycle ? '#b91c1c' : '#0f172a'">
+              <text x="10" y="22" font-size="11.5" :fill="n.isCycle ? '#b91c1c' : '#1D232A'">
                 D{{ n.difficulty }} · {{ (n.name || '').slice(0, 11) }}
               </text>
             </g>
@@ -254,10 +254,10 @@ const courseStats = reactive({
 })
 
 const statCards = computed(() => [
-  { label: '课程总数', value: courseStats.total, bgColor: '#2563eb' },
-  { label: '已上架', value: courseStats.published, bgColor: '#16a34a' },
+  { label: '课程总数', value: courseStats.total, bgColor: '#245B63' },
+  { label: '已上架', value: courseStats.published, bgColor: '#2E7D5B' },
   { label: '待上架', value: courseStats.pending, bgColor: '#ea580c' },
-  { label: '已下架', value: courseStats.offline, bgColor: '#64748b' },
+  { label: '已下架', value: courseStats.offline, bgColor: '#5B6470' },
   { label: '已完结', value: courseStats.finished, bgColor: '#0d9488' }
 ])
 
@@ -609,7 +609,7 @@ onMounted(async () => {
 
 .stat-card {
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
@@ -636,7 +636,7 @@ onMounted(async () => {
 
 .stat-label {
   font-size: 13px;
-  color: #64748b;
+  color: #5B6470;
   font-weight: 500;
 }
 
@@ -735,8 +735,8 @@ onMounted(async () => {
   gap: 10px;
 }
 .dag-canvas-wrap {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #F8F7F3;
+  border: 1px solid #E0DDD5;
   border-radius: 10px;
   padding: 10px;
   overflow-x: auto;

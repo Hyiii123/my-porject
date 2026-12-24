@@ -74,7 +74,7 @@
           <div class="card-header">
             <div class="chart-header-left">
               <span class="chart-title">全站流量与访问趋势</span>
-              <span class="chart-subtitle">实时统计全站学员端与管理端 API 吞吐热度<span v-if="chartAllZero" style="margin-left:8px;color:#d97706;">（当前周期暂无访问埋点）</span></span>
+              <span class="chart-subtitle">实时统计全站学员端与管理端 API 吞吐热度<span v-if="chartAllZero" style="margin-left:8px;color:#A96E24;">（当前周期暂无访问埋点）</span></span>
             </div>
             <div class="chart-header-right">
               <el-radio-group v-model="chartType" size="small" @change="loadChart">
@@ -187,17 +187,17 @@
         <el-table :data="recentOrders" stripe style="width: 100%" empty-text="暂无订单数据">
           <el-table-column prop="id" label="订单号" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="tabular-nums font-mono" style="font-size: 12px; color: #334155;">{{ row.id }}</span>
+              <span class="tabular-nums font-mono" style="font-size: 12px; color: #3A444F;">{{ row.id }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="courseName" label="课程名称" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">
-              <span style="font-weight: 500; color: #0F172A;">{{ row.courseName }}</span>
+              <span style="font-weight: 500; color: #1D232A;">{{ row.courseName }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="userName" label="学员" width="76" show-overflow-tooltip>
             <template #default="{ row }">
-              <span style="color: #475569;">{{ row.userName }}</span>
+              <span style="color: #4F5965;">{{ row.userName }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="amount" label="实收金额" width="90" align="right">
@@ -240,7 +240,7 @@
               </div>
             </div>
             <div class="course-price">
-              <span v-if="course.isFree || !course.price || course.price === 0" style="color: #10B981; font-weight: 600;">免费</span>
+              <span v-if="course.isFree || !course.price || course.price === 0" style="color: #2E7D5B; font-weight: 600;">免费</span>
               <span v-else class="tabular-nums" style="color: #F43F5E; font-weight: 600;">¥{{ (Number(course.price) / 100).toFixed(0) }}</span>
             </div>
           </div>

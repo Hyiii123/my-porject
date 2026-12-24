@@ -275,10 +275,10 @@ const prefForm = ref({
 })
 
 const getSkillColor = (score) => {
-  if (score >= 80) return '#2563EB'
-  if (score >= 60) return '#059669'
-  if (score >= 40) return '#D97706'
-  return '#94A3B8'
+  if (score >= 80) return '#245B63'
+  if (score >= 60) return '#2E7D5B'
+  if (score >= 40) return '#A96E24'
+  return '#6C7582'
 }
 
 const RADAR_CX = 190
@@ -441,7 +441,7 @@ onMounted(loadData)
 
 <style scoped lang="scss">
 .personal-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }
@@ -536,7 +536,7 @@ onMounted(loadData)
 
 .menu-item {
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   padding: 20px;
   text-align: center;
@@ -547,7 +547,7 @@ onMounted(loadData)
 
 .menu-item:hover {
   transform: translateY(-2px);
-  border-color: #CBD5E1;
+  border-color: #CEC9BE;
   box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.08);
 }
 
@@ -560,10 +560,10 @@ onMounted(loadData)
   justify-content: center;
   margin: 0 auto 10px;
 
-  &.icon-primary { background: #EFF6FF; span { color: #2563EB; } }
-  &.icon-success { background: #ECFDF5; span { color: #059669; } }
-  &.icon-warning { background: #FFFBEB; span { color: #D97706; } }
-  &.icon-slate { background: #F1F5F9; span { color: #475569; } }
+  &.icon-primary { background: #E6EFEF; span { color: #245B63; } }
+  &.icon-success { background: #E8F2ED; span { color: #2E7D5B; } }
+  &.icon-warning { background: #F5EDE0; span { color: #A96E24; } }
+  &.icon-slate { background: #ECEAE3; span { color: #4F5965; } }
 }
 
 .menu-icon span {
@@ -574,7 +574,7 @@ onMounted(loadData)
 .menu-text {
   font-size: 14px;
   font-weight: 600;
-  color: #0F172A;
+  color: #1D232A;
 }
 
 /* 学习画像卡片 */
@@ -593,13 +593,13 @@ onMounted(loadData)
 .portrait-title {
   font-size: 16px;
   font-weight: 600;
-  color: #0f172a;
+  color: #1D232A;
   display: block;
 }
 
 .portrait-sub {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
   margin-top: 4px;
   display: block;
 }
@@ -609,7 +609,7 @@ onMounted(loadData)
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
   padding: 16px;
-  background: #f8fafc;
+  background: #F8F7F3;
   border-radius: 8px;
   margin-bottom: 18px;
 }
@@ -622,26 +622,26 @@ onMounted(loadData)
 
 .meta-label {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .meta-val {
   font-size: 14px;
   font-weight: 600;
-  color: #0f172a;
+  color: #1D232A;
 
   &.role-badge {
-    color: #2563eb;
+    color: #245B63;
   }
 
   &.diff-badge {
-    color: #059669;
+    color: #2E7D5B;
   }
 
   &.highlight-val {
     font-size: 16px;
     font-weight: 700;
-    color: #0f172a;
+    color: #1D232A;
   }
 }
 
@@ -655,26 +655,26 @@ onMounted(loadData)
 
 .tag-title {
   font-size: 13px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .persona-tag {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: #E6EFEF;
+  border-color: #B8CCCE;
+  color: #1B464C;
   font-size: 12px;
   font-weight: 500;
 }
 
 .skills-section {
-  border-top: 1px dashed #e2e8f0;
+  border-top: 1px dashed #E0DDD5;
   padding-top: 16px;
 }
 
 .skills-heading {
   font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
+  color: #242C34;
   margin-bottom: 14px;
 }
 
@@ -682,10 +682,10 @@ onMounted(loadData)
   display: flex;
   align-items: center;
   gap: 20px;
-  background: #f8fafc;
+  background: #F8F7F3;
   padding: 16px;
   border-radius: 12px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
 
   @media (max-width: 900px) {
     flex-direction: column;
@@ -700,7 +700,7 @@ onMounted(loadData)
   background: #ffffff;
   border-radius: 10px;
   padding: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
   box-shadow: 0 1px 3px rgba(0,0,0,0.02);
 
   @media (max-width: 900px) {
@@ -718,25 +718,25 @@ onMounted(loadData)
 
 .radar-web-grid {
   fill: none;
-  stroke: #cbd5e1;
+  stroke: #CEC9BE;
   stroke-width: 1;
   stroke-dasharray: 2, 2;
 }
 
 .radar-axis-line {
-  stroke: #e2e8f0;
+  stroke: #E0DDD5;
   stroke-width: 1;
 }
 
 .radar-data-polygon {
-  fill: rgba(37, 99, 235, 0.22);
-  stroke: #2563eb;
+  fill: rgba(36, 91, 99, 0.22);
+  stroke: #245B63;
   stroke-width: 2.5;
   transition: all 0.4s ease;
 }
 
 .radar-data-dot {
-  fill: #2563eb;
+  fill: #245B63;
   stroke: #ffffff;
   stroke-width: 2;
   transition: all 0.3s ease;
@@ -744,7 +744,7 @@ onMounted(loadData)
 
 .radar-label-text {
   font-size: 11px;
-  fill: #334155;
+  fill: #3A444F;
   font-weight: 500;
 }
 
@@ -760,10 +760,10 @@ onMounted(loadData)
 }
 
 .skill-item {
-  background: #f8fafc;
+  background: #F8F7F3;
   padding: 10px 14px;
   border-radius: 6px;
-  border: 1px solid #f1f5f9;
+  border: 1px solid #ECEAE3;
 }
 
 .skill-info {
@@ -775,13 +775,13 @@ onMounted(loadData)
 .skill-name {
   font-size: 13px;
   font-weight: 500;
-  color: #1e293b;
+  color: #242C34;
 }
 
 .skill-score {
   font-size: 12px;
   font-weight: 600;
-  color: #2563eb;
+  color: #245B63;
 }
 
 /* 最近学习 */
@@ -813,7 +813,7 @@ onMounted(loadData)
 }
 
 .recent-item:hover {
-  background: #ecf5ff;
+  background: #E6EFEF;
 }
 
 .course-cover {
@@ -851,7 +851,7 @@ onMounted(loadData)
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #409eff 0%, #67c23a 100%);
+  background: linear-gradient(90deg, #245B63 0%, #67c23a 100%);
   border-radius: 3px;
 }
 

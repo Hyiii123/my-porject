@@ -260,12 +260,12 @@
               <svg viewBox="0 0 240 280" class="avatar-svg">
                 <defs>
                   <linearGradient id="suitGradP7" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#1e293b"/>
-                    <stop offset="100%" stop-color="#0f172a"/>
+                    <stop offset="0%" stop-color="#242C34"/>
+                    <stop offset="100%" stop-color="#1D232A"/>
                   </linearGradient>
                   <linearGradient id="cyberVisor" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.8"/>
-                    <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.8"/>
+                    <stop offset="0%" stop-color="#2E7D5B" stop-opacity="0.8"/>
+                    <stop offset="100%" stop-color="#245B63" stop-opacity="0.8"/>
                   </linearGradient>
                   <linearGradient id="skinGrad" x1="0%" y1="0%" x2="0%" y2="100%">
                     <stop offset="0%" stop-color="#fbd38d"/>
@@ -274,7 +274,7 @@
                 </defs>
                 <g class="avatar-body">
                   <path d="M 40 280 L 70 210 L 95 215 L 120 235 L 145 215 L 170 210 L 200 280 Z" fill="url(#suitGradP7)"/>
-                  <polygon points="95,215 120,250 145,215" fill="#f8fafc"/>
+                  <polygon points="95,215 120,250 145,215" fill="#F8F7F3"/>
                 </g>
                 <g class="avatar-head-group">
                   <rect x="106" y="170" width="28" height="42" rx="4" fill="#ed8936"/>
@@ -792,7 +792,7 @@
                   />
                   <div class="form-item-tip">
                     <span>首次使用？</span>
-                    <a href="https://fish.audio/zh-CN/go-api/" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: underline; margin-left: 4px;">
+                    <a href="https://fish.audio/zh-CN/go-api/" target="_blank" rel="noopener noreferrer" style="color: #2E7D5B; text-decoration: underline; margin-left: 4px;">
                       点此免费领取 Fish Audio API Key (赠送充沛额度)
                     </a>
                   </div>
@@ -2692,11 +2692,11 @@ onBeforeUnmount(() => {
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #60a5fa;
-  background: rgba(37, 99, 235, 0.15);
+  color: #5A878D;
+  background: rgba(36, 91, 99, 0.15);
   padding: 4px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(59, 130, 246, 0.25);
+  border: 1px solid rgba(36, 91, 99, 0.25);
 }
 
 .tc-meeting-id-pill {
@@ -2707,20 +2707,20 @@ onBeforeUnmount(() => {
   padding: 4px 10px;
   border-radius: 6px;
   font-size: 12px;
-  color: #94a3b8;
+  color: #6C7582;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .tc-meeting-id-pill:hover {
   background: rgba(255, 255, 255, 0.12);
-  color: #f1f5f9;
+  color: #ECEAE3;
 }
 
 .tc-meeting-id-pill .id-num {
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: #e2e8f0;
+  color: #E0DDD5;
 }
 
 .tc-net-quality {
@@ -2757,14 +2757,14 @@ onBeforeUnmount(() => {
   padding: 3px 8px;
   border-radius: 4px;
   font-size: 12px;
-  color: #ef4444;
+  color: #B4413C;
   font-weight: 600;
 }
 
 .rec-blink-dot {
   width: 7px;
   height: 7px;
-  background: #ef4444;
+  background: #B4413C;
   border-radius: 50%;
   animation: tc-rec-pulse 1.2s infinite;
 }
@@ -2784,7 +2784,7 @@ onBeforeUnmount(() => {
 .tc-session-title {
   font-size: 13px;
   font-weight: 600;
-  color: #f8fafc;
+  color: #F8F7F3;
 }
 
 .tc-stage-indicator {
@@ -2792,7 +2792,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .tc-stage-indicator .stage-node {
@@ -2803,7 +2803,7 @@ onBeforeUnmount(() => {
 }
 
 .tc-stage-indicator .stage-node.active {
-  color: #38bdf8;
+  color: #2E7D5B;
 }
 
 .tc-stage-indicator .stage-node.current {
@@ -2827,36 +2827,36 @@ onBeforeUnmount(() => {
 
 .tc-turn-counter {
   font-size: 12px;
-  color: #94a3b8;
+  color: #6C7582;
   background: rgba(255, 255, 255, 0.05);
   padding: 4px 10px;
   border-radius: 6px;
 }
 
 .tc-turn-counter b {
-  color: #38bdf8;
+  color: #2E7D5B;
 }
 
 .tc-switch-btn {
   background: rgba(255, 255, 255, 0.08) !important;
-  color: #94a3b8 !important;
+  color: #6C7582 !important;
   border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
 .tc-switch-btn.el-button--primary {
-  background: #2563eb !important;
+  background: #245B63 !important;
   color: #ffffff !important;
-  border-color: #2563eb !important;
+  border-color: #245B63 !important;
 }
 
 .tc-tool-icon-btn {
   background: rgba(255, 255, 255, 0.06) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
-  color: #cbd5e1 !important;
+  color: #CEC9BE !important;
 }
 
 .tc-back-hall-btn {
-  color: #ef4444 !important;
+  color: #B4413C !important;
   font-size: 13px;
   margin-left: 4px;
 }
@@ -2936,14 +2936,14 @@ onBeforeUnmount(() => {
   padding: 4px 10px;
   border-radius: 6px;
   font-size: 12px;
-  color: #e2e8f0;
+  color: #E0DDD5;
 }
 
 .tile-status-tag .status-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: #6C7582;
 }
 
 .tile-status-tag .status-dot.live {
@@ -2979,7 +2979,7 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.6);
   backdrop-filter: blur(8px);
-  color: #cbd5e1;
+  color: #CEC9BE;
 }
 
 .activity-pill.speaking {
@@ -3014,7 +3014,7 @@ onBeforeUnmount(() => {
   width: 320px;
   height: 320px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(244, 114, 182, 0.16) 0%, rgba(56, 189, 248, 0.06) 50%, transparent 75%);
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.16) 0%, rgba(36, 91, 99, 0.06) 50%, transparent 75%);
   pointer-events: none;
   filter: blur(24px);
   z-index: 1;
@@ -3044,7 +3044,7 @@ onBeforeUnmount(() => {
 
 .halo-layer.layer-2 {
   animation-delay: 0.8s;
-  border-color: rgba(56, 189, 248, 0.3);
+  border-color: rgba(36, 91, 99, 0.3);
 }
 
 @keyframes tc-halo-pulse {
@@ -3197,8 +3197,8 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 10px #10b981;
+  background: #2E7D5B;
+  box-shadow: 0 0 10px #2E7D5B;
   animation: banner-dot-pulse 1s ease-in-out infinite;
 }
 
@@ -3294,7 +3294,7 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 12px;
-  color: #f1f5f9;
+  color: #ECEAE3;
   z-index: 10;
 }
 
@@ -3307,7 +3307,7 @@ onBeforeUnmount(() => {
 
 .mic-status-icon .wave-line {
   width: 2px;
-  background: #94a3b8;
+  background: #6C7582;
   border-radius: 1px;
 }
 
@@ -3326,7 +3326,7 @@ onBeforeUnmount(() => {
 }
 
 .host-tag {
-  background: #2563eb;
+  background: #245B63;
   color: #ffffff;
   font-size: 10px;
   padding: 1px 4px;
@@ -3335,7 +3335,7 @@ onBeforeUnmount(() => {
 }
 
 .me-tag {
-  background: #059669;
+  background: #2E7D5B;
   color: #ffffff;
   font-size: 10px;
   padding: 1px 4px;
@@ -3401,7 +3401,7 @@ onBeforeUnmount(() => {
 
 .avatar-hint {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .candidate-vu-hud {
@@ -3442,7 +3442,7 @@ onBeforeUnmount(() => {
 }
 
 .vu-wpm {
-  color: #38bdf8;
+  color: #2E7D5B;
   font-weight: 600;
   margin-left: 4px;
 }
@@ -3468,7 +3468,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   padding: 0 16px;
   font-size: 13px;
-  color: #f1f5f9;
+  color: #ECEAE3;
 }
 
 .share-top-banner .share-icon {
@@ -3506,7 +3506,7 @@ onBeforeUnmount(() => {
 
 .code-textarea-dark :deep(.el-textarea__inner) {
   background: #121316 !important;
-  color: #e2e8f0 !important;
+  color: #E0DDD5 !important;
   border-color: rgba(255, 255, 255, 0.12) !important;
   font-family: "Fira Code", Monaco, Consolas, Courier, monospace !important;
   font-size: 13px !important;
@@ -3543,7 +3543,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   margin-bottom: 6px;
-  color: #94a3b8;
+  color: #6C7582;
 }
 
 .sandbox-output {
@@ -3574,7 +3574,7 @@ onBeforeUnmount(() => {
 
 .pip-header {
   font-size: 11px;
-  color: #94a3b8;
+  color: #6C7582;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3596,7 +3596,7 @@ onBeforeUnmount(() => {
 
 .pip-question-bubble {
   font-size: 12px;
-  color: #e2e8f0;
+  color: #E0DDD5;
   background: rgba(255, 255, 255, 0.05);
   padding: 8px;
   border-radius: 6px;
@@ -3642,7 +3642,7 @@ onBeforeUnmount(() => {
 }
 
 .q-stage-tag {
-  background: #2563eb;
+  background: #245B63;
   color: #ffffff;
   font-size: 11px;
   font-weight: 700;
@@ -3651,7 +3651,7 @@ onBeforeUnmount(() => {
 }
 
 .q-dim-tag {
-  color: #94a3b8;
+  color: #6C7582;
   font-size: 12px;
 }
 
@@ -3673,7 +3673,7 @@ onBeforeUnmount(() => {
 .q-mini-btn {
   background: rgba(255, 255, 255, 0.08) !important;
   border-color: rgba(255, 255, 255, 0.15) !important;
-  color: #f1f5f9 !important;
+  color: #ECEAE3 !important;
 }
 
 .q-barge-btn {
@@ -3706,8 +3706,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  background: rgba(56, 189, 248, 0.08);
-  border-left: 3px solid #38bdf8;
+  background: rgba(36, 91, 99, 0.08);
+  border-left: 3px solid #2E7D5B;
   padding: 4px 8px;
   border-radius: 0 4px 4px 0;
   font-size: 13px;
@@ -3715,7 +3715,7 @@ onBeforeUnmount(() => {
 }
 
 .a-speaker-label {
-  color: #38bdf8;
+  color: #2E7D5B;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -3725,7 +3725,7 @@ onBeforeUnmount(() => {
 }
 
 .typing-cursor {
-  color: #38bdf8;
+  color: #2E7D5B;
   animation: blink-cursor 0.8s infinite;
 }
 
@@ -3791,7 +3791,7 @@ onBeforeUnmount(() => {
 
 .dock-btn-label {
   font-size: 11px;
-  color: #94a3b8;
+  color: #6C7582;
   white-space: nowrap;
 }
 
@@ -3820,7 +3820,7 @@ onBeforeUnmount(() => {
 
 /* 主录音/作答按钮 */
 .dock-btn-group.record-main-btn.recording .dock-icon-circle {
-  background: #ef4444;
+  background: #B4413C;
   animation: tc-rec-ring 1.2s infinite;
 }
 
@@ -3832,11 +3832,11 @@ onBeforeUnmount(() => {
 
 /* 红色结束面试按钮 */
 .dock-btn-group.leave-btn .dock-icon-circle {
-  background: #dc2626;
+  background: #B4413C;
 }
 
 .dock-btn-group.leave-btn:hover .dock-icon-circle {
-  background: #ef4444;
+  background: #B4413C;
 }
 
 .dock-btn-group.leave-btn .dock-btn-label {
@@ -3848,7 +3848,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: -2px;
   right: -2px;
-  background: #3b82f6;
+  background: #245B63;
   color: #ffffff;
   font-size: 10px;
   font-weight: 700;
@@ -3882,7 +3882,7 @@ onBeforeUnmount(() => {
 /* ==================== 抽屉与弹窗深色定制 ==================== */
 .history-drawer-custom :deep(.el-drawer) {
   background: #18191c !important;
-  color: #e2e8f0 !important;
+  color: #E0DDD5 !important;
 }
 
 .drawer-turn-card {
@@ -3928,8 +3928,8 @@ onBeforeUnmount(() => {
 }
 
 .qa-item.a .qa-tag {
-  background: rgba(56, 189, 248, 0.2);
-  color: #38bdf8;
+  background: rgba(36, 91, 99, 0.2);
+  color: #2E7D5B;
 }
 
 .drawer-feedback-box {
@@ -3958,12 +3958,12 @@ onBeforeUnmount(() => {
 }
 
 .tc-dropdown-dark :deep(.el-dropdown-menu__item) {
-  color: #cbd5e1 !important;
+  color: #CEC9BE !important;
 }
 
 .tc-dropdown-dark :deep(.el-dropdown-menu__item:hover) {
   background: #2d313a !important;
-  color: #f8fafc !important;
+  color: #F8F7F3 !important;
 }
 
 .gemini-test-msg {
@@ -3976,25 +3976,25 @@ onBeforeUnmount(() => {
 }
 
 .gemini-test-msg.error {
-  color: #ef4444;
+  color: #B4413C;
 }
 
 .gemini-test-msg.warning {
-  color: #f59e0b;
+  color: #A96E24;
 }
 
 .tc-engine-tabs :deep(.el-tabs__item) {
-  color: #94a3b8;
+  color: #6C7582;
   font-size: 14px;
 }
 
 .tc-engine-tabs :deep(.el-tabs__item.is-active) {
-  color: #38bdf8;
+  color: #2E7D5B;
   font-weight: 600;
 }
 
 .tc-engine-tabs :deep(.el-tabs__active-bar) {
-  background-color: #38bdf8;
+  background-color: #2E7D5B;
 }
 
 .tc-engine-tabs :deep(.el-tabs__nav-wrap::after) {
@@ -4009,14 +4009,14 @@ onBeforeUnmount(() => {
 
 .form-item-tip {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
   margin-top: 4px;
   line-height: 1.4;
 }
 
 .score-high { color: #00c06d; font-weight: 700; }
-.score-mid { color: #38bdf8; font-weight: 700; }
-.score-low { color: #f59e0b; font-weight: 700; }
+.score-mid { color: #2E7D5B; font-weight: 700; }
+.score-low { color: #A96E24; font-weight: 700; }
 
 /* ==================== 永雏塔菲 Live2D 二次元台词气泡 & 控制条 ==================== */
 .taffy-live-bubble {
@@ -4117,7 +4117,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.15);
   cursor: pointer;
   background: rgba(23, 25, 35, 0.85);
-  color: #e2e8f0;
+  color: #E0DDD5;
   backdrop-filter: blur(12px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
   transition: all 0.2s ease;
@@ -4143,9 +4143,9 @@ onBeforeUnmount(() => {
 }
 
 .taffy-pill-btn.chat-btn {
-  background: rgba(56, 189, 248, 0.18);
-  border-color: rgba(56, 189, 248, 0.45);
-  color: #38bdf8;
+  background: rgba(36, 91, 99, 0.18);
+  border-color: rgba(36, 91, 99, 0.45);
+  color: #2E7D5B;
 }
 
 .taffy-unmute-overlay {
@@ -4182,7 +4182,7 @@ onBeforeUnmount(() => {
   max-width: 760px;
   width: 90%;
   background: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  border: 1px solid rgba(36, 91, 99, 0.3);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   border-radius: 10px;
   padding: 8px 16px;
@@ -4198,12 +4198,12 @@ onBeforeUnmount(() => {
 
 .tc-live-subtitles-bar .sub-speaker {
   font-weight: 700;
-  color: #38bdf8;
+  color: #2E7D5B;
   white-space: nowrap;
 }
 
 .tc-live-subtitles-bar .sub-content {
-  color: #f1f5f9;
+  color: #ECEAE3;
   flex: 1;
 }
 
@@ -4214,7 +4214,7 @@ onBeforeUnmount(() => {
   height: 100%;
   padding: 12px;
   background: #0f1117;
-  color: #e2e8f0;
+  color: #E0DDD5;
 }
 
 .taffy-profile-card {
@@ -4222,7 +4222,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   padding: 12px;
-  background: linear-gradient(135deg, rgba(244, 114, 182, 0.12), rgba(56, 189, 248, 0.08));
+  background: linear-gradient(135deg, rgba(244, 114, 182, 0.12), rgba(36, 91, 99, 0.08));
   border: 1px solid rgba(244, 114, 182, 0.3);
   border-radius: 12px;
   margin-bottom: 12px;
@@ -4260,7 +4260,7 @@ onBeforeUnmount(() => {
 
 .profile-desc {
   font-size: 11px;
-  color: #94a3b8;
+  color: #6C7582;
   margin-top: 2px;
 }
 
@@ -4277,7 +4277,7 @@ onBeforeUnmount(() => {
 }
 
 .profile-meta .meta-item {
-  color: #cbd5e1;
+  color: #CEC9BE;
 }
 
 .quick-chips-wrapper {
@@ -4286,7 +4286,7 @@ onBeforeUnmount(() => {
 
 .chips-title {
   font-size: 11px;
-  color: #94a3b8;
+  color: #6C7582;
   margin-bottom: 6px;
 }
 
@@ -4302,7 +4302,7 @@ onBeforeUnmount(() => {
   border-radius: 14px;
   background: rgba(30, 41, 59, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #cbd5e1;
+  color: #CEC9BE;
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -4347,7 +4347,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #1e293b;
+  background: #242C34;
   font-size: 14px;
 }
 
@@ -4364,7 +4364,7 @@ onBeforeUnmount(() => {
 
 .msg-sender {
   font-size: 10px;
-  color: #64748b;
+  color: #5B6470;
   margin-bottom: 2px;
 }
 
@@ -4381,7 +4381,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-msg-row.candidate .msg-text {
-  background: #2563eb;
+  background: #245B63;
   color: #ffffff;
   border-bottom-right-radius: 2px;
 }
@@ -4411,7 +4411,7 @@ onBeforeUnmount(() => {
 
 .input-hint {
   font-size: 11px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .input-actions-bar .btn-group {

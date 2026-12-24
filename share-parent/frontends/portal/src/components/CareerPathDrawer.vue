@@ -222,7 +222,7 @@
             <div class="switch-title">跳过第一阶段基础课程</div>
             <div class="switch-desc">若您已有较扎实的编程功底，直接从核心进阶与架构攻坚阶段推进</div>
           </div>
-          <el-switch v-model="refineForm.skipBasicPhase" active-color="#2563EB" />
+          <el-switch v-model="refineForm.skipBasicPhase" active-color="#245B63" />
         </div>
       </div>
 
@@ -416,7 +416,7 @@ defineExpose({
 .path-loading {
   text-align: center;
   padding: 60px 0;
-  color: #64748B;
+  color: #5B6470;
 
   .loading-text {
     margin-top: 14px;
@@ -425,12 +425,12 @@ defineExpose({
 }
 
 .career-banner {
-  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+  background: linear-gradient(135deg, #1D232A 0%, #242C34 100%);
   border-radius: 12px;
   padding: 20px 24px;
   color: #fff;
   margin-bottom: 20px;
-  border: 1px solid rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(36, 91, 99, 0.2);
 
   .banner-top {
     display: flex;
@@ -439,26 +439,26 @@ defineExpose({
     margin-bottom: 6px;
 
     .role-badge {
-      background: rgba(14, 165, 233, 0.2);
-      color: #38BDF8;
+      background: rgba(36, 91, 99, 0.2);
+      color: #2E7D5B;
       font-size: 11px;
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 4px;
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      border: 1px solid rgba(36, 91, 99, 0.3);
     }
 
     .role-name {
       margin: 0;
       font-size: 18px;
       font-weight: 700;
-      color: #F8FAFC;
+      color: #F8F7F3;
     }
   }
 
   .role-goal {
     font-size: 13px;
-    color: #94A3B8;
+    color: #6C7582;
     margin: 4px 0 14px 0;
     line-height: 1.5;
   }
@@ -479,30 +479,30 @@ defineExpose({
       .chip-num {
         font-size: 16px;
         font-weight: 700;
-        color: #38BDF8;
+        color: #2E7D5B;
       }
 
       .chip-lbl {
         font-size: 11px;
-        color: #94A3B8;
+        color: #6C7582;
       }
 
       &.highlight .chip-num {
-        color: #10B981;
+        color: #2E7D5B;
       }
     }
   }
 
   .standard-ref {
     font-size: 12px;
-    color: #64748B;
+    color: #5B6470;
     background: rgba(15, 23, 42, 0.6);
     padding: 6px 12px;
     border-radius: 4px;
     display: inline-block;
 
     strong {
-      color: #CBD5E1;
+      color: #CEC9BE;
     }
   }
 }
@@ -510,8 +510,8 @@ defineExpose({
 /* 审判反思智能体质检卡片 */
 .critic-report-card {
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-left: 4px solid #10B981;
+  border: 1px solid #E0DDD5;
+  border-left: 4px solid #2E7D5B;
   border-radius: 8px;
   padding: 14px 18px;
   margin-bottom: 20px;
@@ -535,7 +535,7 @@ defineExpose({
       .critic-title {
         font-size: 14px;
         font-weight: 700;
-        color: #0F172A;
+        color: #1D232A;
       }
 
       .critic-badge {
@@ -545,14 +545,14 @@ defineExpose({
         border-radius: 12px;
 
         &.badge-pass {
-          background: #ECFDF5;
-          color: #059669;
+          background: #E8F2ED;
+          color: #2E7D5B;
           border: 1px solid #A7F3D0;
         }
 
         &.badge-warn {
-          background: #FFFBEB;
-          color: #D97706;
+          background: #F5EDE0;
+          color: #A96E24;
           border: 1px solid #FDE68A;
         }
       }
@@ -566,12 +566,12 @@ defineExpose({
       .score-num {
         font-size: 18px;
         font-weight: 800;
-        color: #059669;
+        color: #2E7D5B;
       }
 
       .score-unit {
         font-size: 11px;
-        color: #94A3B8;
+        color: #6C7582;
       }
     }
   }
@@ -580,7 +580,7 @@ defineExpose({
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 12px;
-    background: #F8FAFC;
+    background: #F8F7F3;
     padding: 8px 12px;
     border-radius: 6px;
     margin-bottom: 10px;
@@ -592,17 +592,17 @@ defineExpose({
       gap: 2px;
 
       .c-lbl {
-        color: #64748B;
+        color: #5B6470;
         font-size: 11px;
       }
 
       .c-val {
         font-weight: 600;
 
-        &.text-success { color: #059669; }
-        &.text-primary { color: #2563EB; }
-        &.text-info { color: #0284C7; }
-        &.text-danger { color: #DC2626; }
+        &.text-success { color: #2E7D5B; }
+        &.text-primary { color: #245B63; }
+        &.text-info { color: #245B63; }
+        &.text-danger { color: #B4413C; }
       }
     }
   }
@@ -612,7 +612,7 @@ defineExpose({
     align-items: flex-start;
     gap: 6px;
     font-size: 12px;
-    color: #475569;
+    color: #4F5965;
     line-height: 1.4;
 
     .sum-icon {
@@ -633,13 +633,13 @@ defineExpose({
 
   .stage-card {
     background: #FAFAFA;
-    border: 1px solid #E2E8F0;
+    border: 1px solid #E0DDD5;
     border-radius: 10px;
     padding: 16px;
     transition: all 0.2s ease;
 
     &:hover {
-      border-color: #93C5FD;
+      border-color: #9DB6B9;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
     }
 
@@ -655,7 +655,7 @@ defineExpose({
         gap: 8px;
 
         .stage-tag {
-          background: #0284C7;
+          background: #245B63;
           color: #fff;
           font-size: 11px;
           font-weight: 700;
@@ -667,20 +667,20 @@ defineExpose({
           margin: 0;
           font-size: 15px;
           font-weight: 700;
-          color: #0F172A;
+          color: #1D232A;
         }
       }
 
       .stage-hours {
         font-size: 12px;
-        color: #64748B;
+        color: #5B6470;
         font-weight: 500;
       }
     }
 
     .stage-goal-desc {
       font-size: 13px;
-      color: #475569;
+      color: #4F5965;
       margin-bottom: 12px;
       line-height: 1.4;
     }
@@ -694,15 +694,15 @@ defineExpose({
 
   .dag-course-item {
     background: #FFFFFF;
-    border: 1px solid #E2E8F0;
+    border: 1px solid #E0DDD5;
     border-radius: 8px;
     padding: 12px;
     cursor: pointer;
     transition: all 0.2s ease;
 
     &:hover {
-      border-color: #38BDF8;
-      box-shadow: 0 4px 12px rgba(56, 189, 248, 0.15);
+      border-color: #2E7D5B;
+      box-shadow: 0 4px 12px rgba(36, 91, 99, 0.15);
       transform: translateY(-2px);
     }
 
@@ -723,7 +723,7 @@ defineExpose({
         .course-name {
           font-size: 13px;
           font-weight: 600;
-          color: #0F172A;
+          color: #1D232A;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
@@ -755,9 +755,9 @@ defineExpose({
           border-radius: 4px;
           white-space: nowrap;
           font-weight: 600;
-          background: #EFF6FF;
-          color: #2563EB;
-          border: 1px solid #DBEAFE;
+          background: #E6EFEF;
+          color: #245B63;
+          border: 1px solid #E6EFEF;
         }
 
         .difficulty-chip {
@@ -768,13 +768,13 @@ defineExpose({
           font-weight: 600;
 
           &.diff-mid {
-            background: #F1F5F9;
-            color: #475569;
+            background: #ECEAE3;
+            color: #4F5965;
           }
 
           &.diff-high {
             background: #FEE2E2;
-            color: #DC2626;
+            color: #B4413C;
           }
         }
       }
@@ -787,8 +787,8 @@ defineExpose({
       margin-bottom: 8px;
 
       .kp-tag {
-        background: #F1F5F9;
-        color: #475569;
+        background: #ECEAE3;
+        color: #4F5965;
         font-size: 10px;
         padding: 1px 6px;
         border-radius: 4px;
@@ -806,24 +806,24 @@ defineExpose({
         display: flex;
         justify-content: space-between;
         font-size: 11px;
-        color: #64748B;
+        color: #5B6470;
         margin-bottom: 3px;
 
         .percent-val {
-          color: #10B981;
+          color: #2E7D5B;
           font-weight: 600;
         }
       }
 
       .bar-track {
         height: 5px;
-        background: #F1F5F9;
+        background: #ECEAE3;
         border-radius: 4px;
         overflow: hidden;
 
         .bar-fill {
           height: 100%;
-          background: linear-gradient(90deg, #10B981, #059669);
+          background: linear-gradient(90deg, #2E7D5B, #2E7D5B);
           border-radius: 4px;
         }
       }
@@ -831,7 +831,7 @@ defineExpose({
 
     .prereq-wrap {
       font-size: 11px;
-      color: #64748B;
+      color: #5B6470;
       line-height: 1.3;
 
       .prereq-label {
@@ -863,7 +863,7 @@ defineExpose({
       display: block;
       font-size: 13px;
       font-weight: 600;
-      color: #1E293B;
+      color: #242C34;
       margin-bottom: 6px;
     }
   }
@@ -872,20 +872,20 @@ defineExpose({
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: #F8FAFC;
+    background: #F8F7F3;
     padding: 12px 14px;
     border-radius: 8px;
-    border: 1px solid #E2E8F0;
+    border: 1px solid #E0DDD5;
 
     .switch-title {
       font-size: 13px;
       font-weight: 600;
-      color: #1E293B;
+      color: #242C34;
     }
 
     .switch-desc {
       font-size: 11px;
-      color: #64748B;
+      color: #5B6470;
       margin-top: 2px;
     }
   }

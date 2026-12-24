@@ -66,13 +66,13 @@
       <el-table :data="orderList" stripe style="width: 100%" v-loading="loading">
         <el-table-column prop="orderNo" label="订单号" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="tabular-nums font-mono" style="font-size: 13px; color: #334155;">{{ row.orderNo }}</span>
+            <span class="tabular-nums font-mono" style="font-size: 13px; color: #3A444F;">{{ row.orderNo }}</span>
           </template>
         </el-table-column>
         <el-table-column label="用户信息" width="95">
           <template #default="{ row }">
             <div class="user-info">
-              <span style="font-weight: 500; color: #1E293B;">{{ row.userName }}</span>
+              <span style="font-weight: 500; color: #242C34;">{{ row.userName }}</span>
             </div>
           </template>
         </el-table-column>
@@ -80,7 +80,7 @@
           <template #default="{ row }">
             <div class="course-info">
               <img :src="row.courseCover || defaultCover" class="course-cover" @error="handleImgError($event, row)" />
-              <span style="color: #1E293B; font-weight: 500;">{{ row.courseName }}</span>
+              <span style="color: #242C34; font-weight: 500;">{{ row.courseName }}</span>
             </div>
           </template>
         </el-table-column>
@@ -88,7 +88,7 @@
           <template #default="{ row }">
             <div class="price-typography">
               <span class="currency">¥</span>
-              <span class="amount-val" style="color: #64748B; font-weight: 500;">{{ Number(row.orderAmount || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+              <span class="amount-val" style="color: #5B6470; font-weight: 500;">{{ Number(row.orderAmount || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
           </template>
         </el-table-column>
@@ -120,7 +120,7 @@
         </el-table-column>
         <el-table-column prop="createTime" label="下单时间" width="160" align="center">
           <template #default="{ row }">
-            <span class="tabular-nums" style="color: #64748B; font-size: 12.5px;">{{ formatDateTime(row.createTime) }}</span>
+            <span class="tabular-nums" style="color: #5B6470; font-size: 12.5px;">{{ formatDateTime(row.createTime) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="100" fixed="right">

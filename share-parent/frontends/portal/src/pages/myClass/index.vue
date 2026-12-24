@@ -248,7 +248,7 @@ onMounted(loadCourses)
 
 <style scoped lang="scss">
 .my-class-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }
@@ -276,7 +276,7 @@ onMounted(loadCourses)
 
 .stat-card {
   border-radius: 8px;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04);
 }
 
@@ -295,28 +295,28 @@ onMounted(loadCourses)
   justify-content: center;
 
   &.icon-primary {
-    background: #EFF6FF;
-    color: #2563EB;
+    background: #E6EFEF;
+    color: #245B63;
   }
   &.icon-success {
-    background: #ECFDF5;
-    color: #059669;
+    background: #E8F2ED;
+    color: #2E7D5B;
   }
   &.icon-warning {
-    background: #FFFBEB;
-    color: #D97706;
+    background: #F5EDE0;
+    color: #A96E24;
   }
 }
 
 .stat-value {
   font-size: 24px;
   font-weight: 700;
-  color: #0F172A;
+  color: #1D232A;
 }
 
 .stat-label {
   font-size: 13px;
-  color: #64748B;
+  color: #5B6470;
 }
 
 /* 筛选 */
@@ -333,7 +333,7 @@ onMounted(loadCourses)
 
 .course-card {
   border-radius: 8px;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04);
   cursor: pointer;
   transition: all 0.2s;
@@ -341,7 +341,7 @@ onMounted(loadCourses)
 
 .course-card:hover {
   transform: translateY(-2px);
-  border-color: #CBD5E1;
+  border-color: #CEC9BE;
   box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.08);
 }
 
@@ -417,7 +417,7 @@ onMounted(loadCourses)
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #409eff 0%, #67c23a 100%);
+  background: linear-gradient(90deg, #245B63 0%, #67c23a 100%);
   border-radius: 4px;
   transition: width 0.3s ease;
 }
@@ -425,7 +425,7 @@ onMounted(loadCourses)
 .progress-text {
   font-size: 14px;
   font-weight: 600;
-  color: #409eff;
+  color: #245B63;
   min-width: 40px;
 }
 

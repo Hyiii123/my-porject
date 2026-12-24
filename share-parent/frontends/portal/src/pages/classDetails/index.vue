@@ -462,7 +462,7 @@ onMounted(loadCourse)
   display: flex;
   gap: 20px;
   margin-bottom: 16px;
-  color: #94A3B8;
+  color: #6C7582;
   font-size: 13px;
 }
 
@@ -475,7 +475,7 @@ onMounted(loadCourse)
 .course-desc {
   font-size: 14px;
   line-height: 1.6;
-  color: #CBD5E1;
+  color: #CEC9BE;
   margin-bottom: 24px;
 }
 
@@ -509,7 +509,7 @@ onMounted(loadCourse)
 
 .original-price {
   font-size: 15px;
-  color: #64748B;
+  color: #5B6470;
   text-decoration: line-through;
 }
 
@@ -529,7 +529,7 @@ onMounted(loadCourse)
 .main-content {
   flex: 1;
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   padding: 24px;
   box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04);
@@ -657,7 +657,7 @@ onMounted(loadCourse)
   width: 24px;
   height: 24px;
   border-radius: 4px;
-  background: #409eff;
+  background: #245B63;
   color: #fff;
   display: flex;
   align-items: center;
@@ -691,7 +691,7 @@ onMounted(loadCourse)
 
 .note-section {
   font-size: 13px;
-  color: #409eff;
+  color: #245B63;
 }
 
 .note-time {

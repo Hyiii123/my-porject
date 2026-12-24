@@ -132,7 +132,7 @@ onMounted(async () => {
 
 <style scoped>
 .success-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }

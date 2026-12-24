@@ -441,7 +441,7 @@
       class="evals-dialog"
     >
       <div class="evals-dialog-body">
-        <div v-if="!evalMetrics || evalMetrics.totalPipelinesRun === 0" class="evals-empty-banner" style="margin-bottom: 16px; padding: 10px 14px; background: rgba(59, 130, 246, 0.08); border-radius: 8px; color: var(--cyan); font-size: 13px;">
+        <div v-if="!evalMetrics || evalMetrics.totalPipelinesRun === 0" class="evals-empty-banner" style="margin-bottom: 16px; padding: 10px 14px; background: rgba(36, 91, 99, 0.08); border-radius: 8px; color: var(--cyan); font-size: 13px;">
           ℹ️ 当前服务尚未产生推演采样记录。点击 HUD 顶部的「智能体重新规划」触发推演后，将自动展示实时 SLA 阶段时延与客观质检得分。
         </div>
         <div class="evals-kpi-grid">
@@ -1003,7 +1003,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 10px 20px;
-  box-shadow: 0 2px 12px -2px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 2px 12px -2px rgba(36, 91, 99, 0.08);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1013,12 +1013,12 @@ onBeforeUnmount(() => {
 
   &:hover {
     border-color: var(--azure);
-    box-shadow: 0 4px 18px -2px rgba(37, 99, 235, 0.16);
+    box-shadow: 0 4px 18px -2px rgba(36, 91, 99, 0.16);
     transform: translateY(-1px);
 
     .expand-btn {
       background: var(--blue-deep);
-      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+      box-shadow: 0 2px 8px rgba(36, 91, 99, 0.25);
     }
   }
 
@@ -1123,7 +1123,7 @@ onBeforeUnmount(() => {
     right: 0;
     width: 280px;
     height: 100%;
-    background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.04) 0%, transparent 70%);
+    background: radial-gradient(circle at top right, rgba(36, 91, 99, 0.04) 0%, transparent 70%);
     pointer-events: none;
   }
 }
@@ -1185,7 +1185,7 @@ onBeforeUnmount(() => {
 
     .role-label {
       font-size: 13px;
-      color: #64748B;
+      color: #5B6470;
       font-weight: 500;
     }
 
@@ -1211,14 +1211,14 @@ onBeforeUnmount(() => {
     border-radius: 8px;
     height: 32px;
     font-size: 12px;
-    color: #64748B;
+    color: #5B6470;
     background: var(--sky-2);
     border: 1px solid var(--line-2);
 
     &:hover {
       color: #0E1F3D;
       background: var(--line);
-      border-color: #94A3B8;
+      border-color: #6C7582;
     }
   }
 }
@@ -1248,17 +1248,17 @@ onBeforeUnmount(() => {
       border-color: var(--azure);
       background: var(--sky-2);
       transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.12);
+      box-shadow: 0 4px 12px rgba(36, 91, 99, 0.12);
     }
 
     &.active {
       border-color: var(--azure);
       background: var(--sky-2);
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+      box-shadow: 0 0 0 2px rgba(36, 91, 99, 0.2);
     }
 
     &.critic {
-      border-left: 3px solid #8B5CF6;
+      border-left: 3px solid #4A6572;
     }
 
     &.processing {
@@ -1281,7 +1281,7 @@ onBeforeUnmount(() => {
       .step-num {
         font-size: 10px;
         font-weight: 700;
-        color: #94A3B8;
+        color: #6C7582;
         letter-spacing: 0.5px;
       }
     }
@@ -1301,7 +1301,7 @@ onBeforeUnmount(() => {
 
       .node-role {
         font-size: 11px;
-        color: #64748B;
+        color: #5B6470;
         margin-bottom: 4px;
         white-space: nowrap;
         overflow: hidden;
@@ -1345,7 +1345,7 @@ onBeforeUnmount(() => {
 
   &.active {
     border-color: var(--azure);
-    box-shadow: 0 0 16px rgba(37, 99, 235, 0.15);
+    box-shadow: 0 0 16px rgba(36, 91, 99, 0.15);
   }
 
   .thinking-header {
@@ -1397,8 +1397,8 @@ onBeforeUnmount(() => {
       .thinking-latency {
         font-size: 11px;
         font-weight: 600;
-        color: #059669;
-        background: #ecfdf5;
+        color: #2E7D5B;
+        background: #E8F2ED;
         padding: 2px 8px;
         border-radius: 6px;
         border: 1px solid #a7f3d0;
@@ -1472,17 +1472,17 @@ onBeforeUnmount(() => {
           }
 
           .log-agent-badge {
-            background: #eff6ff;
-            color: #1d4ed8;
-            border: 1px solid #bfdbfe;
+            background: #E6EFEF;
+            color: #1B464C;
+            border: 1px solid #B8CCCE;
             padding: 1px 6px;
             border-radius: 4px;
             font-weight: 600;
           }
 
           .log-intent-badge {
-            background: #ecfdf5;
-            color: #059669;
+            background: #E8F2ED;
+            color: #2E7D5B;
             border: 1px solid #a7f3d0;
             padding: 1px 6px;
             border-radius: 4px;
@@ -1505,7 +1505,7 @@ onBeforeUnmount(() => {
   border-radius: 14px;
   padding: 16px 20px;
   margin-bottom: 18px;
-  box-shadow: 0 4px 20px -4px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 4px 20px -4px rgba(36, 91, 99, 0.1);
   animation: fadeInDown 0.4s ease-out;
 
   .delivery-header {
@@ -1540,9 +1540,9 @@ onBeforeUnmount(() => {
       .delivery-critic-badge {
         display: inline-flex;
         align-items: center;
-        background: #EEF2FF;
-        border: 1px solid #C7D2FE;
-        color: #4F46E5;
+        background: #E6EFEF;
+        border: 1px solid #B8CCCE;
+        color: #4A6572;
         font-size: 12px;
         font-weight: 600;
         padding: 3px 10px;
@@ -1551,7 +1551,7 @@ onBeforeUnmount(() => {
 
       .delivery-meta-badge {
         font-size: 12px;
-        color: #64748B;
+        color: #5B6470;
         font-weight: 500;
       }
     }
@@ -1591,7 +1591,7 @@ onBeforeUnmount(() => {
         .box-subtitle {
           font-size: 11px;
           font-weight: normal;
-          color: #94A3B8;
+          color: #6C7582;
           margin-left: 6px;
         }
       }
@@ -1636,7 +1636,7 @@ onBeforeUnmount(() => {
 
           .chip-stat {
             font-size: 11px;
-            color: #64748B;
+            color: #5B6470;
           }
 
           .chip-arrow {
@@ -1690,7 +1690,7 @@ onBeforeUnmount(() => {
 
           &:hover {
             border-color: var(--azure);
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
+            box-shadow: 0 4px 12px rgba(36, 91, 99, 0.08);
             transform: translateY(-2px);
           }
 
@@ -1737,8 +1737,8 @@ onBeforeUnmount(() => {
               font-weight: 500;
 
               &.bloom {
-                background: #EEF2FF;
-                color: #4F46E5;
+                background: #E6EFEF;
+                color: #4A6572;
               }
 
               &.capstone {
@@ -1751,7 +1751,7 @@ onBeforeUnmount(() => {
 
           .mini-reason {
             font-size: 11px;
-            color: #64748B;
+            color: #5B6470;
             line-height: 1.4;
             display: -webkit-box;
             -webkit-line-clamp: 2;
@@ -1794,7 +1794,7 @@ onBeforeUnmount(() => {
     gap: 6px;
 
     .strip-icon { font-size: 13px; }
-    .strip-label { color: #64748B; font-weight: 600; }
+    .strip-label { color: #5B6470; font-weight: 600; }
     .strip-val { color: #1E3A6E; }
 
     &.highlight .strip-val {
@@ -1808,7 +1808,7 @@ onBeforeUnmount(() => {
 
   .strip-tip {
     margin-left: auto;
-    color: #94A3B8;
+    color: #6C7582;
     font-size: 11px;
   }
 }
@@ -1855,14 +1855,14 @@ onBeforeUnmount(() => {
         height: 6px;
         border-radius: 50%;
         &.success { background: var(--green); }
-        &.highlight { background: #8B5CF6; }
+        &.highlight { background: #4A6572; }
         &.neutral { background: #6B7280; }
       }
 
       &.highlight {
         color: #6D28D9;
         background: #F5F3FF;
-        border-color: #DDD6FE;
+        border-color: #B8CCCE;
         font-weight: 600;
       }
     }
@@ -1885,13 +1885,13 @@ onBeforeUnmount(() => {
     .banner-role {
       font-size: 14px;
       font-weight: 700;
-      color: #1E40AF;
+      color: #163A3F;
       margin-bottom: 4px;
     }
 
     .banner-desc {
       font-size: 12px;
-      color: #475569;
+      color: #4F5965;
       line-height: 1.6;
     }
   }
@@ -1909,7 +1909,7 @@ onBeforeUnmount(() => {
     .section-text {
       margin: 0;
       font-size: 12px;
-      color: #475569;
+      color: #4F5965;
       line-height: 1.5;
     }
 
@@ -1938,7 +1938,7 @@ onBeforeUnmount(() => {
 .probe-dialog-body {
   .probe-tip {
     font-size: 13px;
-    color: #475569;
+    color: #4F5965;
     margin-bottom: 16px;
   }
 
@@ -1958,7 +1958,7 @@ onBeforeUnmount(() => {
 
     .probe-q-desc {
       font-size: 12px;
-      color: #64748B;
+      color: #5B6470;
       margin-bottom: 12px;
     }
 
@@ -1979,7 +1979,7 @@ onBeforeUnmount(() => {
         align-items: flex-start;
 
         .opt-label { font-size: 13px; font-weight: 600; color: #13294F; }
-        .opt-desc { font-size: 11px; color: #64748B; margin-top: 2px; }
+        .opt-desc { font-size: 11px; color: #5B6470; margin-top: 2px; }
       }
     }
   }
@@ -2003,11 +2003,11 @@ onBeforeUnmount(() => {
       .kpi-val { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
       .text-success { color: var(--green); }
       .text-primary { color: var(--azure); }
-      .text-info { color: #0EA5E9; }
-      .text-warning { color: #F59E0B; }
+      .text-info { color: #245B63; }
+      .text-warning { color: #A96E24; }
 
       .kpi-name { font-size: 12px; font-weight: 600; color: #13294F; margin-bottom: 2px; }
-      .kpi-sub { font-size: 10px; color: #94A3B8; }
+      .kpi-sub { font-size: 10px; color: #6C7582; }
     }
   }
 
@@ -2036,7 +2036,7 @@ onBeforeUnmount(() => {
 
         &:last-child { margin-bottom: 0; }
 
-        .stage-name { width: 170px; color: #475569; font-weight: 500; }
+        .stage-name { width: 170px; color: #4F5965; font-weight: 500; }
         .stage-bar-wrap {
           flex: 1;
           background: var(--line);
@@ -2058,7 +2058,7 @@ onBeforeUnmount(() => {
       margin: 0;
       padding-left: 20px;
       font-size: 12px;
-      color: #475569;
+      color: #4F5965;
       line-height: 1.8;
     }
   }
@@ -2133,11 +2133,11 @@ onBeforeUnmount(() => {
 }
 
 .recalc-btn {
-  background: linear-gradient(90deg, #38b6ff, #2a8fff) !important;
+  background: linear-gradient(90deg, #2E7D5B, #245B63) !important;
   border-color: transparent !important;
   border-radius: 20px !important;
   color: #fff !important;
-  box-shadow: 0 4px 14px rgba(42, 143, 255, 0.4) !important;
+  box-shadow: 0 4px 14px rgba(36, 91, 99, 0.4) !important;
 }
 
 .hud-collapsed-bar {
@@ -2222,8 +2222,8 @@ onBeforeUnmount(() => {
       .trend-chip {
         font-size: 10px;
         color: var(--azure);
-        background: #eff6ff;
-        border: 1px solid #bfdbfe;
+        background: #E6EFEF;
+        border: 1px solid #B8CCCE;
         padding: 1px 6px;
         border-radius: 4px;
         margin-left: 4px;
@@ -2264,7 +2264,7 @@ onBeforeUnmount(() => {
       padding: 3px 9px;
       border-radius: 12px;
       margin-top: 2px;
-      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+      box-shadow: 0 2px 8px rgba(36, 91, 99, 0.25);
     }
   }
 }
@@ -2302,7 +2302,7 @@ onBeforeUnmount(() => {
 }
 
 .mini-tag.evidence {
-  background: #ecfdf5;
+  background: #E8F2ED;
   color: #047857;
   border: 1px solid #a7f3d0;
 }
@@ -2310,9 +2310,9 @@ onBeforeUnmount(() => {
 .mini-evidence-line {
   margin-top: 4px;
   font-size: 11px;
-  color: #475569;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  color: #4F5965;
+  background: #F8F7F3;
+  border: 1px solid #E0DDD5;
   border-radius: 4px;
   padding: 2px 6px;
   white-space: nowrap;
@@ -2333,8 +2333,8 @@ onBeforeUnmount(() => {
 }
 
 .trace-kpi {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #F8F7F3;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   padding: 10px 12px;
   display: flex;
@@ -2343,22 +2343,22 @@ onBeforeUnmount(() => {
 
   .tk-label {
     font-size: 11.5px;
-    color: #64748b;
+    color: #5B6470;
   }
   .tk-val {
     font-size: 14px;
     font-weight: 700;
-    color: #0f172a;
+    color: #1D232A;
     &.mono { font-variant-numeric: tabular-nums; }
-    &.text-blue { color: #2563eb; }
-    &.text-green { color: #059669; }
+    &.text-blue { color: #245B63; }
+    &.text-green { color: #2E7D5B; }
   }
   .tk-badge.pass {
     display: inline-block;
     font-size: 11.5px;
     font-weight: 600;
     color: #047857;
-    background: #ecfdf5;
+    background: #E8F2ED;
     border: 1px solid #a7f3d0;
     border-radius: 999px;
     padding: 2px 8px;
@@ -2372,13 +2372,13 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   padding: 8px 12px;
-  background: #f1f5f9;
+  background: #ECEAE3;
   border-radius: 6px;
   font-size: 12px;
-  color: #334155;
+  color: #3A444F;
   code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color: #1d4ed8;
+    color: #1B464C;
   }
 }
 
@@ -2394,7 +2394,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 9px 12px;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   gap: 12px;
 
@@ -2406,51 +2406,51 @@ onBeforeUnmount(() => {
   .ts-idx {
     font-size: 11px;
     font-weight: 700;
-    color: #2563eb;
-    background: #eff6ff;
+    color: #245B63;
+    background: #E6EFEF;
     padding: 2px 6px;
     border-radius: 4px;
   }
   .ts-name {
     font-size: 12.5px;
     font-weight: 600;
-    color: #0f172a;
+    color: #1D232A;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   .ts-status {
     font-size: 11px;
     font-weight: 600;
     color: #047857;
-    background: #ecfdf5;
+    background: #E8F2ED;
     padding: 1px 6px;
     border-radius: 4px;
   }
   .ts-lat {
     font-size: 11.5px;
-    color: #64748b;
+    color: #5B6470;
     font-variant-numeric: tabular-nums;
   }
   .ts-hash {
     font-size: 11.5px;
-    color: #475569;
+    color: #4F5965;
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: #0f172a;
+      color: #1D232A;
     }
   }
 }
 
 .trace-final-hash {
   font-size: 11.5px;
-  color: #475569;
+  color: #4F5965;
   word-break: break-all;
   padding: 8px 10px;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  background: #F8F7F3;
+  border: 1px dashed #CEC9BE;
   border-radius: 6px;
   code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color: #0f172a;
+    color: #1D232A;
   }
 }
 

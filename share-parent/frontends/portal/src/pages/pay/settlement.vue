@@ -264,7 +264,7 @@ onMounted(loadOrderInfo)
 
 <style scoped>
 .settlement-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }
@@ -362,8 +362,8 @@ onMounted(loadOrderInfo)
 }
 
 .payment-method.active {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: #245B63;
+  background: #E6EFEF;
 }
 
 .method-icon {

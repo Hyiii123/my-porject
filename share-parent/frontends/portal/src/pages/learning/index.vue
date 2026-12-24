@@ -97,7 +97,7 @@
               <div v-if="!quizExam && !quizQuestions.length" class="quiz-empty">
                 <el-empty description="当前课程暂无配套随堂测试题" :image-size="100">
                   <template #description>
-                    <p style="color: #64748b; font-size: 14px; margin-top: 8px;">当前课程暂无专属小节测验，您可在个人中心查阅综合能力模考</p>
+                    <p style="color: #5B6470; font-size: 14px; margin-top: 8px;">当前课程暂无专属小节测验，您可在个人中心查阅综合能力模考</p>
                   </template>
                   <el-button type="primary" @click="$router.push('/personal/main/myExam')">查看我的考试</el-button>
                 </el-empty>
@@ -986,7 +986,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .learning-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
 }
 
@@ -1171,7 +1171,7 @@ onBeforeUnmount(() => {
   width: 24px;
   height: 24px;
   border-radius: 4px;
-  background: #409eff;
+  background: #245B63;
   color: #fff;
   display: flex;
   align-items: center;
@@ -1224,7 +1224,7 @@ onBeforeUnmount(() => {
 
 .note-section {
   font-size: 13px;
-  color: #409eff;
+  color: #245B63;
 }
 
 .note-content {
@@ -1294,12 +1294,12 @@ onBeforeUnmount(() => {
 }
 
 .section-item:hover {
-  background: #ecf5ff;
+  background: #E6EFEF;
 }
 
 .section-item.active {
-  background: #ecf5ff;
-  color: #409eff;
+  background: #E6EFEF;
+  color: #245B63;
 }
 
 .section-info {
@@ -1329,17 +1329,17 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   padding: 16px 20px;
-  background: #f8fafc;
+  background: #F8F7F3;
   border-radius: 8px;
   margin-bottom: 20px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
 }
 
 .quiz-title {
   margin: 0 0 8px 0;
   font-size: 16px;
   font-weight: 600;
-  color: #1e293b;
+  color: #242C34;
 }
 
 .quiz-badges {
@@ -1362,7 +1362,7 @@ onBeforeUnmount(() => {
 }
 
 .quiz-result-banner.pass {
-  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  background: linear-gradient(135deg, #E8F2ED 0%, #d1fae5 100%);
   border: 1px solid #a7f3d0;
   color: #065f46;
 }
@@ -1403,7 +1403,7 @@ onBeforeUnmount(() => {
 
 .quiz-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   padding: 18px 20px;
   transition: box-shadow 0.2s ease;
@@ -1423,20 +1423,20 @@ onBeforeUnmount(() => {
 
 .quiz-index {
   font-weight: 700;
-  color: #334155;
+  color: #3A444F;
   font-size: 15px;
 }
 
 .quiz-score {
   font-size: 13px;
-  color: #64748b;
+  color: #5B6470;
   white-space: nowrap;
 }
 
 .quiz-stem {
   font-size: 15px;
   font-weight: 500;
-  color: #1e293b;
+  color: #242C34;
   flex: 1;
 }
 
@@ -1456,19 +1456,19 @@ onBeforeUnmount(() => {
 .opt-label {
   font-weight: 600;
   margin-right: 6px;
-  color: #475569;
+  color: #4F5965;
 }
 
 .opt-text {
-  color: #334155;
+  color: #3A444F;
 }
 
 .quiz-analysis-box {
   margin-top: 14px;
   padding: 12px 16px;
-  background: #f8fafc;
+  background: #F8F7F3;
   border-radius: 6px;
-  border-left: 4px solid #3b82f6;
+  border-left: 4px solid #245B63;
   font-size: 13px;
 }
 
@@ -1481,7 +1481,7 @@ onBeforeUnmount(() => {
 }
 
 .ans-label {
-  color: #64748b;
+  color: #5B6470;
   font-weight: 500;
 }
 
@@ -1490,24 +1490,24 @@ onBeforeUnmount(() => {
 }
 
 .ans-right {
-  color: #10b981;
+  color: #2E7D5B;
   font-weight: 600;
 }
 
 .ans-wrong {
-  color: #ef4444;
+  color: #B4413C;
   font-weight: 600;
 }
 
 .analysis-text {
-  color: #475569;
+  color: #4F5965;
   line-height: 1.6;
   margin-top: 4px;
 }
 
 .anal-label {
   font-weight: 600;
-  color: #3b82f6;
+  color: #245B63;
 }
 
 .quiz-submit-bar {
@@ -1517,17 +1517,17 @@ onBeforeUnmount(() => {
   padding: 16px 20px;
   margin-top: 24px;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
 }
 
 .answered-progress {
   font-size: 14px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .answered-progress strong {
-  color: #3b82f6;
+  color: #245B63;
   font-size: 16px;
 }
 
@@ -1559,10 +1559,10 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #f8fafc;
+  background: #F8F7F3;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
 }
 
 .tool-left {
@@ -1582,9 +1582,9 @@ onBeforeUnmount(() => {
 }
 
 .editor-pane {
-  background: #0f172a;
+  background: #1D232A;
   border-radius: 10px;
-  border: 1px solid #1e293b;
+  border: 1px solid #242C34;
   overflow: hidden;
 }
 
@@ -1592,26 +1592,26 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #1e293b;
+  background: #242C34;
   padding: 8px 16px;
-  border-bottom: 1px solid #334155;
+  border-bottom: 1px solid #3A444F;
 }
 
 .file-name {
-  color: #38bdf8;
+  color: #2E7D5B;
   font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
   font-weight: 600;
   font-size: 13px;
 }
 
 .editor-hint {
-  color: #94a3b8;
+  color: #6C7582;
   font-size: 12px;
 }
 
 .code-textarea :deep(.el-textarea__inner) {
   background: #0b1120 !important;
-  color: #f1f5f9 !important;
+  color: #ECEAE3 !important;
   font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace !important;
   font-size: 13.5px !important;
   line-height: 1.6 !important;
@@ -1624,7 +1624,7 @@ onBeforeUnmount(() => {
 .console-pane {
   background: #090d16;
   border-radius: 10px;
-  border: 1px solid #1e293b;
+  border: 1px solid #242C34;
   overflow: hidden;
 }
 
@@ -1634,11 +1634,11 @@ onBeforeUnmount(() => {
   align-items: center;
   background: #131c2e;
   padding: 8px 14px;
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid #242C34;
 }
 
 .con-title {
-  color: #cbd5e1;
+  color: #CEC9BE;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -1651,11 +1651,11 @@ onBeforeUnmount(() => {
 }
 
 .meta-time {
-  color: #38bdf8;
+  color: #2E7D5B;
 }
 
 .meta-exit {
-  color: #94a3b8;
+  color: #6C7582;
 }
 
 .console-body {
@@ -1672,13 +1672,13 @@ onBeforeUnmount(() => {
 }
 
 .con-placeholder {
-  color: #64748b;
+  color: #5B6470;
   font-size: 13px;
   text-align: center;
 }
 
 .running-indicator {
-  color: #38bdf8;
+  color: #2E7D5B;
   font-size: 13px;
   display: flex;
   align-items: center;
@@ -1688,7 +1688,7 @@ onBeforeUnmount(() => {
 .pulse-dot {
   width: 8px;
   height: 8px;
-  background: #38bdf8;
+  background: #2E7D5B;
   border-radius: 50%;
   animation: pulse-dot 1.2s infinite;
 }
@@ -1737,7 +1737,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #f1f5f9;
+  background: #ECEAE3;
   padding: 8px 14px;
   border-radius: 6px;
   margin-top: 8px;
@@ -1745,7 +1745,7 @@ onBeforeUnmount(() => {
 
 .wm-tip {
   font-size: 12px;
-  color: #64748b;
+  color: #5B6470;
   margin-left: 10px;
 }
 

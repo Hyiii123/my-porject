@@ -919,7 +919,7 @@ onUnmounted(() => {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: #fffbeb;
+    background: #F5EDE0;
     border: 1px solid #fcd34d;
     color: #92400e;
     font-size: 11px;
@@ -1038,7 +1038,7 @@ onUnmounted(() => {
     }
     &.active {
       background: var(--accent-soft);
-      border-color: #93c5fd;
+      border-color: #9DB6B9;
     }
     .track-name-top {
       font-size: 12.5px;
@@ -1062,7 +1062,7 @@ onUnmounted(() => {
       font-family: var(--mono);
       font-weight: 600;
       color: var(--azure);
-      background: #dbeafe;
+      background: #E6EFEF;
       padding: 1px 5px;
       border-radius: 4px;
     }
@@ -1096,7 +1096,7 @@ onUnmounted(() => {
     font-family: var(--mono);
     color: var(--ink);
     &.good { color: var(--green); }
-    &.warn { color: #dc2626; }
+    &.warn { color: #B4413C; }
   }
 }
 
@@ -1121,7 +1121,7 @@ onUnmounted(() => {
     .progress-bg-track {
       width: 84px;
       height: 6px;
-      background: #e2e8f0;
+      background: #E0DDD5;
       border-radius: 999px;
       overflow: hidden;
       flex-shrink: 0;
@@ -1183,7 +1183,7 @@ onUnmounted(() => {
     }
   }
   .review-tag-urgent {
-    color: #dc2626;
+    color: #B4413C;
     font-weight: 600;
     background: #fef2f2;
     border: 1px solid #fecaca;
@@ -1192,9 +1192,9 @@ onUnmounted(() => {
     font-size: 10px;
   }
   .review-tag-warning {
-    color: #d97706;
+    color: #A96E24;
     font-weight: 600;
-    background: #fffbeb;
+    background: #F5EDE0;
     border: 1px solid #fde68a;
     padding: 2px 5px;
     border-radius: 4px;
@@ -1203,7 +1203,7 @@ onUnmounted(() => {
   .review-tag-good {
     color: var(--signal);
     font-weight: 600;
-    background: #ecfdf5;
+    background: #E8F2ED;
     border: 1px solid #a7f3d0;
     padding: 2px 5px;
     border-radius: 4px;
@@ -1262,9 +1262,9 @@ onUnmounted(() => {
   width: 100%;
   min-height: 520px;
   padding: 72px 24px 110px;
-  background: radial-gradient(60% 80% at 50% 0%, rgba(33, 198, 232, 0.14), transparent 60%),
-              radial-gradient(50% 70% at 5% 100%, rgba(43, 134, 240, 0.12), transparent 60%),
-              linear-gradient(135deg, #eaf4ff, #d6eaff 55%, #c8e0ff);
+  background: radial-gradient(60% 80% at 50% 0%, rgba(36, 91, 99, 0.14), transparent 60%),
+              radial-gradient(50% 70% at 5% 100%, rgba(36, 91, 99, 0.12), transparent 60%),
+              linear-gradient(135deg, #ECEAE3, #ECEAE3 55%, #E5E2D9);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1275,8 +1275,8 @@ onUnmounted(() => {
     content: "";
     position: absolute;
     top: 0; right: 0; bottom: 0; left: 0;
-    background-image: linear-gradient(rgba(42, 143, 255, 0.07) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(42, 143, 255, 0.07) 1px, transparent 1px);
+    background-image: linear-gradient(rgba(36, 91, 99, 0.07) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(36, 91, 99, 0.07) 1px, transparent 1px);
     background-size: 44px 44px;
     mask-image: radial-gradient(ellipse at center, #000 35%, transparent 85%);
     -webkit-mask-image: radial-gradient(ellipse at center, #000 35%, transparent 85%);
@@ -1288,7 +1288,7 @@ onUnmounted(() => {
   position: absolute;
   width: 900px;
   height: 500px;
-  background: radial-gradient(ellipse, rgba(56, 182, 255, 0.35), transparent 65%);
+  background: radial-gradient(ellipse, rgba(36, 91, 99, 0.35), transparent 65%);
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
@@ -1305,9 +1305,9 @@ onUnmounted(() => {
   span {
     position: absolute;
     bottom: -10px;
-    background: #38b6ff;
+    background: #2E7D5B;
     border-radius: 50%;
-    box-shadow: 0 0 10px #38b6ff, 0 0 18px rgba(56, 182, 255, 0.6);
+    box-shadow: 0 0 10px #2E7D5B, 0 0 18px rgba(36, 91, 99, 0.6);
     animation: floatUp linear infinite;
     opacity: 0.7;
 
@@ -1340,8 +1340,8 @@ onUnmounted(() => {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--blue-deep);
-  background: rgba(43, 134, 240, 0.1);
-  border: 1px solid rgba(43, 134, 240, 0.25);
+  background: rgba(36, 91, 99, 0.1);
+  border: 1px solid rgba(36, 91, 99, 0.25);
   border-radius: 100px;
   padding: 6px 16px;
   margin-bottom: 20px;
@@ -1351,7 +1351,7 @@ onUnmounted(() => {
     height: 8px;
     border-radius: 50%;
     background: var(--cyan);
-    box-shadow: 0 0 8px rgba(33, 198, 232, 0.8);
+    box-shadow: 0 0 8px rgba(36, 91, 99, 0.8);
     animation: pulse 2.2s infinite;
   }
 }
@@ -1419,9 +1419,9 @@ onUnmounted(() => {
 }
 
 .home-btn-primary {
-  background: linear-gradient(90deg, #38b6ff, #2a8fff);
+  background: linear-gradient(90deg, #2E7D5B, #245B63);
   color: #fff;
-  box-shadow: 0 6px 18px rgba(42, 143, 255, 0.4);
+  box-shadow: 0 6px 18px rgba(36, 91, 99, 0.4);
   position: relative;
   overflow: hidden;
 
@@ -1437,14 +1437,14 @@ onUnmounted(() => {
 
   &:hover {
     transform: translateY(-2px);
-    box-shadow: 0 10px 22px rgba(42, 143, 255, 0.55);
+    box-shadow: 0 10px 22px rgba(36, 91, 99, 0.55);
   }
 }
 
 .home-btn-ghost {
   background: rgba(255, 255, 255, 0.85);
   color: var(--navy);
-  border: 1px solid rgba(42, 143, 255, 0.35);
+  border: 1px solid rgba(36, 91, 99, 0.35);
   backdrop-filter: blur(4px);
 
   &:hover {
@@ -1458,7 +1458,7 @@ onUnmounted(() => {
   display: flex;
   justify-content: center;
   gap: 28px;
-  color: #2a8fff;
+  color: #245B63;
   font-size: 13.5px;
   font-weight: 500;
   flex-wrap: wrap;
@@ -1475,8 +1475,8 @@ onUnmounted(() => {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #38b6ff;
-      box-shadow: 0 0 8px #38b6ff;
+      background: #2E7D5B;
+      box-shadow: 0 0 8px #2E7D5B;
       animation: blink 1.6s ease-in-out infinite;
     }
     &:nth-child(2):before { animation-delay: 0.4s; }
@@ -1497,20 +1497,21 @@ onUnmounted(() => {
 .home-notice {
   position: relative;
   z-index: 10;
-  margin-top: -32px;
-  margin-bottom: 12px;
+  margin-top: 8px;
+  margin-bottom: 18px;
 }
 
 .home-notice-bar {
   position: relative;
   overflow: hidden;
   border-radius: 16px;
-  background: linear-gradient(110deg, #1b6fe0, #2b86f0 45%, #21c6e8);
+  background: linear-gradient(115deg, #1B3A40 0%, #245B63 62%, #2B6D68 100%);
   display: flex;
   align-items: center;
   gap: 18px;
   padding: 16px 24px;
-  box-shadow: 0 16px 36px -18px rgba(27, 98, 214, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 32px -18px rgba(24, 28, 32, 0.34);
 
   &:after {
     content: "";
@@ -1581,7 +1582,7 @@ onUnmounted(() => {
   }
 
   &:hover {
-    background: #f0f7ff;
+    background: #ECEAE3;
     svg { transform: translateX(3px); }
   }
 }
@@ -1672,7 +1673,7 @@ onUnmounted(() => {
     position: absolute;
     top: 0; left: -60%;
     width: 50%; height: 100%;
-    background: linear-gradient(100deg, transparent, rgba(33, 198, 232, 0.16), transparent);
+    background: linear-gradient(100deg, transparent, rgba(36, 91, 99, 0.16), transparent);
     transform: skew(-18deg);
     transition: left 0.55s ease;
     pointer-events: none;
@@ -1681,7 +1682,7 @@ onUnmounted(() => {
   &:hover {
     transform: translateY(-5px);
     box-shadow: var(--shadow);
-    border-color: rgba(43, 134, 240, 0.4);
+    border-color: rgba(36, 91, 99, 0.4);
 
     &:after {
       left: 130%;
@@ -1790,11 +1791,11 @@ onUnmounted(() => {
 
       &.bloom {
         background: #ede9fe;
-        color: #7c3aed;
+        color: #4A6572;
       }
       &.capstone {
         background: #fef3c7;
-        color: #d97706;
+        color: #A96E24;
       }
       &.stage-tag {
         background: var(--sky-2);
@@ -1855,7 +1856,7 @@ onUnmounted(() => {
     gap: 6px;
 
     .track-price {
-      color: #ef4444;
+      color: #B4413C;
       font-size: 16px;
     }
     .track-price-free {
@@ -1939,7 +1940,7 @@ onUnmounted(() => {
 
   &:hover {
     transform: translateY(-4px);
-    border-color: rgba(43, 134, 240, 0.4);
+    border-color: rgba(36, 91, 99, 0.4);
     box-shadow: var(--shadow);
   }
 
@@ -1957,7 +1958,7 @@ onUnmounted(() => {
     align-items: center;
     justify-content: center;
     margin-bottom: 16px;
-    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+    box-shadow: 0 2px 8px rgba(36, 91, 99, 0.12);
   }
 
   h4 {

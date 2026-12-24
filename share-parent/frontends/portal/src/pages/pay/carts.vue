@@ -224,7 +224,7 @@ onMounted(loadCart)
 
 <style scoped>
 .cart-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }
@@ -402,7 +402,7 @@ onMounted(loadCart)
 }
 
 .total-count .count {
-  color: #409eff;
+  color: #245B63;
   font-weight: 600;
 }
 
@@ -429,20 +429,20 @@ onMounted(loadCart)
   font-size: 15px;
   font-weight: 600;
   border-radius: 6px;
-  background: #2563EB;
-  border-color: #2563EB;
+  background: #245B63;
+  border-color: #245B63;
   transition: all 0.2s;
 }
 
 .checkout-btn:hover {
-  background: #1D4ED8;
-  border-color: #1D4ED8;
+  background: #1B464C;
+  border-color: #1B464C;
 }
 
 /* 空购物车 */
 .empty-cart {
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   padding: 80px 0;
   text-align: center;

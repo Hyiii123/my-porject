@@ -68,7 +68,7 @@
         v-if="props.status !== 1"
       >
         <template #default="scope">
-          <span class="tabular-nums ft-wt-600" style="color: #F59E0B;">{{ Number(scope.row.score / 10).toFixed(1) }} 分</span>
+          <span class="tabular-nums ft-wt-600" style="color: #A96E24;">{{ Number(scope.row.score / 10).toFixed(1) }} 分</span>
         </template>
       </el-table-column>
       <el-table-column

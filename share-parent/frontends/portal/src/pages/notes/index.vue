@@ -195,7 +195,7 @@ onMounted(async () => {
 
 <style scoped>
 .notes-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }
@@ -235,7 +235,7 @@ onMounted(async () => {
 }
 
 .note-card:hover {
-  background: #ecf5ff;
+  background: #E6EFEF;
 }
 
 .note-header {
@@ -270,7 +270,7 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #409eff;
+  color: #245B63;
   margin-bottom: 12px;
 }
 

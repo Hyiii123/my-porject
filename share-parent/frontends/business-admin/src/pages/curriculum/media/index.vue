@@ -73,7 +73,7 @@
           <template #default="{ row }">
             <div class="media-info">
               <div class="media-cover">
-                <el-icon :size="32" color="#409eff"><VideoPlay /></el-icon>
+                <el-icon :size="32" color="#245B63"><VideoPlay /></el-icon>
               </div>
               <div class="media-detail">
                 <div class="media-name">{{ row.name }}</div>
@@ -120,7 +120,7 @@
         </el-table-column>
         <el-table-column prop="uploadTime" label="上传时间" width="170" align="center">
           <template #default="{ row }">
-            <span class="tabular-nums" style="color: #64748B; font-size: 12.5px;">{{ formatDateTime(row.uploadTime) }}</span>
+            <span class="tabular-nums" style="color: #5B6470; font-size: 12.5px;">{{ formatDateTime(row.uploadTime) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
@@ -931,7 +931,7 @@ onMounted(() => {
 .media-cover {
   width: 64px;
   height: 36px;
-  background: #f5f7fa;
+  background: #F4F3EF;
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -967,10 +967,10 @@ onMounted(() => {
 }
 
 .course-badge {
-  color: #1d4ed8;
+  color: #1B464C;
   font-weight: 500;
   font-size: 13px;
-  background: #eff6ff;
+  background: #E6EFEF;
   padding: 2px 8px;
   border-radius: 4px;
   display: inline-block;

@@ -90,7 +90,7 @@ const goDetails = id => {
   }
 
   &:hover {
-    border-color: rgba(43, 134, 240, 0.4);
+    border-color: rgba(36, 91, 99, 0.4);
     box-shadow: var(--shadow);
     transform: translateY(-4px);
 
@@ -110,7 +110,7 @@ const goDetails = id => {
     height: 156px;
     position: relative;
     overflow: hidden;
-    background: #F1F5F9;
+    background: #ECEAE3;
 
     .cover-img {
       width: 100%;
@@ -144,7 +144,7 @@ const goDetails = id => {
       font-size: 14px;
       font-weight: 600;
       line-height: 1.45;
-      color: #0F172A;
+      color: #1D232A;
       margin-bottom: 8px;
       height: 40px;
       display: -webkit-box;
@@ -166,7 +166,7 @@ const goDetails = id => {
       align-items: center;
       gap: 8px;
       font-size: 12px;
-      color: #64748B;
+      color: #5B6470;
       margin-bottom: 12px;
 
       .teacher {
@@ -182,7 +182,7 @@ const goDetails = id => {
           content: '•';
           position: absolute;
           left: 0;
-          color: #CBD5E1;
+          color: #CEC9BE;
         }
       }
     }
@@ -193,18 +193,18 @@ const goDetails = id => {
       justify-content: space-between;
       margin-top: auto;
       padding-top: 10px;
-      border-top: 1px solid #F1F5F9;
+      border-top: 1px solid #ECEAE3;
 
       .learners {
         font-size: 12px;
-        color: #94A3B8;
+        color: #6C7582;
       }
 
       .price-wrapper {
         .price {
           font-size: 16px;
           font-weight: 700;
-          color: #DC2626;
+          color: #B4413C;
           small {
             font-size: 12px;
             font-weight: 600;
@@ -214,8 +214,8 @@ const goDetails = id => {
         .price-free {
           font-size: 13px;
           font-weight: 600;
-          color: #059669;
-          background: #ECFDF5;
+          color: #2E7D5B;
+          background: #E8F2ED;
           padding: 2px 8px;
           border-radius: 4px;
         }

@@ -260,7 +260,7 @@ const handleTagClick = (tag, parentItem) => {
     font-size: 11px;
     font-weight: 600;
     color: var(--azure);
-    background: rgba(30, 137, 241, 0.1);
+    background: rgba(36, 91, 99, 0.1);
     padding: 2px 8px;
     border-radius: 10px;
   }
@@ -323,7 +323,7 @@ const handleTagClick = (tag, parentItem) => {
 
     .cat-arrow {
       font-size: 18px;
-      color: #94a3b8;
+      color: #6C7582;
       font-weight: 300;
       transition: all 0.2s;
     }
@@ -345,7 +345,7 @@ const handleTagClick = (tag, parentItem) => {
 
       &:hover {
         color: var(--azure);
-        background: rgba(30, 137, 241, 0.12);
+        background: rgba(36, 91, 99, 0.12);
       }
     }
   }

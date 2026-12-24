@@ -129,10 +129,10 @@ const formRef = ref(null)
 const formData = reactive({ id: null, name: '', parentId: '0', description: '', sort: 1 })
 const formRules = { name: [{ required: true, message: '请输入分类名称', trigger: 'blur' }] }
 const gradients = [
-  '#2563eb',
-  '#0284c7',
+  '#245B63',
+  '#245B63',
   '#0d9488',
-  '#4f46e5'
+  '#4A6572'
 ]
 
 const flatten = (items, level = 1) => (items || []).flatMap(item => [

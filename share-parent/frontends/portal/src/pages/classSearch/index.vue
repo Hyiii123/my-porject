@@ -280,7 +280,7 @@ onMounted(loadCategories)
 
 <style scoped>
 .search-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
 }
 
@@ -308,7 +308,7 @@ onMounted(loadCategories)
 
 .search-box :deep(.el-input__wrapper) {
   border-radius: 8px 0 0 8px !important;
-  border: 1px solid #E2E8F0 !important;
+  border: 1px solid #E0DDD5 !important;
   border-right: none !important;
   box-shadow: none !important;
   padding: 0 16px;
@@ -317,19 +317,19 @@ onMounted(loadCategories)
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 
   &:hover {
-    border-color: #CBD5E1 !important;
+    border-color: #CEC9BE !important;
   }
 
   &.is-focus {
-    border-color: #2563EB !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+    border-color: #245B63 !important;
+    box-shadow: 0 0 0 3px rgba(36, 91, 99, 0.12) !important;
     z-index: 1;
   }
 }
 
 .search-box :deep(.el-input-group__append) {
-  background-color: #2563EB !important;
-  border: 1px solid #2563EB !important;
+  background-color: #245B63 !important;
+  border: 1px solid #245B63 !important;
   border-left: none !important;
   border-radius: 0 8px 8px 0 !important;
   padding: 0 !important;
@@ -344,7 +344,7 @@ onMounted(loadCategories)
   min-height: 42px;
   border: none !important;
   border-radius: 0 !important;
-  background-color: #2563EB !important;
+  background-color: #245B63 !important;
   color: #FFFFFF !important;
   padding: 0 24px !important;
   font-weight: 500;
@@ -357,11 +357,11 @@ onMounted(loadCategories)
   transition: background-color 0.2s ease;
 
   &:hover {
-    background-color: #1D4ED8 !important;
+    background-color: #1B464C !important;
   }
 
   &:active {
-    background-color: #1E40AF !important;
+    background-color: #163A3F !important;
   }
 }
 
@@ -373,7 +373,7 @@ onMounted(loadCategories)
 }
 
 .search-stats .count {
-  color: #409eff;
+  color: #245B63;
   font-weight: 600;
 }
 
@@ -419,13 +419,13 @@ onMounted(loadCategories)
 }
 
 .filter-item:hover {
-  color: #409eff;
-  background: #ecf5ff;
+  color: #245B63;
+  background: #E6EFEF;
 }
 
 .filter-item.active {
   color: #fff;
-  background: #409eff;
+  background: #245B63;
 }
 
 /* 结果区域 */
@@ -456,12 +456,12 @@ onMounted(loadCategories)
 }
 
 .sort-item:hover {
-  color: #409eff;
+  color: #245B63;
 }
 
 .sort-item.active {
-  color: #409eff;
-  border-bottom-color: #409eff;
+  color: #245B63;
+  border-bottom-color: #245B63;
 }
 
 .result-count {

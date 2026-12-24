@@ -5,9 +5,9 @@
     <section class="ask-hero">
       <div class="hero-glow"></div>
       <div class="home-wrap hero-content">
-        <div class="home-eyebrow">
+        <div class="home-eyebrow" style="display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:600;letter-spacing:0.06em;">
           <span class="idx">01</span>
-          <span class="bar"></span>
+          <span class="bar" style="display:inline-block;width:18px;height:1.5px;background:var(--accent-line);"></span>
           <span>INTERACTIVE Q&A & PEER LEARNING</span>
         </div>
         <h1 class="hero-title">技术问答社区 · <span class="accent">产学研协同互助</span></h1>
@@ -456,18 +456,16 @@ onMounted(() => {
 .ask-hero {
   position: relative;
   overflow: hidden;
-  padding: 48px 0 36px;
-  background: radial-gradient(60% 80% at 50% 0%, rgba(33, 198, 232, 0.14), transparent 60%),
-              radial-gradient(50% 70% at 5% 100%, rgba(43, 134, 240, 0.12), transparent 60%),
-              linear-gradient(135deg, #eaf4ff, #d6eaff 55%, #c8e0ff);
+  padding: 44px 0 34px;
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
 
   .hero-glow {
     position: absolute;
     width: 600px;
-    height: 300px;
-    background: radial-gradient(ellipse, rgba(56, 182, 255, 0.3), transparent 65%);
-    top: 50%; left: 50%;
+    height: 280px;
+    background: radial-gradient(ellipse, rgba(36, 91, 99, 0.08), transparent 68%);
+    top: 40%; left: 72%;
     transform: translate(-50%, -50%);
     pointer-events: none;
   }
@@ -509,28 +507,29 @@ onMounted(() => {
     :deep(.el-input__wrapper) {
       border-radius: 12px;
       background: #fff;
-      box-shadow: 0 4px 16px rgba(30, 137, 241, 0.08);
+      box-shadow: 0 4px 16px rgba(36, 91, 99, 0.08);
       border: 1px solid var(--line);
     }
   }
 
   .iaic-btn-primary {
-    padding: 0 28px;
+    padding: 0 26px;
     height: 40px;
-    border-radius: 20px;
-    background: linear-gradient(90deg, #38b6ff, #2a8fff);
-    color: #fff;
-    font-size: 14.5px;
-    font-weight: 700;
-    border: none;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #F8F7F3;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid var(--accent);
     cursor: pointer;
-    box-shadow: 0 4px 14px rgba(42, 143, 255, 0.35);
-    transition: all 0.2s;
+    box-shadow: 0 6px 16px -6px rgba(36, 91, 99, 0.42);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
     white-space: nowrap;
 
     &:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 18px rgba(42, 143, 255, 0.5);
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px -6px rgba(36, 91, 99, 0.48);
     }
   }
 }
@@ -576,7 +575,7 @@ onMounted(() => {
     &.active {
       background: var(--azure);
       color: #fff;
-      box-shadow: 0 2px 8px rgba(30, 137, 241, 0.3);
+      box-shadow: 0 2px 8px rgba(36, 91, 99, 0.3);
     }
   }
 }
@@ -618,7 +617,7 @@ onMounted(() => {
 
   &:hover {
     transform: translateY(-3px);
-    border-color: rgba(43, 134, 240, 0.4);
+    border-color: rgba(36, 91, 99, 0.4);
     box-shadow: var(--shadow);
     .corner { opacity: 0.7; }
     .q-title { color: var(--azure); }
@@ -818,8 +817,8 @@ onMounted(() => {
         align-items: center;
         justify-content: center;
 
-        &.r1 { background: #fef3c7; color: #d97706; }
-        &.r2 { background: #f1f5f9; color: #475569; }
+        &.r1 { background: #fef3c7; color: #A96E24; }
+        &.r2 { background: #ECEAE3; color: #4F5965; }
         &.r3 { background: #ffedd5; color: #c2410c; }
       }
 

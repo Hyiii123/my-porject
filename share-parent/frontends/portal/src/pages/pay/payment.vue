@@ -8,7 +8,7 @@
         <el-card class="order-card" shadow="hover">
           <div class="order-info">
             <div class="order-status">
-              <el-icon :size="48" color="#409eff"><WalletFilled /></el-icon>
+              <el-icon :size="48" color="#245B63"><WalletFilled /></el-icon>
               <div>
                 <h3>订单待支付</h3>
                 <p v-if="order.orderNo">订单号：{{ order.orderNo }}</p>
@@ -39,7 +39,7 @@
                 <span>{{ method.icon }}</span>
               </div>
               <span class="method-name">{{ method.name }}</span>
-              <el-icon v-if="selectedMethod === method.id" class="check-icon" color="#409eff"><SuccessFilled /></el-icon>
+              <el-icon v-if="selectedMethod === method.id" class="check-icon" color="#245B63"><SuccessFilled /></el-icon>
             </div>
           </div>
         </el-card>
@@ -257,7 +257,7 @@ onUnmounted(() => {
 
 <style scoped>
 .payment-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }
@@ -340,8 +340,8 @@ onUnmounted(() => {
 }
 
 .payment-method.active {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: #245B63;
+  background: #E6EFEF;
 }
 
 .method-icon {
@@ -403,7 +403,7 @@ onUnmounted(() => {
 }
 
 .qrcode-tip .highlight {
-  color: #409eff;
+  color: #245B63;
   font-weight: 600;
 }
 

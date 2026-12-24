@@ -297,7 +297,7 @@ header {
       align-items: center;
       text-decoration: none;
       .user-name {
-        color: #0F172A;
+        color: #1D232A;
         font-weight: 600;
         font-size: 13.5px;
       }
@@ -308,11 +308,11 @@ header {
       border-radius: 50%;
       margin-right: 8px;
       object-fit: cover;
-      border: 1px solid #E2E8F0;
+      border: 1px solid #E0DDD5;
     }
     .vline {
       margin: 0 14px;
-      background: #E2E8F0;
+      background: #E0DDD5;
       width: 1px;
       height: 16px;
     }
@@ -323,7 +323,7 @@ header {
       display: flex;
       align-items: center;
       transition: background 0.2s;
-      &:hover { background: #F1F5F9; }
+      &:hover { background: #ECEAE3; }
     }
   }
 }
@@ -360,18 +360,18 @@ header {
         .item-title {
           font-size: 14px;
           font-weight: 600;
-          color: #0F172A;
+          color: #1D232A;
         }
         .item-desc {
           font-size: 12px;
-          color: #64748B;
+          color: #5B6470;
           margin-top: 2px;
         }
       }
 
       .jump-hint {
         font-size: 12px;
-        color: #94A3B8;
+        color: #6C7582;
         font-weight: 500;
       }
     }

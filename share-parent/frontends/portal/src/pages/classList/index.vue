@@ -84,7 +84,7 @@
           :title="`🎯 检索与分类结果 · ${currentCategoryName} ${searchKeyword} (共 ${filteredCourses.length} 门课程)`"
           :data="filteredCourses"
         ></OpenClass>
-        <div v-if="filteredCourses.length === 0" class="empty-search-fallback" style="text-align: center; padding: 48px 0; color: #64748b;">
+        <div v-if="filteredCourses.length === 0" class="empty-search-fallback" style="text-align: center; padding: 48px 0; color: #5B6470;">
           <p style="font-size: 15px; margin-bottom: 12px;">暂未匹配到完全一致的专属课程，已为您推荐全站热门实战好课</p>
           <el-button type="primary" size="small" @click="resetFilters">重置并浏览全部课程</el-button>
         </div>
@@ -407,7 +407,7 @@ onMounted(() => {
       background: var(--grad);
       color: #fff;
       font-weight: 700;
-      box-shadow: 0 4px 12px rgba(30, 137, 241, 0.35);
+      box-shadow: 0 4px 12px rgba(36, 91, 99, 0.35);
     }
   }
 }

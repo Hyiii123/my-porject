@@ -7,7 +7,7 @@
             overflow: hidden;
         }
         .avatar-uploader .el-upload:hover {
-            border-color: #409EFF;
+            border-color: #245B63;
         }
         .avatar-uploader-icon {
             font-size: 28px;
@@ -44,11 +44,11 @@
             border-radius: 100px;
             display: block;
             object-fit: cover;
-            border: 2px solid #E2E8F0;
+            border: 2px solid #E0DDD5;
             transition: all 0.2s ease;
 
             &.avatar-default {
-                background-color: #F1F5F9;
+                background-color: #ECEAE3;
             }
         }
         .el-upload{
@@ -72,7 +72,7 @@
             line-height: 40px;
             text-align: center;
             border-radius: 6px;
-            background: #2563EB;
+            background: #245B63;
             color: #FFFFFF;
             font-size: 14px;
             font-weight: 500;
@@ -81,12 +81,12 @@
             transition: all 0.2s ease;
 
             &:hover {
-                background: #1D4ED8;
-                box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+                background: #1B464C;
+                box-shadow: 0 4px 12px rgba(36, 91, 99, 0.25);
             }
 
             &:active {
-                background: #1E40AF;
+                background: #163A3F;
                 transform: translateY(1px);
             }
 
@@ -105,21 +105,21 @@
 
             &.line-danger {
                 .danger-title {
-                    color: #DC2626;
+                    color: #B4413C;
                     font-weight: 600;
                 }
                 .danger-tip {
-                    color: #94A3B8;
+                    color: #6C7582;
                     font-size: 13px;
                     margin-left: 10px;
                 }
                 .bt-danger {
-                    color: #EF4444;
+                    color: #B4413C;
                     cursor: pointer;
                     font-weight: 500;
                     transition: color 0.2s;
                     &:hover {
-                        color: #DC2626;
+                        color: #B4413C;
                         text-decoration: underline;
                     }
                 }

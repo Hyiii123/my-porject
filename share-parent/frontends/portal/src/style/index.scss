@@ -20,6 +20,25 @@ html, body {
 ::-webkit-scrollbar-track { background: var(--bg); }
 ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
 
+.home-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.06em;
+
+  .bar {
+    display: inline-block;
+    width: 18px;
+    height: 1.5px;
+    background: var(--accent-line);
+    border-radius: 2px;
+  }
+}
+
 ul, dl, li, dd, dt {
   margin: 0;
   padding: 0;
@@ -85,11 +104,11 @@ a {
   text-align: center;
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 1px 2px rgba(36, 91, 99, 0.1);
 
   &:hover {
     background-color: var(--color-hover);
-    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+    box-shadow: 0 2px 4px rgba(36, 91, 99, 0.2);
   }
   &:active {
     background-color: var(--color-active);
@@ -98,29 +117,29 @@ a {
 
 .bt-grey {
   color: var(--color-font1);
-  background: #F1F5F9;
-  border-color: #E2E8F0;
+  background: #ECEAE3;
+  border-color: #E0DDD5;
   box-shadow: none;
   &:hover {
     color: var(--color-main);
-    background-color: #E2E8F0;
+    background-color: #E0DDD5;
   }
   &:active {
-    background-color: #CBD5E1;
+    background-color: #CEC9BE;
   }
 }
 
 .bt-grey1 {
   color: var(--color-font2);
-  background: #F8FAFC;
-  border-color: #E2E8F0;
+  background: #F8F7F3;
+  border-color: #E0DDD5;
   box-shadow: none;
   &:hover {
-    background-color: #F1F5F9;
+    background-color: #ECEAE3;
     color: var(--color-font1);
   }
   &:active {
-    background-color: #E2E8F0;
+    background-color: #E0DDD5;
   }
 }
 
@@ -133,16 +152,16 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   background: #fff;
   transition: all 0.2s ease;
   &:hover {
     color: var(--color-main);
     border-color: var(--color-main);
-    background-color: #EFF6FF;
+    background-color: #E6EFEF;
   }
   &:active {
-    background-color: #DBEAFE;
+    background-color: #E6EFEF;
   }
 }
 
@@ -181,17 +200,17 @@ a {
 .bt-wt {
   color: var(--color-font1);
   background: var(--color-white);
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   border-radius: 6px;
   padding: 6px 18px;
   cursor: pointer;
   transition: all 0.2s ease;
   &:hover {
-    background-color: #F8FAFC;
-    border-color: #CBD5E1;
+    background-color: #F8F7F3;
+    border-color: #CEC9BE;
   }
   &:active {
-    background-color: #F1F5F9;
+    background-color: #ECEAE3;
   }
 }
 
@@ -200,13 +219,13 @@ a {
 }
 
 .bt-dis {
-  background: #E2E8F0 !important;
-  color: #94A3B8 !important;
-  border-color: #E2E8F0 !important;
+  background: #E0DDD5 !important;
+  color: #6C7582 !important;
+  border-color: #E0DDD5 !important;
   cursor: not-allowed !important;
   box-shadow: none !important;
   &:hover, &:active {
-    background: #E2E8F0 !important;
+    background: #E0DDD5 !important;
   }
 }
 
@@ -352,12 +371,12 @@ a {
 // 现代卡片规范 (克制边框与柔和微阴影)
 .saas-card {
   background: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   box-shadow: var(--shadow-subtle);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
   &:hover {
-    border-color: #CBD5E1;
+    border-color: #CEC9BE;
     box-shadow: var(--shadow-hover);
   }
 }

@@ -467,7 +467,7 @@ onUnmounted(() => {
   justify-content: center;
   padding: 8px 18px;
   border-radius: 8px;
-  background: #0f172a;
+  background: #1D232A;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
@@ -476,7 +476,7 @@ onUnmounted(() => {
   transition: all 0.2s;
 
   &:hover {
-    background: #1e293b;
+    background: #242C34;
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
     transform: translateY(-1px);
   }

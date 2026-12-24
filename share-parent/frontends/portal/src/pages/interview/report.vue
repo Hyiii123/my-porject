@@ -538,7 +538,7 @@ onMounted(() => {
 
 .back-link {
   font-size: 14px;
-  color: #475569;
+  color: #4F5965;
 }
 
 .report-actions {
@@ -559,19 +559,19 @@ onMounted(() => {
 }
 
 .offer-strong {
-  background: linear-gradient(135deg, #064e3b 0%, #047857 50%, #059669 100%);
+  background: linear-gradient(135deg, #064e3b 0%, #047857 50%, #2E7D5B 100%);
 }
 
 .offer-hire {
-  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 50%, #2563eb 100%);
+  background: linear-gradient(135deg, #1e3a8a 0%, #1B464C 50%, #245B63 100%);
 }
 
 .offer-weak {
-  background: linear-gradient(135deg, #78350f 0%, #b45309 50%, #d97706 100%);
+  background: linear-gradient(135deg, #78350f 0%, #b45309 50%, #A96E24 100%);
 }
 
 .offer-reject {
-  background: linear-gradient(135deg, #334155 0%, #475569 100%);
+  background: linear-gradient(135deg, #3A444F 0%, #4F5965 100%);
 }
 
 .offer-tag {
@@ -656,12 +656,12 @@ onMounted(() => {
 .header-title {
   font-size: 16px;
   font-weight: 600;
-  color: #1e293b;
+  color: #242C34;
 }
 
 .header-sub {
   font-size: 12px;
-  color: #94a3b8;
+  color: #6C7582;
 }
 
 /* 雷达图 */
@@ -680,31 +680,31 @@ onMounted(() => {
 
 .radar-grid-polygon {
   fill: none;
-  stroke: #e2e8f0;
+  stroke: #E0DDD5;
   stroke-width: 1;
 }
 
 .radar-axis-line {
-  stroke: #cbd5e1;
+  stroke: #CEC9BE;
   stroke-width: 1;
   stroke-dasharray: 2 2;
 }
 
 .radar-data-polygon {
-  fill: rgba(37, 99, 235, 0.25);
-  stroke: #2563eb;
+  fill: rgba(36, 91, 99, 0.25);
+  stroke: #245B63;
   stroke-width: 2;
 }
 
 .radar-point-circle {
-  fill: #1d4ed8;
+  fill: #1B464C;
   stroke: #fff;
   stroke-width: 1.5;
 }
 
 .radar-label {
   font-size: 11px;
-  fill: #475569;
+  fill: #4F5965;
   font-weight: 500;
 }
 
@@ -717,7 +717,7 @@ onMounted(() => {
 
 .overall-text {
   font-size: 14px;
-  color: #334155;
+  color: #3A444F;
   line-height: 1.7;
 }
 
@@ -728,12 +728,12 @@ onMounted(() => {
 
 .diagnostic-box.strengths {
   background: #f0fdf4;
-  border-left: 4px solid #16a34a;
+  border-left: 4px solid #2E7D5B;
 }
 
 .diagnostic-box.weaknesses {
   background: #fef2f2;
-  border-left: 4px solid #dc2626;
+  border-left: 4px solid #B4413C;
 }
 
 .diag-title {
@@ -762,14 +762,14 @@ onMounted(() => {
 }
 
 .speech-content {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #F8F7F3;
+  border: 1px solid #E0DDD5;
   border-radius: 8px;
   padding: 16px;
   font-family: inherit;
   font-size: 13px;
   line-height: 1.7;
-  color: #1e293b;
+  color: #242C34;
   white-space: pre-wrap;
   margin: 0;
 }
@@ -781,23 +781,23 @@ onMounted(() => {
 }
 
 .course-card {
-  border: 1px solid #e2e8f0;
+  border: 1px solid #E0DDD5;
   border-radius: 10px;
   padding: 16px;
-  background: #f8fafc;
+  background: #F8F7F3;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .course-card:hover {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #245B63;
+  background: #E6EFEF;
   transform: translateY(-2px);
 }
 
 .course-badge {
   font-size: 11px;
-  color: #2563eb;
+  color: #245B63;
   font-weight: 600;
   margin-bottom: 6px;
 }
@@ -805,7 +805,7 @@ onMounted(() => {
 .course-name {
   font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
+  color: #242C34;
   margin-bottom: 12px;
 }
 
@@ -817,7 +817,7 @@ onMounted(() => {
 
 .course-footer .tag {
   font-size: 11px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 /* 逐轮实录 */
@@ -831,13 +831,13 @@ onMounted(() => {
 .turn-dimension {
   font-weight: 600;
   font-size: 13px;
-  color: #334155;
+  color: #3A444F;
 }
 
 .turn-score {
   margin-left: auto;
   font-size: 13px;
-  color: #64748b;
+  color: #5B6470;
 }
 
 .turn-score b {
@@ -849,7 +849,7 @@ onMounted(() => {
   flex-direction: column;
   gap: 10px;
   padding: 12px 16px;
-  background: #f8fafc;
+  background: #F8F7F3;
   border-radius: 8px;
 }
 
@@ -862,12 +862,12 @@ onMounted(() => {
 
 .turn-detail-box .label {
   font-weight: 700;
-  color: #475569;
+  color: #4F5965;
 }
 
-.turn-detail-box .text.q { color: #0f172a; font-weight: 500; }
-.turn-detail-box .text.a { color: #2563eb; }
-.turn-detail-box .text.f { color: #475569; background: #fff; padding: 8px 12px; border-radius: 6px; border: 1px dashed #cbd5e1; }
+.turn-detail-box .text.q { color: #1D232A; font-weight: 500; }
+.turn-detail-box .text.a { color: #245B63; }
+.turn-detail-box .text.f { color: #4F5965; background: #fff; padding: 8px 12px; border-radius: 6px; border: 1px dashed #CEC9BE; }
 
 .turn-detail-box .standard-ref-row {
   margin-top: 6px;
@@ -878,7 +878,7 @@ onMounted(() => {
 }
 
 .turn-detail-box .ref-label {
-  color: #059669;
+  color: #2E7D5B;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -979,7 +979,7 @@ onMounted(() => {
 .taffy-quote {
   font-size: 13px;
   line-height: 1.6;
-  color: #e2e8f0;
+  color: #E0DDD5;
   font-style: italic;
 }
 

@@ -95,7 +95,7 @@
             </div>
             <div class="rule-item">
               <div class="rule-icon">
-                <el-icon :size="24" color="#409eff"><Reading /></el-icon>
+                <el-icon :size="24" color="#245B63"><Reading /></el-icon>
               </div>
               <div class="rule-info">
                 <div class="rule-title">学习课程</div>
@@ -215,7 +215,7 @@ onMounted(async () => {
 
 <style scoped>
 .points-container {
-  background: #f5f7fa;
+  background: #F4F3EF;
   min-height: 100vh;
   padding: 30px 0;
 }
@@ -379,7 +379,7 @@ onMounted(async () => {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: #f5f7fa;
+  background: #F4F3EF;
   display: flex;
   align-items: center;
   justify-content: center;
