@@ -1,10 +1,9 @@
 <template>
   <div class="login-container">
-    <!-- 径向呼吸发光体与浮动光斑粒子 -->
-    <div class="login-glow"></div>
-    <div class="login-particles">
-      <span></span><span></span><span></span><span></span><span></span>
-      <span></span><span></span><span></span>
+    <!-- 宣纸柔白微点阵背景 -->
+    <div class="ambient-layer" aria-hidden="true">
+      <div class="ambient-grid"></div>
+      <div class="ambient-glow"></div>
     </div>
 
     <!-- 登录主卡片 -->
@@ -180,84 +179,38 @@ const handleForgot = () => {
   position: relative;
   overflow: hidden;
   padding: 32px 16px;
-  background: radial-gradient(60% 80% at 50% 0%, rgba(33, 198, 232, 0.14), transparent 60%),
-              radial-gradient(50% 70% at 5% 100%, rgba(43, 134, 240, 0.12), transparent 60%),
-              linear-gradient(135deg, #eaf4ff, #d6eaff 55%, #c8e0ff);
-  font-family: var(--cn);
-
-  &:before {
-    content: "";
-    position: absolute;
-    top: 0; right: 0; bottom: 0; left: 0;
-    background-image: linear-gradient(rgba(42, 143, 255, 0.07) 1px, transparent 1px),
-                      linear-gradient(90deg, rgba(42, 143, 255, 0.07) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(ellipse at center, #000 35%, transparent 85%);
-    -webkit-mask-image: radial-gradient(ellipse at center, #000 35%, transparent 85%);
-    pointer-events: none;
-  }
-}
-
-.login-glow {
-  position: absolute;
-  width: 800px;
-  height: 500px;
-  background: radial-gradient(ellipse, rgba(56, 182, 255, 0.35), transparent 65%);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  animation: pulseGlow 5s ease-in-out infinite;
-}
-
-.login-particles {
-  position: absolute;
-  top: 0; right: 0; bottom: 0; left: 0;
-  pointer-events: none;
-  overflow: hidden;
-
-  span {
-    position: absolute;
-    bottom: -10px;
-    background: #38b6ff;
-    border-radius: 50%;
-    box-shadow: 0 0 10px #38b6ff, 0 0 18px rgba(56, 182, 255, 0.6);
-    animation: floatUp linear infinite;
-    opacity: 0.7;
-
-    &:nth-child(1) { left: 12%; width: 5px; height: 5px; animation-duration: 11s; animation-delay: 0s; }
-    &:nth-child(2) { left: 25%; width: 6px; height: 6px; animation-duration: 14s; animation-delay: 2s; }
-    &:nth-child(3) { left: 40%; width: 4px; height: 4px; animation-duration: 12s; animation-delay: 4s; }
-    &:nth-child(4) { left: 55%; width: 6px; height: 6px; animation-duration: 16s; animation-delay: 1s; }
-    &:nth-child(5) { left: 70%; width: 4px; height: 4px; animation-duration: 10s; animation-delay: 3s; }
-    &:nth-child(6) { left: 85%; width: 5px; height: 5px; animation-duration: 13s; animation-delay: 5s; }
-    &:nth-child(7) { left: 92%; width: 6px; height: 6px; animation-duration: 15s; animation-delay: 2s; }
-    &:nth-child(8) { left: 48%; width: 4px; height: 4px; animation-duration: 9s; animation-delay: 6s; }
-  }
+  background: var(--bg);
+  font-family: var(--display);
 }
 
 .login-card {
   position: relative;
   width: 440px;
   max-width: 100%;
-  background: #FFFFFF;
-  border-radius: 20px;
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 22px;
+  border: 1px solid var(--line-strong);
   padding: 40px 36px 32px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: inset 0 1px 0 var(--specular), 0 18px 42px -18px rgba(24, 28, 32, 0.14);
   z-index: 2;
+  animation: admin-login-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 
   .corner {
     position: absolute;
     width: 14px;
     height: 14px;
-    border: 2px solid var(--cyan);
-    opacity: 0.75;
+    border: 1.5px solid var(--accent-line);
+    opacity: 0.9;
     pointer-events: none;
 
-    &.c1 { top: 12px; left: 12px; border-right: none; border-bottom: none; }
-    &.c2 { bottom: 12px; right: 12px; border-left: none; border-top: none; }
+    &.c1 { top: 14px; left: 14px; border-right: none; border-bottom: none; border-top-left-radius: 6px; }
+    &.c2 { bottom: 14px; right: 14px; border-left: none; border-top: none; border-bottom-right-radius: 6px; }
   }
+}
+
+@keyframes admin-login-rise {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 .login-header {
@@ -266,42 +219,39 @@ const handleForgot = () => {
 }
 
 .logo-box {
-  width: 52px;
-  height: 52px;
-  background: var(--grad);
-  border-radius: 14px;
+  width: 50px;
+  height: 50px;
+  background: var(--accent);
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 14px;
-  box-shadow: 0 4px 14px rgba(33, 198, 232, 0.4);
+  box-shadow: 0 6px 16px rgba(36, 91, 99, 0.24);
 }
 
 .logo-text {
-  color: #ffffff;
-  font-size: 26px;
-  font-weight: 900;
+  color: #F8F7F3;
+  font-size: 24px;
+  font-weight: 800;
   font-family: var(--display);
 }
 
 .title {
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 21px;
+  font-weight: 700;
   color: var(--ink);
   margin: 0 0 6px 0;
-  letter-spacing: -0.2px;
+  letter-spacing: -0.02em;
 
   .accent {
-    background: var(--grad);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--accent);
   }
 }
 
 .subtitle {
   font-size: 13px;
-  color: var(--slate);
+  color: var(--ink-muted);
   margin: 0;
 }
 
@@ -313,14 +263,14 @@ const handleForgot = () => {
   :deep(.el-input__wrapper) {
     border-radius: 10px;
     border: 1px solid var(--line);
-    background: var(--sky);
+    background: var(--bg);
     box-shadow: none;
-    transition: all 0.2s ease;
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 
     &:hover, &.is-focus {
-      background: #fff;
-      border-color: var(--azure);
-      box-shadow: 0 0 0 1px var(--azure);
+      background: var(--surface);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
   }
 }
@@ -334,58 +284,48 @@ const handleForgot = () => {
 }
 
 .forgot-link {
-  color: var(--azure);
+  color: var(--accent);
   cursor: pointer;
   font-size: 13px;
   transition: color 0.2s;
 
   &:hover {
-    color: var(--blue-deep);
+    color: var(--accent-hover);
   }
 }
 
 .iaic-login-btn {
   width: 100%;
   height: 44px;
-  border-radius: 22px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #fff;
-  background: linear-gradient(90deg, #38b6ff, #2a8fff);
-  border: none;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #F8F7F3;
+  background: var(--accent);
+  border: 1px solid var(--accent);
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(42, 143, 255, 0.4);
-  position: relative;
-  overflow: hidden;
-  transition: all 0.25s ease;
-
-  &:after {
-    content: "";
-    position: absolute;
-    top: 0; left: -75%;
-    width: 50%; height: 100%;
-    background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-    transform: skew(-20deg);
-    animation: shine 3s infinite;
-  }
+  box-shadow: 0 6px 18px -6px rgba(36, 91, 99, 0.45);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 22px rgba(42, 143, 255, 0.55);
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px -6px rgba(36, 91, 99, 0.5);
   }
 
   &:disabled {
     cursor: not-allowed;
     transform: none;
-    background: linear-gradient(90deg, #8b98aa, #6f7d91);
+    background: #8C959E;
+    border-color: #8C959E;
     box-shadow: none;
-    &:after { display: none; }
   }
 }
 
 .footer {
   margin-top: 32px;
-  color: var(--slate-2);
+  color: var(--ink-soft);
   font-size: 12px;
   text-align: center;
   font-family: var(--mono);

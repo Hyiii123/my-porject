@@ -15,8 +15,8 @@
         </div>
       </router-link>
 
-      <!-- 导航主菜单 -->
-      <nav class="home-menu">
+      <!-- 导航主菜单（共享元素滑动胶囊指示器） -->
+      <nav ref="menuRef" class="home-menu">
         <router-link to="/main/index" :class="{ active: route.path === '/main/index' || route.path === '/' }">
           首页
         </router-link>
@@ -136,7 +136,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from "vue";
+import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
 import {
   Search, ShoppingCart, Reading, User, Edit, Star,
   Collection, SwitchButton
@@ -146,10 +146,13 @@ import { ElMessage } from "element-plus";
 
 import { getUserInfo } from "@/api/user.js";
 import { getCarts } from "@/api/order.js";
+import { createSlidingPill } from "@/utils/motion.js";
 import defaultAvatar from "@/assets/images/users/default-avatar.svg?url";
 
 const router = useRouter();
 const route = useRoute();
+const menuRef = ref(null);
+let navPill = null;
 
 const isLoggedIn = ref(false);
 const userInfo = ref({
@@ -259,6 +262,7 @@ const SearchHandle = () => {
 
 watch(() => route.path, () => {
   checkLoginStatus();
+  nextTick(() => navPill && navPill.update(false));
 });
 
 const handleCartUpdated = (e) => {
@@ -272,11 +276,15 @@ const handleCartUpdated = (e) => {
 onMounted(() => {
   checkLoginStatus();
   updateCartCount();
+  if (menuRef.value) {
+    navPill = createSlidingPill(menuRef.value, 'a.active', 'glide-pill');
+  }
   window.addEventListener('user-profile-updated', checkLoginStatus);
   window.addEventListener('cart-updated', handleCartUpdated);
 });
 
 onUnmounted(() => {
+  if (navPill && navPill.destroy) navPill.destroy();
   window.removeEventListener('user-profile-updated', checkLoginStatus);
   window.removeEventListener('cart-updated', handleCartUpdated);
 });
@@ -285,72 +293,55 @@ onUnmounted(() => {
 <style lang="scss" scoped>
 .home-nav {
   position: sticky;
-  top: 0;
+  top: 12px;
   z-index: 100;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   width: 100%;
+  padding: 0 20px;
+  pointer-events: none;
 }
 
 .home-nav-scan-track {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 2px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.home-nav-scan {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  width: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
-  opacity: 0.55;
-  animation: scan 5s linear infinite;
-  pointer-events: none;
+  display: none;
 }
 
 .home-wrap {
-  max-width: 1280px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 0 28px;
+  padding: 0 10px 0 14px;
 }
 
 .home-nav-inner {
+  pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 28px;
-  height: 68px;
+  gap: 20px;
+  height: 56px;
+  border-radius: 999px;
+  background: rgba(252, 252, 250, 0.96);
+  border: 1px solid var(--line-strong);
+  box-shadow: inset 0 1px 0 var(--specular), 0 8px 24px rgba(24, 28, 32, 0.06);
 }
 
 .home-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-shrink: 0;
   text-decoration: none;
 }
 
 .home-brand-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #F8F7F3;
   font-family: var(--display);
   font-weight: 800;
-  font-size: 17px;
+  font-size: 15px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
 }
 
 .home-brand-text {
@@ -358,93 +349,87 @@ onUnmounted(() => {
   flex-direction: column;
   .name {
     font-family: var(--display);
-    font-weight: 800;
-    font-size: 17px;
-    letter-spacing: -0.3px;
-    color: #0f172a;
+    font-weight: 700;
+    font-size: 15.5px;
+    letter-spacing: -0.02em;
+    color: var(--ink);
     line-height: 1.1;
     white-space: nowrap;
   }
   .sub {
-    font-family: var(--mono);
-    font-size: 9.5px;
-    color: #64748b;
-    letter-spacing: 0.06em;
-    margin-top: 2px;
+    display: none;
   }
 }
 
 .home-menu {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 2px;
   flex: 1;
+  justify-content: center;
+
+  :deep(.glide-pill) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(36, 91, 99, 0.16);
+    pointer-events: none;
+    z-index: 0;
+    transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), inline-size 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  }
 
   a {
-    font-size: 14.5px;
-    font-weight: 500;
-    color: #475569;
-    text-decoration: none;
     position: relative;
-    padding: 6px 0;
-    transition: color 0.2s;
-
-    &:after {
-      content: "";
-      position: absolute;
-      left: 0;
-      bottom: -2px;
-      height: 2px;
-      width: 0;
-      background: #2563eb;
-      transition: width 0.25s ease;
-      border-radius: 2px;
-    }
+    z-index: 1;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    text-decoration: none;
+    padding: 7px 14px;
+    border-radius: 999px;
+    transition: color 0.2s ease;
+    white-space: nowrap;
 
     &:hover {
-      color: #0f172a;
-      &:after {
-        width: 100%;
-        background: #0f172a;
-      }
+      color: var(--ink);
     }
 
     &.active {
-      color: #2563eb;
+      color: var(--accent);
       font-weight: 600;
-      &:after {
-        width: 100%;
-        background: #2563eb;
-      }
     }
   }
 }
 
 .home-nav-search {
-  width: 210px;
+  width: 196px;
   .nav-search-input {
     :deep(.el-input__wrapper) {
-      background: #f8fafc;
-      border-radius: 20px;
-      border: 1px solid #e2e8f0;
+      background: var(--bg);
+      border-radius: 999px;
+      border: 1px solid var(--line);
       box-shadow: none;
-      color: #0f172a;
+      color: var(--ink);
       padding-left: 10px;
+      height: 34px;
 
       &:hover, &.is-focus {
-        background: #ffffff;
-        border-color: #cbd5e1;
+        background: var(--surface);
+        border-color: var(--accent-line);
       }
     }
     :deep(.el-input__inner) {
-      color: #0f172a;
+      color: var(--ink);
       font-size: 12.5px;
       &::placeholder {
-        color: #94a3b8;
+        color: var(--ink-soft);
       }
     }
     :deep(.el-icon) {
-      color: #64748b;
+      color: var(--ink-soft);
     }
   }
 }
@@ -452,7 +437,7 @@ onUnmounted(() => {
 .home-nav-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -462,17 +447,17 @@ onUnmounted(() => {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  color: #475569;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 
   &:hover {
-    background: #f1f5f9;
-    color: #0f172a;
-    transform: translateY(-1px);
+    background: var(--surface-2);
+    color: var(--ink);
+    border-color: var(--line);
   }
 }
 
@@ -521,10 +506,10 @@ onUnmounted(() => {
   font-size: 14px;
   font-weight: 600;
   color: #fff;
-  background: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%);
-  border: 2px solid #ffffff;
+  background: var(--accent);
+  border: 2px solid var(--surface);
   overflow: hidden;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 2px 8px rgba(36, 91, 99, 0.22);
 
   .avatar-img {
     width: 100%;
@@ -571,21 +556,22 @@ onUnmounted(() => {
 }
 
 .home-btn-login {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  background: rgba(255, 255, 255, 0.18);
-  padding: 8px 18px;
-  border-radius: 20px;
+  color: #F8F7F3;
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  padding: 7px 16px;
+  border-radius: 999px;
   text-decoration: none;
-  transition: all 0.2s;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
   white-space: nowrap;
 
   &:hover {
-    background: #fff;
-    color: var(--azure);
-    border-color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #F8F7F3;
+    transform: translateY(-1px);
   }
 }
 

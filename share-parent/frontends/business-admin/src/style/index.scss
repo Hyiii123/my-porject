@@ -3,16 +3,19 @@
 
 html,
 body {
-  color: var(--color-font1);
-  background: radial-gradient(1200px 800px at 20% -10%, rgba(33, 198, 232, 0.04), transparent 70%),
-              radial-gradient(1000px 600px at 90% 10%, rgba(43, 134, 240, 0.03), transparent 60%),
-              #F8FAFC !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  background-color: var(--bg) !important;
+  font-family: var(--display);
   font-size: 14px;
   margin: 0;
   padding: 0;
   min-width: 1220px;
+  -webkit-font-smoothing: antialiased;
 }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
 .bd-non {
   border: none !important;
 }
@@ -1598,15 +1601,15 @@ a {
     left: 0;
     right: 0;
     height: 2.5px;
-    background: linear-gradient(90deg, #2563EB, #60A5FA);
-    opacity: 0.9;
+    background: #245B63;
+    opacity: 0.92;
   }
 
-  &:nth-child(1)::before { background: linear-gradient(90deg, #2563EB, #60A5FA) !important; }
-  &:nth-child(2)::before { background: linear-gradient(90deg, #059669, #34D399) !important; }
-  &:nth-child(3)::before { background: linear-gradient(90deg, #D97706, #FBBF24) !important; }
-  &:nth-child(4)::before { background: linear-gradient(90deg, #4F46E5, #818CF8) !important; }
-  &:nth-child(5)::before { background: linear-gradient(90deg, #0891B2, #22D3EE) !important; }
+  &:nth-child(1)::before { background: #245B63 !important; }
+  &:nth-child(2)::before { background: #2E7D5B !important; }
+  &:nth-child(3)::before { background: #A96E24 !important; }
+  &:nth-child(4)::before { background: #4A6572 !important; }
+  &:nth-child(5)::before { background: #3B6D73 !important; }
 
   .el-card__body {
     padding: 16px 20px !important;
@@ -1658,20 +1661,11 @@ a {
 .stat-content strong {
   font-size: 13px !important;
   font-weight: 500 !important;
-  color: #64748B !important;
+  color: var(--ink-muted) !important;
   letter-spacing: 0.2px !important;
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-
-  &::before {
-    content: "";
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #94A3B8;
-  }
 }
 
 // 2. 搜索栏与容器统一呼吸感
@@ -1804,11 +1798,11 @@ a {
     transition: background-color 0.15s ease, box-shadow 0.15s ease !important;
 
     &:hover > td.el-table__cell {
-      background-color: #F8FAFC !important;
+      background-color: #ECEAE3 !important;
     }
 
     &:hover > td.el-table__cell:first-child {
-      box-shadow: inset 3px 0 0 #2563EB !important;
+      box-shadow: inset 3px 0 0 #245B63 !important;
     }
   }
 

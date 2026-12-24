@@ -188,29 +188,28 @@ const goLogin = () => {
       color: #334155;
       background-color: #F8FAFC;
       &:hover {
-        color: #2563EB;
-        border-color: #2563EB;
-        background-color: #EFF6FF;
+        color: var(--accent);
+        border-color: var(--accent);
+        background-color: var(--accent-soft);
       }
     }
   }
 
   .login-btn {
     width: 100%;
-    height: 40px;
-    font-size: 15px;
-    font-weight: 500;
-    border-radius: 6px;
-    background-color: #2563EB !important;
-    border-color: #2563EB !important;
-    color: #FFFFFF !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.15);
+    height: 44px;
+    font-size: 14.5px;
+    font-weight: 600;
+    border-radius: 999px;
+    background-color: var(--accent) !important;
+    border-color: var(--accent) !important;
+    color: #F8F7F3 !important;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+    box-shadow: 0 6px 18px -6px rgba(36, 91, 99, 0.42);
     &:hover, &:focus {
-      background-color: #1D4ED8 !important;
-      border-color: #1D4ED8 !important;
-      color: #FFFFFF !important;
-      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+      background-color: var(--accent-hover) !important;
+      border-color: var(--accent-hover) !important;
+      color: #F8F7F3 !important;
     }
     &:active {
       background-color: #1E40AF !important;

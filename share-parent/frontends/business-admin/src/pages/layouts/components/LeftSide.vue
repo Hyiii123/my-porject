@@ -152,16 +152,16 @@ watchEffect(()=>{
   z-index: 999;
   width: 226px;
   height: 100vh;
-  background-color: #FFFFFF;
-  border-right: 1px solid #E2E8F0;
-  box-shadow: 1px 0 12px rgba(15, 23, 42, 0.02);
+  background-color: var(--surface);
+  border-right: 1px solid var(--line);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.7);
 
   &::-webkit-scrollbar {
     width: 4px;
   }
   &::-webkit-scrollbar-thumb {
-    background: #E2E8F0;
-    border-radius: 2px;
+    background: var(--line-strong);
+    border-radius: 999px;
   }
 
   .logo {
@@ -169,7 +169,7 @@ watchEffect(()=>{
     z-index: 9;
     padding: 18px 16px;
     margin-bottom: 8px;
-    border-bottom: 1px solid #F1F5F9;
+    border-bottom: 1px solid var(--line);
   }
 
   .logo-container {
@@ -181,15 +181,15 @@ watchEffect(()=>{
   .logo-icon {
     width: 34px;
     height: 34px;
-    background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
-    border-radius: 8px;
+    background: var(--accent);
+    border-radius: 999px;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
-    font-size: 17px;
-    font-weight: 700;
-    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+    color: #F8F7F3;
+    font-size: 16px;
+    font-weight: 800;
+    box-shadow: 0 4px 12px rgba(36, 91, 99, 0.22);
   }
 
   .logo-text {
@@ -200,14 +200,14 @@ watchEffect(()=>{
   .logo-name {
     font-size: 15px;
     font-weight: 700;
-    color: #0F172A;
+    color: var(--ink);
     line-height: 1.2;
-    letter-spacing: 0.3px;
+    letter-spacing: -0.01em;
   }
 
   .logo-desc {
     font-size: 11px;
-    color: #64748B;
+    color: var(--ink-soft);
     margin-top: 2px;
   }
 
@@ -220,8 +220,8 @@ watchEffect(()=>{
     .iconfont {
       font-size: 16px;
       margin-right: 10px;
-      color: #64748B;
-      transition: color 0.2s;
+      color: var(--ink-soft);
+      transition: color 0.2s ease;
     }
   }
 
@@ -231,25 +231,25 @@ watchEffect(()=>{
       height: 40px;
       line-height: 40px;
       padding-left: 14px !important;
-      border-radius: 8px;
-      color: #334155;
+      border-radius: 999px;
+      color: var(--ink-muted);
       font-weight: 500;
-      transition: all 0.2s ease;
+      transition: background-color 0.2s ease, color 0.2s ease;
 
       &:hover {
-        background-color: #F8FAFC;
-        color: #0F172A;
-        .iconfont { color: #2563EB; }
+        background-color: var(--surface-2);
+        color: var(--ink);
+        .iconfont { color: var(--accent); }
       }
     }
     .is-active {
-      color: #2563EB !important;
-      background: rgba(37, 99, 235, 0.08) !important;
+      color: var(--accent) !important;
+      background: var(--accent-soft) !important;
+      border: 1px solid rgba(36, 91, 99, 0.16);
       font-weight: 600;
-      border-left: 3px solid #2563EB;
-      .iconfont { color: #2563EB !important; }
+      .iconfont { color: var(--accent) !important; }
       &:hover {
-        background: rgba(37, 99, 235, 0.12) !important;
+        background: rgba(36, 91, 99, 0.14) !important;
       }
     }
   }
@@ -264,32 +264,32 @@ watchEffect(()=>{
     line-height: 40px;
     margin: 3px 10px;
     padding-left: 14px !important;
-    border-radius: 8px;
-    color: #334155 !important;
+    border-radius: 999px;
+    color: var(--ink-muted) !important;
     font-weight: 500;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, color 0.2s ease;
 
     &:hover {
-      background-color: #F8FAFC;
-      color: #0F172A !important;
-      .iconfont { color: #2563EB; }
+      background-color: var(--surface-2);
+      color: var(--ink) !important;
+      .iconfont { color: var(--accent); }
     }
   }
 
   :deep(.el-sub-menu__icon-arrow) {
     font-size: 12px;
-    color: #94A3B8 !important;
+    color: var(--ink-soft) !important;
     right: 14px;
   }
 
   :deep(.is-active .el-sub-menu__icon-arrow) {
-    color: #2563EB !important;
+    color: var(--accent) !important;
   }
 
   :deep(.is-active > .el-sub-menu__title) {
-    color: #0F172A !important;
+    color: var(--ink) !important;
     font-weight: 600;
-    .iconfont { color: #2563EB !important; }
+    .iconfont { color: var(--accent) !important; }
   }
 
   :deep(.el-menu-item) {
@@ -297,23 +297,23 @@ watchEffect(()=>{
     line-height: 36px;
     margin: 2px 10px;
     padding-left: 42px !important;
-    border-radius: 8px;
-    color: #64748B !important;
+    border-radius: 999px;
+    color: var(--ink-muted) !important;
     font-size: 13px;
     font-weight: 500;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, color 0.2s ease;
 
     &:hover {
-      background-color: #F8FAFC;
-      color: #0F172A !important;
+      background-color: var(--surface-2);
+      color: var(--ink) !important;
     }
   }
 
   :deep(.el-menu-item.is-active) {
-    color: #2563EB !important;
-    background-color: rgba(37, 99, 235, 0.08) !important;
+    color: var(--accent) !important;
+    background-color: var(--accent-soft) !important;
     font-weight: 600;
-    border-left: 3px solid #2563EB;
+    box-shadow: inset 0 0 0 1px rgba(36, 91, 99, 0.16);
   }
 }
 </style>

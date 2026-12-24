@@ -1,73 +1,83 @@
-/* Element Plus 自定义变量与组件样式覆盖 */
+/* Element Plus 自定义变量与组件样式覆盖 - B · 宣纸柔白 × 深松石青 */
 @forward 'element-plus/theme-chalk/src/common/var.scss' with (
   $colors: (
     'primary': (
-      'base': #1E89F1,
+      'base': #245B63,
     ),
     'success': (
-      'base': #1FB877,
+      'base': #2E7D5B,
     ),
     'warning': (
-      'base': #D97706,
+      'base': #A96E24,
     ),
     'danger': (
-      'base': #DC2626,
+      'base': #B4413C,
     ),
   ),
 );
 
-// 基础按钮规范 (6px 圆角，平滑过渡，字体统一)
+// 基础按钮规范 (温润圆角，深松石青主色)
 .el-button {
-  border-radius: 6px !important;
+  border-radius: 999px !important;
   font-weight: 500;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 
   &--primary {
-    background-color: #1E89F1 !important;
-    border-color: #1E89F1 !important;
-    color: #FFFFFF !important;
+    background-color: #245B63 !important;
+    border-color: #245B63 !important;
+    color: #FCFCFA !important;
     &:hover, &:focus {
-      background-color: #1366D6 !important;
-      border-color: #1366D6 !important;
-      color: #FFFFFF !important;
+      background-color: #1B464C !important;
+      border-color: #1B464C !important;
+      color: #FCFCFA !important;
     }
     &:active {
-      background-color: #1E40AF !important;
-      border-color: #1E40AF !important;
-      color: #FFFFFF !important;
+      background-color: #163A3F !important;
+      border-color: #163A3F !important;
+      color: #FCFCFA !important;
     }
   }
 
   &--default {
-    background-color: #FFFFFF !important;
-    border-color: #CBD5E1 !important;
-    color: #334155 !important;
+    background-color: #FCFCFA !important;
+    border-color: rgba(24, 28, 32, 0.16) !important;
+    color: #1D232A !important;
     &:hover, &:focus {
-      color: #1E89F1 !important;
-      border-color: #1E89F1 !important;
-      background-color: #EFF6FF !important;
+      color: #245B63 !important;
+      border-color: rgba(36, 91, 99, 0.4) !important;
+      background-color: rgba(36, 91, 99, 0.06) !important;
     }
     &:active {
-      background-color: #DBEAFE !important;
+      background-color: rgba(36, 91, 99, 0.12) !important;
     }
   }
 
   &--success {
-    background-color: #1FB877 !important;
-    border-color: #1FB877 !important;
-    color: #FFFFFF !important;
+    background-color: #2E7D5B !important;
+    border-color: #2E7D5B !important;
+    color: #FCFCFA !important;
   }
 
   &--warning {
-    background-color: #D97706 !important;
-    border-color: #D97706 !important;
-    color: #FFFFFF !important;
+    background-color: #A96E24 !important;
+    border-color: #A96E24 !important;
+    color: #FCFCFA !important;
   }
 
   &--danger {
-    background-color: #DC2626 !important;
-    border-color: #DC2626 !important;
-    color: #FFFFFF !important;
+    background-color: #B4413C !important;
+    border-color: #B4413C !important;
+    color: #FCFCFA !important;
+  }
+
+  &.is-link {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 6px !important;
+    &.el-button--primary {
+      color: #245B63 !important;
+      &:hover { color: #1B464C !important; background-color: rgba(36, 91, 99, 0.08) !important; }
+    }
   }
 }
 
@@ -83,32 +93,36 @@
 }
 .el-input__wrapper {
   padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  background-color: #FCFCFA;
+  border: 1px solid rgba(24, 28, 32, 0.12);
   box-shadow: none !important;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 
   &.is-focus {
-    border-color: var(--color-main) !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+    border-color: #245B63 !important;
+    box-shadow: 0 0 0 3px rgba(36, 91, 99, 0.14) !important;
   }
 }
 
 .el-textarea__inner {
-  border-radius: 6px;
-  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  background-color: #FCFCFA;
+  border: 1px solid rgba(24, 28, 32, 0.12);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
   &:focus {
-    border-color: var(--color-main) !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+    border-color: #245B63 !important;
+    box-shadow: 0 0 0 3px rgba(36, 91, 99, 0.14) !important;
   }
 }
 
 // 弹窗 Dialog
 .el-dialog {
-  border-radius: 8px;
+  border-radius: 18px;
+  background-color: #FCFCFA;
+  border: 1px solid rgba(24, 28, 32, 0.12);
   overflow: hidden;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 18px 42px -12px rgba(24, 28, 32, 0.18);
 
   &__header {
     padding: 20px 24px;

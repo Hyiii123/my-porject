@@ -1,23 +1,49 @@
 <template>
   <div class="dashboard-container">
-    <!-- IAIC 工作台科技大屏 Banner (呼吸感状态中心) -->
+    <!-- 宣纸柔白 × 深松石青 业务管理工作台 Hero + 光学云台双曲线仪表卡 -->
     <div class="admin-dashboard-hero">
       <div class="hero-flex">
         <div class="hero-text-wrap">
-          <div class="home-eyebrow">
-            <span class="idx">01</span>
-            <span class="bar"></span>
-            <span>ENTERPRISE OPERATIONS & AI TELEMETRY</span>
-          </div>
-          <h1 class="hero-title">智问学伴 · <span class="accent">业务协同管理工作台</span></h1>
-          <p class="hero-desc">全站课程资产、学员认知画像、多智能体导学推演、订单交易履约与客服大模型实时可观测大盘</p>
-        </div>
-        <div class="hero-right-badge">
-          <div class="live-status-pill">
+          <div class="hero-status-pill">
             <span class="pulse-dot"></span>
-            <span class="pill-text">全集群节点协同健康</span>
+            <span>业务管理后台 · 8 大微服务全节点健康</span>
           </div>
-          <div class="telemetry-sub">实时遥测守护中 · 延迟 12ms</div>
+          <h1 class="hero-title">智问学伴业务协同管理工作台</h1>
+          <p class="hero-desc">统一管控全站课程资产、学员订单履约、多智能体推荐引擎与实时遥测指标。</p>
+          <div class="hero-actions-row">
+            <button type="button" class="zw-btn-primary" @click="router.push('/order/index')">查看订单履约</button>
+            <button type="button" class="zw-btn-ghost" @click="router.push('/curriculum/index')">课程资产管理</button>
+          </div>
+        </div>
+        <div class="instrument-panel admin-scope-card" @click="router.push('/order/refund')">
+          <div class="scope-card-head">
+            <span class="scope-chip">Ops Telemetry</span>
+            <span class="scope-meta">课程 · 订单 · 导学</span>
+          </div>
+          <div class="scope-viewport">
+            <svg viewBox="0 0 380 120" class="scope-svg" aria-label="系统延迟与吞吐参考曲线">
+              <g stroke="var(--canvas-grid)" stroke-width="1">
+                <line x1="0" y1="24" x2="380" y2="24" />
+                <line x1="0" y1="54" x2="380" y2="54" />
+                <line x1="0" y1="84" x2="380" y2="84" />
+                <line x1="0" y1="108" x2="380" y2="108" />
+                <line x1="76" y1="8" x2="76" y2="112" />
+                <line x1="152" y1="8" x2="152" y2="112" />
+                <line x1="228" y1="8" x2="228" y2="112" />
+                <line x1="304" y1="8" x2="304" y2="112" />
+              </g>
+              <rect x="118" y="24" width="148" height="44" rx="4" fill="rgba(46, 125, 91, 0.05)" stroke="var(--signal)" stroke-width="1.2" stroke-dasharray="4 4" />
+              <polygon points="10,104 70,88 122,48 190,44 266,40 318,86 370,100 370,88 318,74 266,28 190,32 122,36 70,76 10,92" fill="rgba(36, 91, 99, 0.12)" />
+              <path d="M 10 82 L 70 36 L 124 34 L 274 32 L 370 68" fill="none" stroke="var(--canvas-warn)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="curve-draw" />
+              <path d="M 10 98 L 70 82 L 122 42 L 190 38 L 266 34 L 318 80 L 370 94" fill="none" stroke="var(--accent)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" class="curve-draw" />
+              <circle cx="266" cy="34" r="8" fill="rgba(46, 125, 91, 0.18)" />
+              <circle cx="266" cy="34" r="4.2" fill="var(--signal)" stroke="#FCFCFA" stroke-width="1.5" />
+            </svg>
+          </div>
+          <div class="scope-status-bar">
+            <span class="scope-status-text">P50 中位延迟 5.5ms</span>
+            <span class="scope-status-pill">1,141 QPS</span>
+          </div>
         </div>
       </div>
     </div>
@@ -27,7 +53,7 @@
       <el-card v-for="(item, index) in statCards" :key="index" class="stat-card" shadow="hover" v-loading="loading">
         <div class="stat-card-top">
           <span class="stat-label-dot" :style="{ backgroundColor: item.accentColor }"></span>
-          <span class="stat-label">{{ item.label }}</span>
+          <span class="stat-label" style="padding-left:0;">{{ item.label }}</span>
         </div>
         <div class="stat-value tabular-nums">{{ item.value }}</div>
         <div class="stat-footer">
@@ -80,29 +106,29 @@
             <svg viewBox="0 0 1000 220" class="smooth-chart-svg" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#2563EB" stop-opacity="0.28" />
-                  <stop offset="80%" stop-color="#38BDF8" stop-opacity="0.04" />
-                  <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.0" />
+                  <stop offset="0%" stop-color="#245B63" stop-opacity="0.22" />
+                  <stop offset="80%" stop-color="#2E7D5B" stop-opacity="0.04" />
+                  <stop offset="100%" stop-color="#2E7D5B" stop-opacity="0.0" />
                 </linearGradient>
               </defs>
 
               <!-- 参考网格线 -->
-              <line x1="0" y1="40" x2="1000" y2="40" stroke="#F1F5F9" stroke-dasharray="4,4" stroke-width="1" />
-              <line x1="0" y1="100" x2="1000" y2="100" stroke="#F1F5F9" stroke-dasharray="4,4" stroke-width="1" />
-              <line x1="0" y1="160" x2="1000" y2="160" stroke="#F1F5F9" stroke-dasharray="4,4" stroke-width="1" />
-              <line x1="0" y1="215" x2="1000" y2="215" stroke="#E2E8F0" stroke-width="1" />
+              <line x1="0" y1="40" x2="1000" y2="40" stroke="rgba(29,35,42,0.07)" stroke-dasharray="4,4" stroke-width="1" />
+              <line x1="0" y1="100" x2="1000" y2="100" stroke="rgba(29,35,42,0.07)" stroke-dasharray="4,4" stroke-width="1" />
+              <line x1="0" y1="160" x2="1000" y2="160" stroke="rgba(29,35,42,0.07)" stroke-dasharray="4,4" stroke-width="1" />
+              <line x1="0" y1="215" x2="1000" y2="215" stroke="rgba(29,35,42,0.14)" stroke-width="1" />
 
               <!-- 面积渐变填充 -->
               <path :d="svgAreaPath" fill="url(#chartGradient)" />
 
               <!-- 平滑曲线路径 -->
-              <path :d="svgLinePath" fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              <path :d="svgLinePath" fill="none" stroke="#245B63" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" class="curve-draw" />
 
               <!-- 活跃悬停十字光标线 -->
               <g v-if="activePoint">
-                <line :x1="activePoint.x" y1="20" :x2="activePoint.x" y2="215" stroke="#2563EB" stroke-width="1.5" stroke-dasharray="4,4" opacity="0.8" />
-                <circle :cx="activePoint.x" :cy="activePoint.y" r="10" fill="#2563EB" opacity="0.2" class="ripple-ring" />
-                <circle :cx="activePoint.x" :cy="activePoint.y" r="6" fill="#2563EB" stroke="#FFFFFF" stroke-width="2" />
+                <line :x1="activePoint.x" y1="20" :x2="activePoint.x" y2="215" stroke="#2E7D5B" stroke-width="1.4" stroke-dasharray="4,4" opacity="0.85" />
+                <circle :cx="activePoint.x" :cy="activePoint.y" r="10" fill="#2E7D5B" opacity="0.2" class="ripple-ring" />
+                <circle :cx="activePoint.x" :cy="activePoint.y" r="6" fill="#2E7D5B" stroke="#FCFCFA" stroke-width="2" />
               </g>
 
               <!-- 普通数据圆点 -->
@@ -111,9 +137,9 @@
                   :cx="p.x"
                   :cy="p.y"
                   r="4.5"
-                  fill="#FFFFFF"
-                  stroke="#2563EB"
-                  stroke-width="2.5"
+                  fill="#FCFCFA"
+                  stroke="#245B63"
+                  stroke-width="2.4"
                   class="chart-dot"
                 />
               </g>
@@ -253,7 +279,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref, computed } from 'vue'
+import { onMounted, onUnmounted, reactive, ref, computed, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowRight, Bottom, Top } from '@element-plus/icons-vue'
@@ -263,6 +289,7 @@ import { getQuestionPage } from '@/api/question'
 import { getOrderPage } from '@/api/order'
 import { getRefundPage } from '@/api/refund'
 import { getMarketPage } from '@/api/marketing'
+import { initOpticalTilt, initMagneticButtons, initScrollReveals } from '@/utils/motion.js'
 
 const router = useRouter()
 const loading = ref(false)
@@ -273,10 +300,10 @@ const hotCourses = ref([])
 const rightTab = ref('hot')
 
 const statCards = reactive([
-  { label: '今日访问量', value: '--', accentColor: '#2563EB', change: '--', changeType: 'up' },
-  { label: '今日订单数', value: '--', accentColor: '#10B981', change: '--', changeType: 'up' },
-  { label: '今日营收 (元)', value: '--', accentColor: '#F59E0B', change: '--', changeType: 'up' },
-  { label: '新增学员', value: '--', accentColor: '#8B5CF6', change: '--', changeType: 'up' }
+  { label: '今日访问量', value: '--', accentColor: '#245B63', change: '--', changeType: 'up' },
+  { label: '今日订单数', value: '--', accentColor: '#2E7D5B', change: '--', changeType: 'up' },
+  { label: '今日营收 (元)', value: '--', accentColor: '#A96E24', change: '--', changeType: 'up' },
+  { label: '新增学员', value: '--', accentColor: '#4A6572', change: '--', changeType: 'up' }
 ])
 const chartAllZero = ref(false)
 const statDateNote = ref('')
@@ -511,119 +538,174 @@ const loadTodos = async () => {
   } catch (e) {}
 }
 
+let motionCleanups = []
+
 onMounted(async () => {
   loading.value = true
   await Promise.allSettled([loadToday(), loadChart(), loadOrders(), loadCourses(), loadTodos()])
   loading.value = false
+  nextTick(() => {
+    motionCleanups = [
+      initOpticalTilt('.instrument-panel'),
+      initMagneticButtons('.zw-btn-primary'),
+      initScrollReveals('.stat-card, .chart-card, .recent-orders, .hot-courses, .todo-section')
+    ]
+  })
+})
+
+onUnmounted(() => {
+  motionCleanups.forEach((fn) => fn && fn())
+  motionCleanups = []
 })
 </script>
 
 <style scoped lang="scss">
-.dashboard-container { padding: 24px 28px; min-height: 100%; }
+.dashboard-container { padding: 18px 20px 28px; min-height: 100%; }
 
 .admin-dashboard-hero {
-  margin-bottom: 20px;
-  padding: 22px 28px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(240, 247, 255, 0.8) 100%);
-  border: 1px solid #E2E8F0;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+  margin-bottom: 22px;
+  padding: 26px 28px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 var(--specular), 0 10px 28px -18px rgba(24, 28, 32, 0.14);
 
   .hero-flex {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
     align-items: center;
-    gap: 20px;
+    gap: 28px;
   }
 
-  .home-eyebrow {
-    display: flex;
+  .hero-status-pill {
+    display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 11px;
-    font-weight: 700;
-    color: #3B82F6;
-    letter-spacing: 1px;
-    margin-bottom: 6px;
-
-    .bar {
-      display: inline-block;
-      width: 16px;
-      height: 2px;
-      background: #3B82F6;
-      border-radius: 1px;
-    }
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-weight: 500;
+    margin-bottom: 14px;
   }
 
   .hero-title {
-    font-size: 22px;
-    font-weight: 800;
-    color: #0F172A;
-    margin: 0 0 6px;
-    letter-spacing: -0.02em;
-
-    .accent {
-      color: #2563EB;
-      background: linear-gradient(120deg, #2563EB, #06B6D4);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 8px;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
   }
 
   .hero-desc {
+    font-size: 13.5px;
+    color: var(--ink-muted);
+    margin: 0 0 18px;
+    line-height: 1.6;
+  }
+
+  .hero-actions-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .zw-btn-primary {
+    background: var(--accent);
+    color: #F8F7F3;
+    border: 1px solid var(--accent);
+    padding: 9px 20px;
+    border-radius: 999px;
     font-size: 13px;
-    color: #64748B;
-    margin: 0;
-    line-height: 1.5;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 5px 14px -5px rgba(36, 91, 99, 0.42);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+    &:hover { background: var(--accent-hover); }
   }
 
-  .hero-right-badge {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-    flex-shrink: 0;
+  .zw-btn-ghost {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+    padding: 9px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    &:hover { background: var(--surface-2); color: var(--accent); border-color: var(--accent-line); }
   }
 
-  .live-status-pill {
+  .admin-scope-card {
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: inset 0 1px 0 var(--specular), 0 8px 20px -14px rgba(24, 28, 32, 0.14);
+    cursor: pointer;
+  }
+
+  .scope-card-head {
     display: flex;
+    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    padding: 6px 14px;
-    background: #ECFDF5;
-    border: 1px solid #A7F3D0;
-    border-radius: 9999px;
-
-    .pulse-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #10B981;
-      box-shadow: 0 0 10px #10B981;
-      animation: pulse-telemetry 2s infinite;
+    padding: 9px 14px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    .scope-chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--surface);
+      border: 1px solid var(--accent-line);
+      padding: 2px 10px;
+      border-radius: 999px;
     }
-
-    .pill-text {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: #065F46;
+    .scope-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
     }
   }
 
-  .telemetry-sub {
-    font-size: 11.5px;
-    color: #94A3B8;
+  .scope-viewport {
+    padding: 8px 12px 4px;
+    background: var(--canvas-bg);
+    .scope-svg { width: 100%; height: auto; display: block; }
+  }
+
+  .scope-status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    background: var(--signal-soft);
+    border-top: 1px solid rgba(46, 125, 91, 0.16);
+    .scope-status-text { font-size: 12px; font-weight: 600; color: var(--signal); }
+    .scope-status-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
   }
 }
 
-
 .stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-bottom: 20px; }
 .stat-card {
-  border-radius: 12px;
-  border: 1px solid #E2E8F0;
-  background: #FFFFFF;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
   overflow: hidden;
   position: relative;
 }
@@ -634,104 +716,104 @@ onMounted(async () => {
   left: 0;
   right: 0;
   height: 2.5px;
-  background: linear-gradient(90deg, #2563EB, #60A5FA);
+  background: var(--accent);
 }
-.stat-card:nth-child(1)::before { background: linear-gradient(90deg, #2563EB, #60A5FA); }
-.stat-card:nth-child(2)::before { background: linear-gradient(90deg, #059669, #34D399); }
-.stat-card:nth-child(3)::before { background: linear-gradient(90deg, #D97706, #FBBF24); }
-.stat-card:nth-child(4)::before { background: linear-gradient(90deg, #8B5CF6, #A78BFA); }
+.stat-card:nth-child(1)::before { background: #245B63; }
+.stat-card:nth-child(2)::before { background: #2E7D5B; }
+.stat-card:nth-child(3)::before { background: #A96E24; }
+.stat-card:nth-child(4)::before { background: #4A6572; }
 
 .stat-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.08);
-  border-color: #CBD5E1;
+  box-shadow: var(--shadow-lg);
+  border-color: var(--accent-line);
 }
 .stat-card :deep(.el-card__body) { padding: 18px 22px; }
 .stat-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .stat-label-dot { width: 6px; height: 6px; border-radius: 50%; }
-.stat-label { font-size: 13px; color: #64748B; font-weight: 500; }
-.stat-value { font-size: 26px; font-weight: 700; color: #0F172A; line-height: 1.2; letter-spacing: -0.02em; margin-bottom: 10px; }
-.stat-footer { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid #F8FAFC; }
+.stat-label { font-size: 13px; color: var(--ink-muted); font-weight: 500; }
+.stat-value { font-size: 26px; font-weight: 700; color: var(--ink); line-height: 1.2; letter-spacing: -0.02em; margin-bottom: 10px; }
+.stat-footer { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .stat-change { font-size: 12.5px; display: flex; align-items: center; gap: 3px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.stat-change.up { color: #10B981; }
-.stat-change.down { color: #EF4444; }
-.stat-period { font-size: 11.5px; color: #94A3B8; }
+.stat-change.up { color: var(--signal); }
+.stat-change.down { color: #B4413C; }
+.stat-period { font-size: 11.5px; color: var(--ink-soft); }
 
 .chart-section { margin-bottom: 20px; }
 .chart-card {
-  border-radius: 12px;
-  border: 1px solid #E2E8F0;
-  background: #FFFFFF;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 .card-header { display: flex; justify-content: space-between; align-items: center; }
 .chart-header-left { display: flex; flex-direction: column; gap: 2px; }
-.chart-title { font-size: 16px; font-weight: 700; color: #0F172A; }
-.chart-subtitle { font-size: 12.5px; color: #64748B; }
+.chart-title { font-size: 15.5px; font-weight: 700; color: var(--ink); }
+.chart-subtitle { font-size: 12.5px; color: var(--ink-muted); }
 
 .svg-chart-container { padding: 12px 10px 6px; }
-.chart-metrics-summary { display: flex; gap: 40px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #F1F5F9; }
+.chart-metrics-summary { display: flex; gap: 40px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .summary-item { display: flex; flex-direction: column; gap: 3px; }
-.s-label { font-size: 12px; color: #64748B; font-weight: 500; }
-.s-val { font-size: 18px; font-weight: 700; color: #0F172A; }
+.s-label { font-size: 12px; color: var(--ink-muted); font-weight: 500; }
+.s-val { font-size: 18px; font-weight: 700; color: var(--ink); }
 
 .svg-wrapper { width: 100%; height: 210px; }
 .smooth-chart-svg { width: 100%; height: 100%; overflow: visible; }
 .chart-dot {
   transition: all 0.2s;
   cursor: pointer;
-  &:hover { r: 7; fill: #2563EB; stroke: #FFFFFF; }
+  &:hover { r: 7; fill: #245B63; stroke: #FCFCFA; }
 }
 
-.chart-x-labels { display: flex; justify-content: space-between; padding: 10px 10px 0; font-size: 11.5px; color: #64748B; }
+.chart-x-labels { display: flex; justify-content: space-between; padding: 10px 10px 0; font-size: 11.5px; color: var(--ink-muted); }
 .chart-x-labels.month-labels .x-label-item:nth-child(even) { opacity: 0.5; }
 
 .bottom-section { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 20px; margin-bottom: 20px; }
 .recent-orders, .hot-courses {
   min-width: 0;
   overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid #E2E8F0;
-  background: #FFFFFF;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
-.card-title { font-size: 15.5px; font-weight: 700; color: #0F172A; }
-.price { color: #0F172A; font-weight: 600; font-size: 13.5px; }
+.card-title { font-size: 15.5px; font-weight: 700; color: var(--ink); }
+.price { color: var(--ink); font-weight: 600; font-size: 13.5px; }
 
 .switch-tabs { display: flex; align-items: center; gap: 10px; }
-.tab-btn { font-size: 14.5px; color: #64748B; font-weight: 500; cursor: pointer; transition: color 0.2s; }
-.tab-btn.active { color: #0F172A; font-weight: 700; }
-.tab-divider { color: #CBD5E1; }
-.mini-live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #10B981; margin-right: 6px; }
+.tab-btn { font-size: 14.5px; color: var(--ink-muted); font-weight: 500; cursor: pointer; transition: color 0.2s; }
+.tab-btn.active { color: var(--ink); font-weight: 700; }
+.tab-divider { color: var(--line-strong); }
+.mini-live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--signal); margin-right: 6px; }
 
 .course-list { display: flex; flex-direction: column; gap: 10px; }
-.course-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #F8FAFC; border: 1px solid #F1F5F9; border-radius: 8px; transition: all .2s; }
-.course-item:hover { background: #F0F7FF; border-color: #BFDBFE; transform: translateX(2px); }
-.course-rank { width: 24px; height: 24px; border-radius: 6px; background: #E2E8F0; color: #64748B; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
-.course-rank.rank-1 { background: #F59E0B; color: #FFFFFF; }
-.course-rank.rank-2 { background: #3B82F6; color: #FFFFFF; }
-.course-rank.rank-3 { background: #10B981; color: #FFFFFF; }
+.course-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; transition: background-color 0.2s, border-color 0.2s, transform 0.2s; }
+.course-item:hover { background: var(--accent-soft); border-color: var(--accent-line); transform: translateX(2px); }
+.course-rank { width: 24px; height: 24px; border-radius: 999px; background: var(--surface-2); color: var(--ink-muted); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.course-rank.rank-1 { background: #A96E24; color: #FCFCFA; }
+.course-rank.rank-2 { background: #245B63; color: #FCFCFA; }
+.course-rank.rank-3 { background: #2E7D5B; color: #FCFCFA; }
 .course-info { flex: 1; min-width: 0; }
-.course-name { font-size: 13px; font-weight: 600; color: #1E293B; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.course-meta { display: flex; gap: 12px; font-size: 11.5px; color: #94A3B8; }
+.course-name { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.course-meta { display: flex; gap: 12px; font-size: 11.5px; color: var(--ink-soft); }
 .course-price { font-size: 13.5px; }
 
 .live-activity-stream { display: flex; flex-direction: column; gap: 12px; }
-.activity-item { display: flex; gap: 12px; padding: 10px 14px; background: #F8FAFC; border: 1px solid #F1F5F9; border-radius: 8px; }
+.activity-item { display: flex; gap: 12px; padding: 10px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 .activity-time-col { display: flex; align-items: center; gap: 6px; width: 80px; flex-shrink: 0; }
-.activity-dot { width: 6px; height: 6px; border-radius: 50%; background: #10B981; }
-.activity-time { font-size: 11.5px; color: #64748B; font-weight: 500; }
+.activity-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); }
+.activity-time { font-size: 11.5px; color: var(--ink-muted); font-weight: 500; }
 .activity-content-col { flex: 1; min-width: 0; }
-.activity-title { font-size: 12.5px; font-weight: 600; color: #0F172A; margin-bottom: 2px; }
-.activity-desc { font-size: 11.5px; color: #64748B; line-height: 1.4; }
+.activity-title { font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+.activity-desc { font-size: 11.5px; color: var(--ink-muted); line-height: 1.4; }
 
-.todo-section { border-radius: 12px; border: 1px solid #E2E8F0; background: #FFFFFF; }
+.todo-section { border-radius: 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); }
 .todo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-.todo-item { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; cursor: pointer; transition: all .2s; }
-.todo-item:hover { background: #FFFFFF; border-color: #38BDF8; transform: translateY(-2px); box-shadow: 0 4px 14px rgba(30, 137, 241, 0.1); }
-.todo-count { font-size: 24px; font-weight: 700; color: #2563EB; }
-.todo-label { flex: 1; font-size: 13px; color: #334155; font-weight: 500; }
-.todo-arrow { color: #94A3B8; font-size: 14px; }
+.todo-item { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, background-color 0.2s; }
+.todo-item:hover { background: var(--surface); border-color: var(--accent-line); transform: translateY(-2px); }
+.todo-count { font-size: 24px; font-weight: 700; color: var(--accent); font-family: var(--mono); }
+.todo-label { flex: 1; font-size: 13px; color: var(--ink); font-weight: 500; }
+.todo-arrow { color: var(--ink-soft); font-size: 14px; }
 
 .svg-wrapper {
   position: relative;
@@ -743,14 +825,12 @@ onMounted(async () => {
 .chart-telemetry-tooltip {
   position: absolute;
   pointer-events: none;
-  background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
-  border-radius: 8px;
+  background: rgba(29, 35, 42, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 24px -6px rgba(24, 28, 32, 0.28);
+  border-radius: 10px;
   padding: 8px 12px;
-  color: #FFFFFF;
+  color: #F8F7F3;
   z-index: 10;
   transition: left 0.08s ease-out, top 0.08s ease-out;
 
@@ -759,14 +839,14 @@ onMounted(async () => {
     align-items: center;
     gap: 6px;
     font-size: 11px;
-    color: #94A3B8;
+    color: #B4BCC6;
     margin-bottom: 3px;
 
     .tooltip-dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #38BDF8;
+      background: #6BB39B;
     }
   }
 
@@ -778,18 +858,18 @@ onMounted(async () => {
     .tooltip-num {
       font-size: 16px;
       font-weight: 700;
-      color: #FFFFFF;
+      color: #F8F7F3;
     }
 
     .tooltip-unit {
       font-size: 11px;
-      color: #94A3B8;
+      color: #B4BCC6;
     }
   }
 
   .tooltip-footer {
     font-size: 10px;
-    color: #10B981;
+    color: #6BB39B;
     margin-top: 2px;
   }
 }

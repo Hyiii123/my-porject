@@ -408,7 +408,7 @@ onMounted(loadCourse)
 
 <style scoped>
 .course-detail {
-  background: #f5f7fa;
+  background: var(--bg);
   min-height: 100vh;
 }
 
@@ -418,12 +418,12 @@ onMounted(loadCourse)
   padding: 0 20px;
 }
 
-/* 课程头部 */
+/* 课程头部 - 深松石青温润哑光基调 */
 .course-header {
   padding: 44px 0;
-  background: #0F172A;
-  border-bottom: 1px solid #1E293B;
-  color: #FFFFFF;
+  background: linear-gradient(135deg, #1B3A40 0%, #245B63 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #F8F7F3;
 }
 
 .header-content {

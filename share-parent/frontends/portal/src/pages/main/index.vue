@@ -1,98 +1,94 @@
 <template>
   <div class="home-page">
-    <!-- 1. 务实极简高阶双主轴 Hero 决策台 (Pristine Minimalist Studio Bento) -->
+    <!-- 1. 宣纸柔白 × 深松石青 精密编辑感 Hero（光学云台双曲线仪表面板 + 精密滚数） -->
     <section class="pragmatic-hero-section">
       <div class="home-wrap">
-        <!-- 业务情境标头 -->
-        <div class="context-meta-strip">
-          <span class="meta-chip primary">计算机实战导学体系</span>
-          <span class="meta-sep">/</span>
-          <span>涵盖 10 大主流研发方向</span>
-          <span class="meta-sep">/</span>
-          <span>对标一线大厂工程能力模型 (STAR 标准)</span>
-        </div>
-
         <div class="hero-bento-split">
-          <!-- 左主栏：务实技术导学决策台 -->
+          <!-- 左主栏 -->
           <div class="hero-main-card">
             <div class="main-card-top">
+              <div class="hero-status-pill">
+                <span class="zw-signal-dot"></span>
+                <span>320 门实战课 · 多智能体导学已在线</span>
+              </div>
+
               <h1 class="hero-main-title">
-                面向技术求职与工程研发的<br>
-                <span class="title-brand-color">全真 AI 模拟面试与实战导学平台</span>
+                从高并发微服务与大模型，到全真 AI 模拟面试与导学。
               </h1>
               <p class="hero-main-desc">
-                汇聚 320 门覆盖微服务架构、大模型工程、分布式系统等方向的工业级实战课程。结合全双工语音考场与动态知识追踪算法，帮助工程师系统化击破知识卡点，高效备战大厂技术面试。
+                把知识图谱先修推荐、动态贝叶斯掌握度追踪与全双工语音考场做进同一套稳定运行的系统里。
               </p>
 
               <div class="action-buttons-group">
                 <button class="btn-cta-primary" @click="$router.push('/interview')">
-                  <span>🎙️ 进入 AI 考官模拟考场</span>
-                  <span class="btn-arrow">➔</span>
+                  进入 AI 模拟考场
                 </button>
                 <button class="btn-cta-secondary" @click="$router.push('/classList/index')">
-                  <span>📚 浏览 10 大方向课程体系</span>
+                  浏览课程体系
                 </button>
-              </div>
-            </div>
-
-            <!-- 真实业务数据排版 (Tabular Numerals) -->
-            <div class="metrics-strip">
-              <div class="metric-item">
-                <div class="metric-number">320 门</div>
-                <div class="metric-caption">覆盖 10 大专业方向课程</div>
-              </div>
-              <div class="metric-item">
-                <div class="metric-number" style="color: #2563eb;">0.001ms</div>
-                <div class="metric-caption">意图路由内存极速直出</div>
-              </div>
-              <div class="metric-item">
-                <div class="metric-number" style="color: #059669;">100%</div>
-                <div class="metric-caption">接口实测耗时 &lt; 200ms</div>
               </div>
             </div>
           </div>
 
-          <!-- 右主栏：全真 AI 考官模拟考场 HUD 视窗 -->
-          <div class="interview-hud-card">
-            <div class="hud-top-bar">
-              <div class="hud-examiner-label">
-                <span class="status-live-dot"></span>
-                <span>AI 主考官 · 技术架构师 (全真连线中)</span>
-              </div>
-              <!-- 真实音频等化器 -->
-              <div class="audio-fft-bars">
-                <span class="fft-bar-item" style="height: 6px;"></span>
-                <span class="fft-bar-item" style="height: 12px;"></span>
-                <span class="fft-bar-item" style="height: 18px;"></span>
-                <span class="fft-bar-item" style="height: 10px;"></span>
-                <span class="fft-bar-item" style="height: 16px;"></span>
-                <span class="fft-bar-item" style="height: 8px;"></span>
-                <span class="fft-bar-item" style="height: 14px;"></span>
-                <span class="fft-bar-item" style="height: 4px;"></span>
-              </div>
+          <!-- 右主栏：光学云台倾斜双曲线仪表卡（对标设计图） -->
+          <div class="instrument-panel hero-scope-card" @click="$router.push('/customer-service/index')">
+            <div class="scope-card-head">
+              <span class="scope-chip">DRAG-KP4SR</span>
+              <span class="scope-meta">BKT · 面试 · 导学</span>
             </div>
 
-            <!-- 考场交互视窗 -->
-            <div class="stage-viewport" @click="$router.push('/interview')">
-              <div class="examiner-avatar-box">🎙️</div>
-              <div class="barge-in-badge-pragmatic">
-                <span>⚡ 支持口述实时打断 (Barge-In) · 随时开口阐述思路</span>
-              </div>
+            <div class="scope-viewport">
+              <svg viewBox="0 0 420 156" class="scope-svg" aria-label="知识掌握度收敛曲线">
+                <!-- 参考网格 -->
+                <g stroke="var(--canvas-grid)" stroke-width="1">
+                  <line x1="0" y1="30" x2="420" y2="30" />
+                  <line x1="0" y1="68" x2="420" y2="68" />
+                  <line x1="0" y1="106" x2="420" y2="106" />
+                  <line x1="0" y1="138" x2="420" y2="138" />
+                  <line x1="70" y1="10" x2="70" y2="148" />
+                  <line x1="150" y1="10" x2="150" y2="148" />
+                  <line x1="230" y1="10" x2="230" y2="148" />
+                  <line x1="310" y1="10" x2="310" y2="148" />
+                </g>
+
+                <!-- 目标掌握区间（虚线框） -->
+                <rect x="132" y="28" width="166" height="58" rx="4" fill="rgba(46, 125, 91, 0.05)" stroke="var(--signal)" stroke-width="1.3" stroke-dasharray="4 4" />
+
+                <!-- 误差/置信带 -->
+                <polygon points="10,136 74,116 132,68 206,63 298,58 352,118 410,132 410,118 352,102 298,42 206,47 132,52 74,102 10,122" fill="rgba(36, 91, 99, 0.12)" />
+
+                <!-- 基线参考曲线（琥珀赭石） -->
+                <path d="M 10 106 L 78 44 L 136 42 L 306 40 L 410 88" fill="none" stroke="var(--canvas-warn)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="curve-draw-delay" />
+
+                <!-- 主强调曲线（深松石青） -->
+                <path d="M 10 130 L 74 110 L 132 60 L 206 55 L 298 51 L 352 110 L 410 125" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="curve-draw" />
+
+                <!-- 实时采样点 -->
+                <circle cx="298" cy="51" r="9" fill="rgba(46, 125, 91, 0.18)" />
+                <circle cx="298" cy="51" r="4.8" fill="var(--signal)" stroke="#FCFCFA" stroke-width="1.6" />
+              </svg>
             </div>
 
-            <!-- 真实面试真题考点 -->
-            <div class="question-card-box">
-              <span class="question-meta-type">QUESTION #03 ｜ 高并发与容灾设计</span>
-              “电商秒杀大促场景中，若同时遇到 Redis 缓存击穿与后端连接池耗尽，如何结合布隆过滤器与 Sentinel 熔断器设计防雪崩链路？”
+            <div class="scope-status-bar">
+              <span class="scope-status-text">推荐引擎在线 · 实时召回</span>
+              <span class="scope-status-pill">冷启 1.82s / 热态 27ms</span>
             </div>
+          </div>
+        </div>
 
-            <!-- 候选人状态 Dock -->
-            <div class="candidate-dock-bar">
-              <span>👨‍💻 麦克风已就绪 (实时收音监听)</span>
-              <div class="wpm-reading">
-                <span>⚡ 语速: 142 字/分 ｜ 能量: 正常</span>
-              </div>
-            </div>
+        <!-- 底部 hairline 三列精密指标带 -->
+        <div class="metrics-strip-hero">
+          <div class="metric-item">
+            <div class="metric-number js-count-up">320 门</div>
+            <div class="metric-caption">10 大计算机研发方向课程</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-number js-count-up">5.5 ms</div>
+            <div class="metric-caption">55 接口服务端 P50 中位数</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-number js-count-up">1,141 QPS</div>
+            <div class="metric-caption">2C8G 纯动态微服务压测吞吐</div>
           </div>
         </div>
       </div>
@@ -212,40 +208,40 @@
             <div class="mastery-list-box">
               <div class="mastery-item-row">
                 <span class="mastery-name" title="分布式事务 (Seata AT 模式)">分布式事务 (Seata AT)</span>
-                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 78%; background: #059669;"></div></div>
-                <span class="mastery-status-text" style="color: #059669;">78% 熟练</span>
+                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 78%; background: #2E7D5B;"></div></div>
+                <span class="mastery-status-text" style="color: #2E7D5B;">78% 熟练</span>
               </div>
               <div class="mastery-item-row">
                 <span class="mastery-name" title="MySQL B+ 树与聚簇索引覆盖">MySQL B+ 树索引底层</span>
-                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 82%; background: #2563eb;"></div></div>
-                <span class="mastery-status-text" style="color: #2563eb;">82% 掌握</span>
+                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 82%; background: #245B63;"></div></div>
+                <span class="mastery-status-text" style="color: #245B63;">82% 掌握</span>
               </div>
               <div class="mastery-item-row">
                 <span class="mastery-name" title="Redis 双写一致性与 Redisson 锁">Redis 一致性与分布式锁</span>
-                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 88%; background: #059669;"></div></div>
-                <span class="mastery-status-text" style="color: #059669;">88% 精通</span>
+                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 88%; background: #2E7D5B;"></div></div>
+                <span class="mastery-status-text" style="color: #2E7D5B;">88% 精通</span>
               </div>
               <div class="mastery-item-row">
                 <span class="mastery-name" title="Sentinel 流量熔断降级">Sentinel 流量熔断降级</span>
-                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 72%; background: #2563eb;"></div></div>
-                <span class="mastery-status-text" style="color: #2563eb;">72% 熟练</span>
+                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 72%; background: #245B63;"></div></div>
+                <span class="mastery-status-text" style="color: #245B63;">72% 熟练</span>
               </div>
               <div class="mastery-item-row">
                 <span class="mastery-name" title="RAG 向量混合检索与重排算法">RAG 混合检索与重排</span>
-                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 45%; background: #d97706;"></div></div>
-                <span class="mastery-status-text" style="color: #d97706;">45% 待巩固</span>
+                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 45%; background: #A96E24;"></div></div>
+                <span class="mastery-status-text" style="color: #A96E24;">45% 待巩固</span>
               </div>
               <div class="mastery-item-row">
                 <span class="mastery-name" title="K8s Pod 资源调度机制">K8s Pod 资源调度</span>
-                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 32%; background: #dc2626;"></div></div>
-                <span class="mastery-status-text" style="color: #dc2626;">32% 薄弱</span>
+                <div class="progress-bg-track"><div class="progress-fill-val" style="width: 32%; background: #B4413C;"></div></div>
+                <span class="mastery-status-text" style="color: #B4413C;">32% 薄弱</span>
               </div>
             </div>
 
             <!-- 底部智能导学诊断建议 -->
             <div class="mastery-bottom-diag">
               <span>🎯 优先建议: <strong style="color: var(--azure);">云原生与分布式容灾</strong></span>
-              <span style="color: #059669; font-family: var(--mono);">预计提分 +12%</span>
+              <span style="color: #2E7D5B; font-family: var(--mono);">预计提分 +12%</span>
             </div>
           </div>
 
@@ -286,8 +282,8 @@
             <!-- 周期进度步进器 -->
             <div class="ebbinghaus-stepper-bar">
               <span style="color: var(--slate-2);">周期:</span>
-              <span style="color: #059669;">1天 ✓</span>
-              <span style="color: #059669;">2天 ✓</span>
+              <span style="color: #2E7D5B;">1天 ✓</span>
+              <span style="color: #2E7D5B;">2天 ✓</span>
               <span style="color: var(--azure); font-weight: 700;">4天 (当前)</span>
               <span style="color: var(--slate-2);">7天</span>
               <span style="color: var(--slate-2);">15天</span>
@@ -538,11 +534,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { Reading } from '@element-plus/icons-vue'
 import AgentReasoningHUD from '@/components/AgentReasoningHUD.vue'
 import { getRecommendClassList, getMyLearning } from '@/api/class.js'
+import { initOpticalTilt, initMagneticButtons, initMetricCounters, initScrollReveals } from '@/utils/motion.js'
 
 const router = useRouter()
 
@@ -627,150 +624,225 @@ const loadInitialData = async () => {
   }
 }
 
+let motionCleanups = []
+
 onMounted(() => {
   loadInitialData()
+  nextTick(() => {
+    motionCleanups = [
+      initOpticalTilt('.instrument-panel'),
+      initMagneticButtons('.btn-cta-primary'),
+      initMetricCounters('.js-count-up'),
+      initScrollReveals('.home-section .pragmatic-card')
+    ]
+  })
+})
+
+onUnmounted(() => {
+  motionCleanups.forEach((fn) => fn && fn())
+  motionCleanups = []
 })
 </script>
 
 <style lang="scss" scoped>
 
-/* --- 务实极简 Hero 决策台与考场视窗 --- */
+/* --- B · 宣纸柔白 × 深松石青 精密编辑感 Hero 与双曲线仪表面板 --- */
 .pragmatic-hero-section {
   position: relative;
-  padding: 40px 0 28px;
-  background: var(--sky);
-}
-
-.context-meta-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 20px;
-  font-size: 12.5px;
-  color: var(--slate);
-  .meta-chip {
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 4px;
-    background: #fff;
-    border: 1px solid var(--line);
-    color: var(--slate);
-    &.primary {
-      background: #eff6ff;
-      border-color: #bfdbfe;
-      color: #1d4ed8;
-    }
-  }
-  .meta-sep {
-    color: var(--slate-2);
-  }
+  padding: 36px 0 28px;
+  background: transparent;
 }
 
 .hero-bento-split {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
 }
 
 .hero-main-card {
-  background: #ffffff;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 38px 42px;
-  box-shadow: var(--shadow);
+  background: transparent;
+  padding: 10px 4px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+}
+
+.hero-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--specular);
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  font-weight: 500;
+  margin-bottom: 18px;
 }
 
 .hero-main-title {
-  font-size: 36px;
-  font-weight: 800;
+  font-size: clamp(28px, 3.2vw, 40px);
+  font-weight: 700;
   line-height: 1.24;
-  letter-spacing: -0.8px;
+  letter-spacing: -0.025em;
   color: var(--ink);
   margin-bottom: 16px;
-  .title-brand-color {
-    color: var(--azure);
-  }
 }
 
 .hero-main-desc {
-  font-size: 14.5px;
-  color: var(--slate);
+  font-size: 15px;
+  color: var(--ink-muted);
   line-height: 1.68;
-  max-width: 580px;
-  margin-bottom: 28px;
+  max-width: 520px;
+  margin-bottom: 26px;
 }
 
 .action-buttons-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 32px;
   button {
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.2s;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   }
   .btn-cta-primary {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: var(--azure);
-    color: #fff;
+    background: var(--accent);
+    color: #F8F7F3;
     font-size: 14px;
     font-weight: 600;
-    padding: 11px 22px;
-    border-radius: 8px;
-    border: none;
-    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25);
+    padding: 11px 24px;
+    border-radius: 999px;
+    border: 1px solid var(--accent);
+    box-shadow: 0 6px 18px -6px rgba(36, 91, 99, 0.42);
     &:hover {
-      background: var(--blue-deep);
-      transform: translateY(-1px);
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
     }
   }
   .btn-cta-secondary {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: #fff;
+    background: var(--surface);
     color: var(--ink);
     font-size: 14px;
-    font-weight: 600;
-    padding: 11px 20px;
-    border-radius: 8px;
-    border: 1px solid var(--line);
+    font-weight: 500;
+    padding: 11px 22px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    box-shadow: inset 0 1px 0 var(--specular);
     &:hover {
-      background: var(--sky-2);
-      border-color: var(--line-2);
+      background: var(--surface-2);
+      color: var(--accent);
+      border-color: var(--accent-line);
     }
   }
 }
 
-.metrics-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-  .metric-number {
+.hero-scope-card {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 var(--specular), 0 12px 32px -18px rgba(24, 28, 32, 0.16);
+  cursor: pointer;
+}
+
+.scope-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  .scope-chip {
     font-family: var(--mono);
-    font-size: 25px;
-    font-weight: 700;
-    color: var(--ink);
-    margin-bottom: 2px;
-  }
-  .metric-caption {
     font-size: 12px;
-    color: var(--slate-2);
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--surface);
+    border: 1px solid var(--accent-line);
+    padding: 3px 12px;
+    border-radius: 999px;
+  }
+  .scope-meta {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    font-weight: 500;
   }
 }
 
+.scope-viewport {
+  padding: 12px 16px 8px;
+  background: var(--canvas-bg);
+  .scope-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+}
+
+.scope-status-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 16px;
+  background: var(--signal-soft);
+  border-top: 1px solid rgba(46, 125, 91, 0.16);
+  .scope-status-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--signal);
+  }
+  .scope-status-pill {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+}
+
+.metrics-strip-hero {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 30px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  .metric-number {
+    font-family: var(--mono);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric-caption {
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+}
+
+@media (max-width: 960px) {
+  .hero-bento-split { grid-template-columns: 1fr; }
+  .metrics-strip-hero { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+}
+
 .interview-hud-card {
-  background: #ffffff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 24px;
@@ -965,7 +1037,7 @@ onMounted(() => {
       background: var(--sky-3);
     }
     &.active {
-      background: #eff6ff;
+      background: var(--accent-soft);
       border-color: #93c5fd;
     }
     .track-name-top {
@@ -1129,7 +1201,7 @@ onMounted(() => {
     font-size: 10px;
   }
   .review-tag-good {
-    color: #059669;
+    color: var(--signal);
     font-weight: 600;
     background: #ecfdf5;
     border: 1px solid #a7f3d0;
@@ -1875,9 +1947,9 @@ onMounted(() => {
     width: 42px;
     height: 42px;
     border-radius: 10px;
-    background: #eff6ff;
-    border: 1.5px solid #bfdbfe;
-    color: #2563eb;
+    background: var(--accent-soft);
+    border: 1.5px solid var(--accent-line);
+    color: var(--accent);
     font-family: var(--mono);
     font-weight: 800;
     font-size: 16px;

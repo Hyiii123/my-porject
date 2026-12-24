@@ -1,68 +1,68 @@
-/* Element Plus 现代在线教育管理后台变量规范 */
+/* Element Plus 现代在线教育管理后台变量规范 - B · 宣纸柔白 × 深松石青 */
 @forward 'element-plus/theme-chalk/src/common/var.scss' with (
   $colors: (
     'primary': (
-      'base': #1E89F1,
+      'base': #245B63,
     ),
     'active': (
-      'base': #1E89F1,
+      'base': #245B63,
     ),
     'success': (
-      'base': #1FB877,
+      'base': #2E7D5B,
     ),
     'warning': (
-      'base': #D97706,
+      'base': #A96E24,
     ),
     'danger': (
-      'base': #DC2626,
+      'base': #B4413C,
     ),
   )
 );
 
-// 基础按钮规范 (统一 6px 圆角与专业交互，排除 is-link 文本按钮)
+// 基础按钮规范 (统一温润圆角与深松石青主色，排除 is-link 文本按钮)
 .el-button {
-  border-radius: 6px !important;
+  border-radius: 8px !important;
   font-weight: 500;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 
   &--primary:not(.is-link) {
-    background-color: #1E89F1 !important;
-    border-color: #1E89F1 !important;
-    color: #FFFFFF !important;
+    background-color: #245B63 !important;
+    border-color: #245B63 !important;
+    color: #FCFCFA !important;
     &:hover, &:focus {
-      background-color: #1366D6 !important;
-      border-color: #1366D6 !important;
-      color: #FFFFFF !important;
+      background-color: #1B464C !important;
+      border-color: #1B464C !important;
+      color: #FCFCFA !important;
     }
     &:active {
-      background-color: #1E40AF !important;
-      border-color: #1E40AF !important;
-      color: #FFFFFF !important;
+      background-color: #163A3F !important;
+      border-color: #163A3F !important;
+      color: #FCFCFA !important;
     }
   }
 
   &--default:not(.is-link) {
-    background-color: #FFFFFF !important;
-    border-color: #CBD5E1 !important;
-    color: #334155 !important;
+    background-color: #FCFCFA !important;
+    border-color: rgba(24, 28, 32, 0.16) !important;
+    color: #1D232A !important;
     &:hover, &:focus {
-      color: #1E89F1 !important;
-      border-color: #1E89F1 !important;
-      background-color: #EFF6FF !important;
+      color: #245B63 !important;
+      border-color: rgba(36, 91, 99, 0.4) !important;
+      background-color: rgba(36, 91, 99, 0.06) !important;
     }
     &:active {
-      background-color: #DBEAFE !important;
+      background-color: rgba(36, 91, 99, 0.12) !important;
     }
   }
 
   &--danger:not(.is-link) {
-    background-color: #DC2626 !important;
-    border-color: #DC2626 !important;
-    color: #FFFFFF !important;
+    background-color: #B4413C !important;
+    border-color: #B4413C !important;
+    color: #FCFCFA !important;
     &:hover, &:focus {
-      background-color: #B91C1C !important;
-      border-color: #B91C1C !important;
-      color: #FFFFFF !important;
+      background-color: #93322E !important;
+      border-color: #93322E !important;
+      color: #FCFCFA !important;
     }
   }
 
@@ -78,39 +78,39 @@
     min-height: auto !important;
     line-height: 1.4 !important;
     font-weight: 500 !important;
-    border-radius: 4px !important;
+    border-radius: 6px !important;
     display: inline-flex !important;
     align-items: center !important;
 
     &.el-button--primary {
-      color: #1E89F1 !important;
+      color: #245B63 !important;
       &:hover, &:focus {
-        color: #1366D6 !important;
-        background-color: rgba(30, 137, 241, 0.08) !important;
+        color: #1B464C !important;
+        background-color: rgba(36, 91, 99, 0.08) !important;
       }
     }
 
     &.el-button--success {
-      color: #16A34A !important;
+      color: #2E7D5B !important;
       &:hover, &:focus {
-        color: #15803D !important;
-        background-color: rgba(22, 163, 74, 0.08) !important;
+        color: #236146 !important;
+        background-color: rgba(46, 125, 91, 0.08) !important;
       }
     }
 
     &.el-button--warning {
-      color: #D97706 !important;
+      color: #A96E24 !important;
       &:hover, &:focus {
-        color: #B45309 !important;
-        background-color: rgba(217, 119, 6, 0.08) !important;
+        color: #88571B !important;
+        background-color: rgba(169, 110, 36, 0.08) !important;
       }
     }
 
     &.el-button--danger {
-      color: #DC2626 !important;
+      color: #B4413C !important;
       &:hover, &:focus {
-        color: #B91C1C !important;
-        background-color: rgba(220, 38, 38, 0.08) !important;
+        color: #93322E !important;
+        background-color: rgba(180, 65, 60, 0.08) !important;
       }
     }
   }

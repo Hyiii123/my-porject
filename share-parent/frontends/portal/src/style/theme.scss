@@ -1,104 +1,276 @@
 :root {
-    // --- 纯白极简与工作室质感规范 (Pristine Minimalist & Studio Editorial) ---
-    --azure: #2563EB;
-    --blue: #3B82F6;
-    --blue-deep: #1D4ED8;
-    --cyan: #0284C7;
-    --grad: linear-gradient(135deg, #2563EB 0%, #38BDF8 100%);
-    --grad-soft: linear-gradient(120deg, rgba(37, 99, 235, .08), rgba(15, 23, 42, .04));
-    --navy: #1E293B;
-    --navy-2: #334155;
-    --ink: #0F172A;
-    --slate: #475569;
-    --slate-2: #64748B;
-    --sky: #F8FAFC;
-    --sky-2: #F1F5F9;
-    --sky-3: #E2E8F0;
-    --card: #FFFFFF;
-    --line: #E2E8F0;
-    --line-2: #CBD5E1;
-    --green: #059669;
-    --green-bg: #ECFDF5;
-    --shadow: 0 1px 3px rgba(15, 23, 42, .05), 0 4px 16px rgba(15, 23, 42, .03);
-    --shadow-lg: 0 12px 32px -4px rgba(15, 23, 42, .08);
-    --display: "Sora", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --cn: "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans SC", sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, monospace;
+  // === B · 宣纸柔白 × 深松石青 设计令牌 ===
+  --bg: #F4F3EF;
+  --surface: #FCFCFA;
+  --surface-2: #ECEAE3;
+  --specular: rgba(255, 255, 255, 0.88);
 
-    // 映射系统原有规范 Token
-    --color-main: var(--azure);
-    --color-hover: var(--blue-deep);
-    --color-active: #0d4fa8;
-    --color-primary-light: var(--sky-2);
+  --ink: #1D232A;
+  --ink-muted: #5B6470;
+  --ink-soft: #6C7582;
 
-    --color-success: var(--green);
-    --color-success-light: var(--green-bg);
-    --color-warning: #D97706;
-    --color-warning-light: #FFFBEB;
-    --color-error: #DC2626;
-    --color-error1: #EF4444;
-    --color-error2: #B91C1C;
-    --color-error3: #FEF2F2;
+  --line: rgba(24, 28, 32, 0.10);
+  --line-strong: rgba(24, 28, 32, 0.18);
 
-    // 背景底板 (Slate & Sky 层次)
-    --color-background1: var(--sky);
-    --color-background2: var(--sky-2);
-    --color-background3: var(--line);
-    --color-background4: var(--line-2);
-    --color-background5: var(--card);
-    --color-background6: var(--line);
+  --accent: #245B63;
+  --accent-hover: #1B464C;
+  --accent-soft: rgba(36, 91, 99, 0.10);
+  --accent-line: rgba(36, 91, 99, 0.34);
 
-    // 文字层级
-    --color-font1: var(--ink);
-    --color-font2: var(--navy);
-    --color-font3: var(--slate);
-    --color-font4: var(--slate-2);
-    --color-font5: var(--line);
-    --color-font6: #FFFFFF;
-    --color-font7: var(--line-2);
-    --color-black: var(--ink);
-    --color-white: #FFFFFF;
+  --signal: #2E7D5B;
+  --signal-soft: rgba(46, 125, 91, 0.11);
 
-    // 视频学习专区沉浸色
-    --color-ft1: var(--slate-2);
-    --color-ft2: var(--slate);
+  --canvas-bg: #F8F7F3;
+  --canvas-grid: rgba(29, 35, 42, 0.07);
+  --canvas-band: rgba(36, 91, 99, 0.11);
+  --canvas-warn: #A96E24;
 
-    // 结构规范 Token
-    --radius-sm: 6px;
-    --radius-base: 8px;
-    --radius-md: 12px;
-    --radius-lg: 18px;
-    --border-subtle: 1px solid var(--line);
-    --shadow-subtle: var(--shadow);
-    --shadow-hover: var(--shadow-lg);
+  // 兼容旧规范 Token 别名映射
+  --azure: var(--accent);
+  --blue: var(--accent);
+  --blue-deep: var(--accent-hover);
+  --cyan: var(--signal);
+  --grad: linear-gradient(135deg, #245B63 0%, #2E7D5B 100%);
+  --grad-soft: linear-gradient(120deg, rgba(36, 91, 99, 0.09), rgba(46, 125, 91, 0.06));
+  --navy: var(--ink);
+  --navy-2: #2C3540;
+  --slate: var(--ink-muted);
+  --slate-2: var(--ink-soft);
+  --sky: var(--bg);
+  --sky-2: var(--surface-2);
+  --sky-3: #E3E0D7;
+  --card: var(--surface);
+  --line-2: var(--line-strong);
+  --green: var(--signal);
+  --green-bg: var(--signal-soft);
+  --shadow: inset 0 1px 0 var(--specular), 0 1px 2px rgba(24, 28, 32, 0.04), 0 8px 24px -10px rgba(24, 28, 32, 0.08);
+  --shadow-lg: inset 0 1px 0 var(--specular), 0 14px 36px -12px rgba(24, 28, 32, 0.14);
+  --display: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --cn: var(--display);
+  --mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", "Consolas", ui-monospace, monospace;
+
+  // Element Plus 运行时 CSS 变量覆盖
+  --el-color-primary: #245B63;
+  --el-color-primary-light-3: #5A878D;
+  --el-color-primary-light-5: #84A6AB;
+  --el-color-primary-light-7: #B3C8CB;
+  --el-color-primary-light-8: #CDDCDD;
+  --el-color-primary-light-9: #E7F0F0;
+  --el-color-primary-dark-2: #1B464C;
+  --el-color-success: #2E7D5B;
+  --el-color-warning: #A96E24;
+  --el-color-danger: #B4413C;
+  --el-bg-color: #FCFCFA;
+  --el-bg-color-page: #F4F3EF;
+  --el-fill-color-light: #ECEAE3;
+  --el-border-color: rgba(24, 28, 32, 0.12);
+  --el-border-color-light: rgba(24, 28, 32, 0.08);
+  --el-text-color-primary: #1D232A;
+  --el-text-color-regular: #5B6470;
+  --el-text-color-secondary: #6C7582;
+
+  // 业务原有 Token
+  --color-main: var(--accent);
+  --color-hover: var(--accent-hover);
+  --color-active: #163A3F;
+  --color-primary-light: var(--accent-soft);
+
+  --color-success: var(--signal);
+  --color-success-light: var(--signal-soft);
+  --color-warning: #A96E24;
+  --color-warning-light: rgba(169, 110, 36, 0.10);
+  --color-error: #B4413C;
+  --color-error1: #C24D47;
+  --color-error2: #93322E;
+  --color-error3: rgba(180, 65, 60, 0.08);
+
+  --color-background1: var(--bg);
+  --color-background2: var(--surface-2);
+  --color-background3: var(--line);
+  --color-background4: var(--line-strong);
+  --color-background5: var(--surface);
+  --color-background6: var(--line);
+
+  --color-font1: var(--ink);
+  --color-font2: var(--navy-2);
+  --color-font3: var(--ink-muted);
+  --color-font4: var(--ink-soft);
+  --color-font5: var(--line);
+  --color-font6: #FCFCFA;
+  --color-font7: var(--line-strong);
+  --color-black: var(--ink);
+  --color-white: #FCFCFA;
+
+  --color-ft1: var(--ink-soft);
+  --color-ft2: var(--ink-muted);
+
+  --radius-sm: 6px;
+  --radius-base: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --border-subtle: 1px solid var(--line);
+  --shadow-subtle: var(--shadow);
+  --shadow-hover: var(--shadow-lg);
 }
 
-// 全局关键帧动画
+// 顶栏极细激光滚动进度条
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--signal));
+  transform-origin: left center;
+  transform: scaleX(0);
+  z-index: 200;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .scroll-progress {
+      animation: zw-progress-grow auto linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+
+// 宣纸微点阵静态环境层（纯 GPU 零卡顿）
+.ambient-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ambient-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(24, 28, 32, 0.11) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to bottom, black 0%, black 42%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 42%, transparent 92%);
+  opacity: 0.65;
+}
+
+.ambient-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(680px circle at 82% 6%, rgba(36, 91, 99, 0.065), transparent 68%),
+    radial-gradient(560px circle at 8% 40%, rgba(46, 125, 91, 0.045), transparent 70%);
+}
+
+// 路由平滑切换过渡
+.page-rise-enter-active,
+.page-rise-leave-active {
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.page-rise-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+}
+.page-rise-leave-to {
+  opacity: 0;
+  transform: translate3d(0, -6px, 0);
+}
+
+// 滚动揭示（纯 transform / opacity）
+.zw-reveal {
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.zw-reveal.is-pending-reveal {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+}
+.zw-reveal.is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+// 光学云台面板高光（随鼠标移动追踪）
+.instrument-panel {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  will-change: transform;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(360px circle at var(--card-x, 72%) var(--card-y, 24%), rgba(36, 91, 99, 0.06), transparent 62%);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  &:hover::after {
+    opacity: 1;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+// 曲线绘制动画
+.curve-draw {
+  stroke-dasharray: 900;
+  stroke-dashoffset: 900;
+  animation: zw-curve-draw 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.curve-draw-delay {
+  stroke-dasharray: 900;
+  stroke-dashoffset: 900;
+  animation: zw-curve-draw 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+// 实时状态呼吸绿点
+.zw-signal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--signal);
+  display: inline-block;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px var(--signal-soft);
+  animation: zw-signal-pulse 2.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .curve-draw, .curve-draw-delay { stroke-dashoffset: 0; animation: none; }
+  .zw-signal-dot { animation: none; }
+  .page-rise-enter-active, .page-rise-leave-active { transition: none; }
+  .zw-reveal.is-pending-reveal { opacity: 1; transform: none; }
+}
+
+@keyframes zw-progress-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes zw-curve-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes zw-signal-pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(46, 125, 91, 0.14); }
+  50% { box-shadow: 0 0 0 6px rgba(46, 125, 91, 0.04); }
+}
+
 @keyframes scan {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(100%); }
 }
 
-@keyframes pulseGlow {
-  0%, 100% { opacity: 0.35; transform: translate(-50%, -50%) scale(1); }
-  50% { opacity: 0.55; transform: translate(-50%, -50%) scale(1.08); }
-}
-
-@keyframes floatUp {
-  0% { transform: translateY(0) scale(0.8); opacity: 0; }
-  15% { opacity: 0.8; }
-  85% { opacity: 0.6; }
-  100% { transform: translateY(-500px) scale(1.2); opacity: 0; }
-}
-
 @keyframes pulse {
   0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.25); opacity: 0.7; }
-}
-
-@keyframes shine {
-  0% { left: -75%; }
-  100% { left: 125%; }
+  50% { transform: scale(1.22); opacity: 0.72; }
 }
 
 @keyframes blink {

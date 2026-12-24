@@ -1,10 +1,20 @@
-<!-- 架构页面 -->
+<!-- 架构页面 - 宣纸柔白 × 深松石青 光学环境壳 -->
 <template>
   <div class="layoutsWrapper">
+    <div class="ambient-layer" aria-hidden="true">
+      <div class="ambient-grid"></div>
+      <div class="ambient-glow"></div>
+    </div>
     <LeftSide></LeftSide>
     <div class="contain fx-1">
       <Header></Header>
-      <router-view class="mainWrapper" />
+      <div class="mainWrapper">
+        <router-view v-slot="{ Component, route }">
+          <transition name="page-rise" mode="out-in">
+            <component :is="Component" :key="route.fullPath" />
+          </transition>
+        </router-view>
+      </div>
     </div>
   </div>
 </template>
@@ -16,10 +26,13 @@ import Header from "./components/Header.vue";
 .layoutsWrapper {
   min-height: 100vh;
   display: flex;
-  background-color: var(--color-background);
+  position: relative;
+  background-color: var(--bg);
 
   .contain {
-    padding-left: 220px;
+    position: relative;
+    z-index: 1;
+    padding-left: 226px;
     width: 100%;
     min-width: 0;
     overflow-x: hidden;

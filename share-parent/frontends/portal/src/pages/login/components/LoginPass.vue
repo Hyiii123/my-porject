@@ -181,39 +181,29 @@ const goRegister = () => {
 .iaic-btn-submit {
   width: 100%;
   height: 44px;
-  border-radius: 22px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #fff;
-  background: linear-gradient(90deg, #38b6ff, #2a8fff);
-  border: none;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #F8F7F3;
+  background: var(--accent);
+  border: 1px solid var(--accent);
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(42, 143, 255, 0.4);
-  position: relative;
-  overflow: hidden;
-  transition: all 0.25s ease;
-
-  &:after {
-    content: "";
-    position: absolute;
-    top: 0; left: -75%;
-    width: 50%; height: 100%;
-    background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-    transform: skew(-20deg);
-    animation: shine 3s infinite;
-  }
+  box-shadow: 0 6px 18px -6px rgba(36, 91, 99, 0.42);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 22px rgba(42, 143, 255, 0.55);
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px -6px rgba(36, 91, 99, 0.48);
   }
 
   &:disabled {
     cursor: not-allowed;
     transform: none;
-    background: linear-gradient(90deg, #8b98aa, #6f7d91);
+    background: #8C959E;
+    border-color: #8C959E;
     box-shadow: none;
-    &:after { display: none; }
   }
 }
 

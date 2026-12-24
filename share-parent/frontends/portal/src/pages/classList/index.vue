@@ -5,9 +5,9 @@
     <section class="classList-hero">
       <div class="hero-glow"></div>
       <div class="container hero-content">
-        <div class="home-eyebrow">
+        <div class="home-eyebrow" style="display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:600;letter-spacing:0.06em;">
           <span class="idx">01</span>
-          <span class="bar"></span>
+          <span class="bar" style="display:inline-block;width:18px;height:1.5px;background:var(--accent-line);"></span>
           <span>COMPREHENSIVE CURRICULUM ARCHITECTURE</span>
         </div>
         <h1 class="hero-title">全景前沿技术课程中心 · <span class="accent">产学研认证体系</span></h1>
@@ -283,18 +283,16 @@ onMounted(() => {
 .classList-hero {
   position: relative;
   overflow: hidden;
-  padding: 48px 0 36px;
-  background: radial-gradient(60% 80% at 50% 0%, rgba(33, 198, 232, 0.14), transparent 60%),
-              radial-gradient(50% 70% at 5% 100%, rgba(43, 134, 240, 0.12), transparent 60%),
-              linear-gradient(135deg, #eaf4ff, #d6eaff 55%, #c8e0ff);
+  padding: 44px 0 34px;
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
 
   .hero-glow {
     position: absolute;
     width: 600px;
-    height: 300px;
-    background: radial-gradient(ellipse, rgba(56, 182, 255, 0.3), transparent 65%);
-    top: 50%; left: 50%;
+    height: 280px;
+    background: radial-gradient(ellipse, rgba(36, 91, 99, 0.08), transparent 68%);
+    top: 40%; left: 72%;
     transform: translate(-50%, -50%);
     pointer-events: none;
   }
