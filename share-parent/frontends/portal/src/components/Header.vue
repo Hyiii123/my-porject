@@ -29,7 +29,7 @@
         <router-link :to="{ name: 'interviewIndex' }" :class="{ active: route.path.startsWith('/interview') }">
           全真考场
         </router-link>
-        <router-link :to="{ name: 'customerServiceIndex' }" :class="{ active: route.path.startsWith('/customerService') }">
+        <router-link :to="{ name: 'customerServiceIndex' }" :class="{ active: route.path.startsWith('/customer-service') }">
           智能客服
         </router-link>
       </nav>

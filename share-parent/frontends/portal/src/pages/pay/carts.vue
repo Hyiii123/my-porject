@@ -1,9 +1,10 @@
 <template>
   <div class="cart-container">
     <div class="container">
-      <h2 class="page-title">我的购物车 <span class="cart-count">共 {{ cartList.length }} 门课程</span></h2>
+      <h2 class="page-title">我的购物车 <span v-if="!loading" class="cart-count">共 {{ cartList.length }} 门课程</span></h2>
 
       <!-- 购物车列表 -->
+      <div v-loading="loading" style="min-height: 180px;">
       <div v-if="cartList.length > 0" class="cart-content">
         <!-- 表头 -->
         <div class="cart-header">
@@ -75,10 +76,11 @@
       </div>
 
       <!-- 空购物车 -->
-      <div v-else class="empty-cart">
+      <div v-else-if="!loading" class="empty-cart">
         <el-empty description="购物车是空的">
           <el-button type="primary" @click="$router.push('/search/index')">去逛逛</el-button>
         </el-empty>
+      </div>
       </div>
     </div>
   </div>
@@ -96,6 +98,7 @@ const router = useRouter()
 
 // 购物车数据
 const cartList = ref([])
+const loading = ref(true)
 
 const handleImgError = (e, item) => {
   if (item) {
@@ -121,6 +124,7 @@ const normalizeCart = (item = {}) => ({
 })
 
 const loadCart = async () => {
+  loading.value = true
   try {
     const response = await getCarts()
     if (response?.code !== 200) throw new Error(response?.msg || '购物车加载失败')
@@ -131,6 +135,8 @@ const loadCart = async () => {
     cartList.value = []
     window.dispatchEvent(new CustomEvent('cart-updated', { detail: 0 }))
     ElMessage.error(error?.message || '购物车加载失败，请先登录')
+  } finally {
+    loading.value = false
   }
 }
 

@@ -113,6 +113,11 @@ public class GlobalExceptionHandler
     public AjaxResult handleException(Exception e, HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
+        if ("org.springframework.web.servlet.resource.NoResourceFoundException".equals(e.getClass().getName()))
+        {
+            log.warn("请求资源不存在'{}': {}", requestURI, e.getMessage());
+            return AjaxResult.error(HttpStatus.NOT_FOUND, "请求资源不存在");
+        }
         log.error("请求地址'{}',发生系统异常.", requestURI, e);
         return AjaxResult.error(e.getMessage());
     }

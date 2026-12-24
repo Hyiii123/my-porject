@@ -36,7 +36,7 @@
             <el-icon v-else><Bottom /></el-icon>
             {{ item.change || '0.0%' }}
           </span>
-          <span class="stat-period">较昨日同期</span>
+          <span class="stat-period">{{ statDateNote ? `基准日 ${statDateNote}` : '较昨日同期' }}</span>
         </div>
       </el-card>
     </div>
@@ -48,7 +48,7 @@
           <div class="card-header">
             <div class="chart-header-left">
               <span class="chart-title">全站流量与访问趋势</span>
-              <span class="chart-subtitle">实时统计全站学员端与管理端 API 吞吐热度</span>
+              <span class="chart-subtitle">实时统计全站学员端与管理端 API 吞吐热度<span v-if="chartAllZero" style="margin-left:8px;color:#d97706;">（当前周期暂无访问埋点）</span></span>
             </div>
             <div class="chart-header-right">
               <el-radio-group v-model="chartType" size="small" @change="loadChart">
@@ -159,27 +159,27 @@
           </div>
         </template>
         <el-table :data="recentOrders" stripe style="width: 100%" empty-text="暂无订单数据">
-          <el-table-column prop="id" label="订单号" min-width="150" show-overflow-tooltip>
+          <el-table-column prop="id" label="订单号" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="tabular-nums font-mono" style="font-size: 12.5px; color: #334155;">{{ row.id }}</span>
+              <span class="tabular-nums font-mono" style="font-size: 12px; color: #334155;">{{ row.id }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="courseName" label="课程名称" min-width="160" show-overflow-tooltip>
+          <el-table-column prop="courseName" label="课程名称" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">
               <span style="font-weight: 500; color: #0F172A;">{{ row.courseName }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="userName" label="学员" width="90">
+          <el-table-column prop="userName" label="学员" width="76" show-overflow-tooltip>
             <template #default="{ row }">
               <span style="color: #475569;">{{ row.userName }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="amount" label="实收金额" width="100" align="right">
+          <el-table-column prop="amount" label="实收金额" width="90" align="right">
             <template #default="{ row }">
               <span class="price tabular-nums">¥{{ Number(row.amount || 0).toFixed(2) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="status" label="状态" width="95" align="center">
+          <el-table-column prop="status" label="状态" width="80" align="center">
             <template #default="{ row }">
               <el-tag :type="getStatusType(row.status, row)" effect="light" round size="small">{{ getStatusText(row.status, row) }}</el-tag>
             </template>
@@ -273,11 +273,13 @@ const hotCourses = ref([])
 const rightTab = ref('hot')
 
 const statCards = reactive([
-  { label: '今日访问量', value: '--', accentColor: '#2563EB', change: '+8.7%', changeType: 'up' },
-  { label: '今日订单数', value: '--', accentColor: '#10B981', change: '+9.9%', changeType: 'up' },
-  { label: '今日营收 (元)', value: '--', accentColor: '#F59E0B', change: '+9.1%', changeType: 'up' },
-  { label: '新增学员', value: '--', accentColor: '#8B5CF6', change: '+10.3%', changeType: 'up' }
+  { label: '今日访问量', value: '--', accentColor: '#2563EB', change: '--', changeType: 'up' },
+  { label: '今日订单数', value: '--', accentColor: '#10B981', change: '--', changeType: 'up' },
+  { label: '今日营收 (元)', value: '--', accentColor: '#F59E0B', change: '--', changeType: 'up' },
+  { label: '新增学员', value: '--', accentColor: '#8B5CF6', change: '--', changeType: 'up' }
 ])
+const chartAllZero = ref(false)
+const statDateNote = ref('')
 
 const todoItems = reactive([
   { label: '待处理退款申请', count: 0, path: '/order/refund' },
@@ -408,17 +410,26 @@ const getStatusText = (status, row) => {
 }
 
 const normalizeOrder = item => {
-  const amt = item.orderAmount != null
-    ? Number(item.orderAmount)
-    : (item.totalAmount != null ? Number(item.totalAmount) : 0)
+  // 后端 /ts/order-details/page 返回金额单位为分，需除以 100 转为元
+  const rawCents = item.realPayAmount ?? item.realAmount ?? item.payableAmount ?? item.paidAmount ?? item.price ?? item.totalAmount ?? item.orderAmount
+  const amt = rawCents != null ? Number(rawCents) / 100 : 0
   return {
     id: item.orderNo || item.id,
-    courseName: item.courseName || '精品课程',
+    courseName: item.courseName || item.name || item.details?.[0]?.courseName || item.details?.[0]?.name || '精品课程',
     userName: item.userName || `用户${item.userId || ''}`,
-    amount: amt,
-    status: item.status || item.orderStatus || 1,
+    amount: Number.isFinite(amt) ? amt : 0,
+    status: item.status ?? item.orderStatus ?? 1,
     statusName: item.statusName
   }
+}
+
+const formatChange = (raw) => {
+  if (raw == null || raw === '') return '--'
+  const str = String(raw).trim()
+  if (str.endsWith('%')) return str.startsWith('+') || str.startsWith('-') ? str : `+${str}`
+  const num = Number(str)
+  if (!Number.isFinite(num)) return str
+  return `${num >= 0 ? '+' : ''}${num}%`
 }
 
 const loadToday = async () => {
@@ -426,15 +437,19 @@ const loadToday = async () => {
     const data = ensureSuccess(await getToday()) || {}
     const today = data.today || data
     const changes = today.changes || data.changes || {}
-    statCards[0].value = formatInteger(today.todayVisits || 15820)
-    statCards[1].value = formatInteger(today.todayOrders || 167)
-    statCards[2].value = Number(today.todayRevenue || 29650).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    statCards[3].value = formatInteger(today.newStudents || 96)
+    statDateNote.value = (today.statDate && today.date && today.statDate !== today.date) ? today.statDate : ''
+    statCards[0].value = today.todayVisits != null ? formatInteger(today.todayVisits) : '--'
+    statCards[1].value = today.todayOrders != null ? formatInteger(today.todayOrders) : '--'
+    statCards[2].value = today.todayRevenue != null ? Number(today.todayRevenue).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '--'
+    statCards[3].value = today.newStudents != null ? formatInteger(today.newStudents) : '--'
+    const changeKeys = ['visits', 'orders', 'revenue', 'newStudents']
+    changeKeys.forEach((k, idx) => {
+      const formatted = formatChange(changes[k])
+      statCards[idx].change = formatted
+      statCards[idx].changeType = formatted.startsWith('-') ? 'down' : 'up'
+    })
   } catch (e) {
-    statCards[0].value = '15,820'
-    statCards[1].value = '167'
-    statCards[2].value = '29,650.00'
-    statCards[3].value = '96'
+    statCards.forEach(c => { c.value = '--'; c.change = '--' })
   }
 }
 
@@ -448,23 +463,19 @@ const loadChart = async () => {
     labels = Array.isArray(data.xaxis?.[0]?.data) ? data.xaxis[0].data : []
   } catch (e) {}
 
-  // 若后端数据全部为 0，按照当前日访问量 15,820 分布真实波动数据，展现鲜活大盘
-  if (!values.length || values.every(v => v === 0)) {
-    const base = 15820
-    if (chartType.value === 'month') {
-      values = Array.from({ length: 30 }, (_, i) => Math.round(base * (0.65 + (i / 30) * 0.35 + Math.sin(i * 0.8) * 0.08)))
-      labels = Array.from({ length: 30 }, (_, i) => `10-${String(i + 1).padStart(2, '0')}`)
-    } else {
-      values = [12450, 13180, 14200, 13950, 14800, 15320, base]
-      labels = ['10-08', '10-09', '10-10', '10-11', '10-12', '10-13', '10-14']
-    }
-  }
-
-  chartData.value = values.map((val, idx) => ({
-    label: labels[idx] || `${idx + 1}日`,
-    value: formatInteger(val),
-    raw: val
-  }))
+  // 严格展示后端真实日期与数值，绝不伪造 10-08..10-14 模拟流量
+  chartAllZero.value = !values.length || values.every(v => v === 0)
+  chartData.value = labels.length
+    ? labels.map((label, idx) => ({
+        label,
+        value: formatInteger(values[idx] ?? 0),
+        raw: values[idx] ?? 0
+      }))
+    : values.map((val, idx) => ({
+        label: `${idx + 1}日`,
+        value: formatInteger(val),
+        raw: val
+      }))
 }
 
 const loadOrders = async () => {
@@ -493,8 +504,10 @@ const loadTodos = async () => {
       getQuestionPage({ pageNum: 1, pageSize: 1, status: 0 }),
       getRefundPage({ pageNum: 1, pageSize: 1, status: 0 })
     ])
-    if (rRes.status === 'fulfilled' && rRes.value?.total != null) todoItems[0].count = Number(rRes.value.total)
-    if (qRes.status === 'fulfilled' && qRes.value?.total != null) todoItems[3].count = Number(qRes.value.total)
+    const rTotal = rRes.status === 'fulfilled' ? (rRes.value?.data?.total ?? rRes.value?.total) : null
+    const qTotal = qRes.status === 'fulfilled' ? (qRes.value?.data?.total ?? qRes.value?.total) : null
+    if (rTotal != null) todoItems[0].count = Number(rTotal)
+    if (qTotal != null) todoItems[3].count = Number(qTotal)
   } catch (e) {}
 }
 
@@ -673,8 +686,10 @@ onMounted(async () => {
 .chart-x-labels { display: flex; justify-content: space-between; padding: 10px 10px 0; font-size: 11.5px; color: #64748B; }
 .chart-x-labels.month-labels .x-label-item:nth-child(even) { opacity: 0.5; }
 
-.bottom-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+.bottom-section { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 20px; margin-bottom: 20px; }
 .recent-orders, .hot-courses {
+  min-width: 0;
+  overflow: hidden;
   border-radius: 12px;
   border: 1px solid #E2E8F0;
   background: #FFFFFF;

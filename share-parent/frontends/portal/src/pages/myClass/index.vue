@@ -154,6 +154,11 @@ const handleImgError = (e, item) => {
   }
 }
 
+const formatTime = (val) => {
+  if (!val) return '暂无记录'
+  return String(val).replace('T', ' ').slice(0, 19)
+}
+
 const normalizeCourse = (course = {}) => ({
   ...course,
   id: course.id,
@@ -165,7 +170,7 @@ const normalizeCourse = (course = {}) => ({
   completedLessons: Number(course.completedLessons || 0),
   totalLessons: Number(course.totalLessons || course.lessonCount || 0),
   learnDurationSeconds: Number(course.learnDurationSeconds || 0),
-  lastLearnTime: course.lastLearnTime || course.updateTime || '暂无记录'
+  lastLearnTime: formatTime(course.lastLearnTime || course.updateTime)
 })
 
 const loadCourses = async () => {

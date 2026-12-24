@@ -71,9 +71,9 @@ const formRef = ref();
 
 // 登录参数
 const fromData = reactive({
-  username: "admin",
-  password: "admin123",
-  rememberMe: true
+  username: "",
+  password: "",
+  rememberMe: false
 });
 
 // 验证规则

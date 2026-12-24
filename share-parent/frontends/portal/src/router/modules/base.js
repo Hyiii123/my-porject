@@ -224,7 +224,7 @@ export default [
             path: 'myResume',
             name: 'myResume',
             component: () => import('@/pages/personal/myResume.vue'),
-            meta: { title: '我的简历', active: 'myResume', icon: '&#xe614;' },
+            meta: { title: '我的简历', active: 'myResume', icon: '&#xe60f;' },
           },
           {
             path: 'mySet',

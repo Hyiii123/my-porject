@@ -308,3 +308,15 @@ flowchart TD
 - **定向云端发布与验收**：
   - 本地离线重新打包构建 `portal_dist_lite.tar.gz`（8MB），上传至阿里云 ECS 服务器并解压覆盖；
   - 执行 `docker exec zhiwen-portal-ui nginx -s reload`，实测 `https://study.zhiwenedu.online/avatar/taffy/taffy_speaking.webp` 返回 HTTP 200，考场内说话口型动效丝滑连贯播放。
+
+### [2026-12-24] 全栈运行巡检缺陷治理与避坑总结（备份空库/推荐 504 串行 LLM/学习进度错配/管理后台分元换算）
+- **核心避坑清单（新增）**：
+  1. **每日备份脚本空库陷阱**：`deploy/ops/backup_daily.sh` 原先指向遗留空库 `tj_education / tj_trade / tj_customer / tj_file`，而线上真实业务库为 `zhiwen_*`。已修正并实测生成 `5.0M` 完整逻辑备份（6 库齐备 + Qdrant 快照回执），同时清理 Docker 构建缓存回收 **9.43GB** 磁盘（`/` 86% → 64%）。
+  2. **Nacos 推荐服务回环地址与密钥回退隐患**：`share-education-dev.yml` 原指向 `http://127.0.0.1:5000/api/recommend/predict`（容器内回环不可达）且含硬编码 API Key 回退；已改为 `http://zhiwen-recommend:5000/api/recommend/predict`、`https://api.ai-pixel.online` 及 `${AI_API_KEY:}` 空回退，并同步 `docker-compose.yml` 与 `share-education` 环境变量。
+  3. **同步推荐接口 6× 串行大模型调用致网关 504**：`ExplanationGenerationAgent` 串行调用 `aiClient.generate()` 6 次（40.5s），叠加辩论节点阻塞文案（13.8s）导致冷启动耗时 **54,394ms**（超网关 45s）。已在同步路径 `runWorkflow` 注入 `SKIP_LLM_NARRATIVE` 线程标志并统一使用内生 `DRAG-KP4SR` 证据链解释引擎（SSE 流式 `streamWorkflow` 仍保留实时大模型辩论），实测冷启动骤降至 **1.82s**（端到端 **2.07s**，解释合成 **6ms**，热态 **26.9ms**）。
+  4. **学习进度汇总行与小节行混算错配**：`EduLearningServiceImpl.learningPage` 与 `learningCourse` 混排 `catalog_id IS NULL` 汇总行与单小节行并取 `max(progressPercent)`，导致单小节 `95.00%` 覆盖整门课 `2.08%`。已改为以课程汇总行为进度权威来源、小节行仅更新最后学习时间与小节锚点。
+  5. **Spring Boot 3 `NoResourceFoundException` 兼容处理**：`share-common-security` 编译类路径无 `NoResourceFoundException`，在 `GlobalExceptionHandler.handleException` 中通过类名精确判定，返回 `code=404` 并降级为 `WARN` 日志，零依赖变更。
+  6. **前端登录预填与未登录 401 弹窗风暴**：双端登录页移除 `admin / admin123` 硬编码预填与默认勾选免登录；`portal/src/utils/request.js` 增加 `isAuthModalOpen` 防叠加去重与 `/login` 页面跳过；`classDetails`、`interview`、`customerService` 对需鉴权接口补齐 token 前置守卫，Nacos 放行 `/ss/recommend/**`。
+  7. **管理端订单分/元单位错位与 CSS Grid 裁切**：`/ts/order-details/page` 统一返回分（cents）及 `realPayAmount`/`price`，修复 `main/index.vue` 与 `order/index.vue` 的 `/ 100` 换算及课程名字段提取；`loadTodos` 兼容 `data.total`；移除 `10-08..10-14` 假流量兜底图与硬编码卡片回退值；`.bottom-section` 改用 `minmax(0, 1.25fr) minmax(0, 0.75fr)` 修复 1440px 下表格「状态」列裁切。
+  8. **Workbench Active Session 限流避坑**：遇到 `Forbidden.ResourceSessionLimit` 时优先使用 `AGENTS` 资产索引中已配置的免密直连 `ssh zhiwen-ecs` / `scp` 上传构建产物并执行顺序热更。
+  9. **已知待后续处理的种子数据备注**：课程 1 目录存在 `10002`（`duration_seconds=0`）、`10003/10004` 共用 `media_id=2`、`10006/10007` `media_id=NULL` 等种子媒资不齐问题，未改动生产媒资数据。

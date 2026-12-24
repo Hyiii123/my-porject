@@ -495,6 +495,7 @@ const formatTime = (timeStr) => {
 }
 
 const fetchLinkedResume = async () => {
+  if (!sessionStorage.getItem('token')) return
   try {
     const res = await getMyResume()
     if (res && res.code === 200 && res.data && res.data.id) {
@@ -716,6 +717,11 @@ const handleStartInterview = async () => {
 }
 
 const loadMyHistory = async () => {
+  if (!sessionStorage.getItem('token')) {
+    historyList.value = []
+    loadingHistory.value = false
+    return
+  }
   try {
     loadingHistory.value = true
     const res = await getMyInterviews({ pageNum: 1, pageSize: 20 })

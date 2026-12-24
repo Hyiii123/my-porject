@@ -29,6 +29,8 @@ instance.interceptors.request.use((config) => {
   return config;
 });
 
+let isAuthModalOpen = false;
+
 // 响应拦截器
 instance.interceptors.response.use(
   async (response) => {
@@ -48,8 +50,9 @@ instance.interceptors.response.use(
       return response.data;
     }
 
-    // 3.业务状态码为401，代表未登录
-    if (code === 401) {
+    // 3.业务状态码为401，代表未登录（去重防止多个并发请求弹出叠加弹窗）
+    if (code === 401 && !isAuthModalOpen && router.currentRoute.value?.path !== '/login') {
+      isAuthModalOpen = true;
       ElMessageBox.confirm(
         '您的账号登录超时或在其他机器登录，请重新登录或更换账号登录！',
         '登录超时',
@@ -62,6 +65,8 @@ instance.interceptors.response.use(
         router.push('/login')
       }).catch(() => {
         // 继续浏览
+      }).finally(() => {
+        isAuthModalOpen = false;
       })
     }
 

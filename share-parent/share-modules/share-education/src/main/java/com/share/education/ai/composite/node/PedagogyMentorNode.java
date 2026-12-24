@@ -113,7 +113,8 @@ public class PedagogyMentorNode {
 
         // 尝试调用大模型动态立论质疑 (AI优先 + 规则保底)
         String dynamicArg = null;
-        if (aiClient != null && aiClient.isAvailable()) {
+        if (!com.share.education.ai.composite.engine.CompositeMultiAgentGraphEngine.shouldSkipLlmNarrative()
+                && aiClient != null && aiClient.isAvailable()) {
             String sys = "你是一位资深的教育教学法专家与学情成长导师。你的立场是捍卫学员的认知承载力，警惕理论过陡、学时过重导致的劝退风险。请针对大厂技术总监提交的培养方案提出严正质疑与改进建议（不超过100字）。";
             String usr = String.format("学员画像：目标【%s】，自律完课指数【%d分】，历史学时【%.1fh】，认知阶段【%s】。总监方案：总课时【%dh】，阶段2学时【%dh】。%s 请提出你的质疑理由与软化坡度要求。",
                 profile != null && profile.getIntendedRole() != null ? profile.getIntendedRole() : "技术工程师",
@@ -156,7 +157,8 @@ public class PedagogyMentorNode {
         long tStart = System.currentTimeMillis();
 
         String dynamicArg = null;
-        if (aiClient != null && aiClient.isAvailable()) {
+        if (!com.share.education.ai.composite.engine.CompositeMultiAgentGraphEngine.shouldSkipLlmNarrative()
+                && aiClient != null && aiClient.isAvailable()) {
             String sys = "你是一位资深学情成长导师。技术总监已根据你的质疑对阶段2进行了妥协优化，插入了实战过渡课并降低了学时。请发表你的审查认可意见（不超过80字）。";
             String usr = "总监已采纳教学法意见软化阶段2坡度并补充了过渡项目。请给出你的学情批准声明。";
             dynamicArg = aiClient.generate(sys, usr);

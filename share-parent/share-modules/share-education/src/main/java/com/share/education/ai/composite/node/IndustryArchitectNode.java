@@ -85,7 +85,8 @@ public class IndustryArchitectNode {
 
         // 4. 发起首轮发言 (支持大模型动态立论)
         String dynamicArg = null;
-        if (aiClient != null && aiClient.isAvailable()) {
+        if (!com.share.education.ai.composite.engine.CompositeMultiAgentGraphEngine.shouldSkipLlmNarrative()
+                && aiClient != null && aiClient.isAvailable()) {
             String sys = "你是一线大厂资深架构师和技术委员会专家。你的职责是把关企业级硬核标准与技术胜任力。请针对目标岗位提出首版4阶段进阶方案的专业立论理由（不超过100字）。";
             String marketText = marketInfo != null ? String.format("【前沿行情】市场热度【%d分】，平均薪资【%s】，高频技术栈【%s】。",
                 marketInfo.getDemandIndex(), marketInfo.getAvgSalaryRange(), String.join("/", marketInfo.getHotKeywords().subList(0, Math.min(4, marketInfo.getHotKeywords().size())))) : "";
@@ -179,7 +180,8 @@ public class IndustryArchitectNode {
             ? String.join("、", directives.keySet()) : "平滑阶段坡度与先修重排";
 
         String dynamicArg = null;
-        if (aiClient != null && aiClient.isAvailable()) {
+        if (!com.share.education.ai.composite.engine.CompositeMultiAgentGraphEngine.shouldSkipLlmNarrative()
+                && aiClient != null && aiClient.isAvailable()) {
             String sys = "你是一线大厂资深架构师和技术委员会专家。面对学情导师关于认知负荷的质疑和质检法官的量化修正指令，请陈述你的折中反思和技术妥协举措（控制在90字内）。";
             String usr = String.format("目标岗位：%s，已响应质检指令【%s】执行了全局先修拓扑重排，并在阶段2插入实战过渡。请说明妥协理由。",
                 role, directiveSummary);

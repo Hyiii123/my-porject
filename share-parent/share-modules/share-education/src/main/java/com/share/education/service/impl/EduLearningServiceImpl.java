@@ -65,13 +65,66 @@ public class EduLearningServiceImpl implements IEduLearningService {
 
     @Override
     public Map<String, Object> learningCourse(Long courseId) {
-        EduLearningRecord record = learningMapper.selectOne(new LambdaQueryWrapper<EduLearningRecord>()
-                .eq(EduLearningRecord::getUserId, currentUserId()).eq(EduLearningRecord::getCourseId, courseId)
-                .orderByDesc(EduLearningRecord::getUpdateTime).last("limit 1"));
-        if (record == null) {
+        Long userId = currentUserId();
+        if (userId == null || courseId == null) {
             return null;
         }
-        return learningView(record);
+        // 优先返回课程级汇总记录 (catalog_id IS NULL)，避免误把单个已学完小节的 95%/100% 当作整门课进度
+        EduLearningRecord summary = learningMapper.selectOne(new LambdaQueryWrapper<EduLearningRecord>()
+                .eq(EduLearningRecord::getUserId, userId)
+                .eq(EduLearningRecord::getCourseId, courseId)
+                .isNull(EduLearningRecord::getCatalogId)
+                .orderByDesc(EduLearningRecord::getUpdateTime)
+                .last("limit 1"));
+        List<EduLearningRecord> lessonRecords = learningMapper.selectList(new LambdaQueryWrapper<EduLearningRecord>()
+                .eq(EduLearningRecord::getUserId, userId)
+                .eq(EduLearningRecord::getCourseId, courseId)
+                .isNotNull(EduLearningRecord::getCatalogId)
+                .orderByDesc(EduLearningRecord::getLastLearnTime)
+                .orderByDesc(EduLearningRecord::getUpdateTime));
+        if (summary != null) {
+            EduLearningRecord view = new EduLearningRecord();
+            view.setId(summary.getId());
+            view.setUserId(summary.getUserId());
+            view.setCourseId(summary.getCourseId());
+            view.setCatalogId(lessonRecords.isEmpty() ? summary.getCatalogId() : lessonRecords.get(0).getCatalogId());
+            view.setProgressPercent(summary.getProgressPercent());
+            view.setProgressSeconds(summary.getProgressSeconds());
+            view.setLearnDurationSeconds(summary.getLearnDurationSeconds());
+            view.setCompletedLessons(summary.getCompletedLessons());
+            view.setTotalLessons(summary.getTotalLessons());
+            view.setStatus(summary.getStatus());
+            view.setLastLearnTime(summary.getLastLearnTime());
+            view.setCreateTime(summary.getCreateTime());
+            view.setUpdateTime(summary.getUpdateTime());
+            return learningView(view);
+        }
+        if (lessonRecords.isEmpty()) {
+            return null;
+        }
+        int totalLessons = courseService.courseLessonCount(courseId);
+        long completedCount = lessonRecords.stream()
+                .filter(r -> (r.getProgressPercent() != null && r.getProgressPercent().compareTo(BigDecimal.valueOf(90)) >= 0)
+                        || Integer.valueOf(2).equals(r.getStatus()))
+                .count();
+        EduLearningRecord latest = lessonRecords.get(0);
+        EduLearningRecord aggregated = new EduLearningRecord();
+        aggregated.setId(latest.getId());
+        aggregated.setUserId(userId);
+        aggregated.setCourseId(courseId);
+        aggregated.setCatalogId(latest.getCatalogId());
+        aggregated.setCompletedLessons((int) completedCount);
+        int safeTotal = totalLessons > 0 ? totalLessons : Math.max(1, (int) completedCount);
+        aggregated.setTotalLessons(safeTotal);
+        BigDecimal pct = BigDecimal.valueOf(completedCount * 100.0 / safeTotal).setScale(2, RoundingMode.HALF_UP);
+        aggregated.setProgressPercent(pct.min(BigDecimal.valueOf(100)));
+        aggregated.setProgressSeconds(latest.getProgressSeconds());
+        aggregated.setLearnDurationSeconds(lessonRecords.stream().mapToInt(r -> defaultValue(r.getLearnDurationSeconds(), 0)).sum());
+        aggregated.setStatus(aggregated.getProgressPercent().compareTo(BigDecimal.valueOf(100)) >= 0 ? 2 : 1);
+        aggregated.setLastLearnTime(latest.getLastLearnTime());
+        aggregated.setCreateTime(latest.getCreateTime());
+        aggregated.setUpdateTime(latest.getUpdateTime());
+        return learningView(aggregated);
     }
 
     @Override
@@ -209,42 +262,76 @@ public class EduLearningServiceImpl implements IEduLearningService {
                 .orderByDesc(EduLearningRecord::getLastLearnTime)
                 .orderByDesc(EduLearningRecord::getUpdateTime));
 
-        Map<Long, EduLearningRecord> courseMap = new LinkedHashMap<>();
+        Map<Long, EduLearningRecord> summaryByCourse = new HashMap<>();
+        Map<Long, List<EduLearningRecord>> lessonsByCourse = new HashMap<>();
+        List<Long> courseOrder = new ArrayList<>();
+        Set<Long> seenCourses = new HashSet<>();
         for (EduLearningRecord record : allRecords) {
-            if (record.getCourseId() == null) continue;
-            EduLearningRecord existing = courseMap.get(record.getCourseId());
-            if (existing == null) {
-                EduLearningRecord copy = new EduLearningRecord();
-                copy.setId(record.getId());
-                copy.setUserId(record.getUserId());
-                copy.setCourseId(record.getCourseId());
-                copy.setCatalogId(record.getCatalogId());
-                copy.setProgressPercent(record.getProgressPercent());
-                copy.setProgressSeconds(record.getProgressSeconds());
-                copy.setLearnDurationSeconds(record.getLearnDurationSeconds());
-                copy.setCompletedLessons(record.getCompletedLessons());
-                copy.setTotalLessons(record.getTotalLessons());
-                copy.setStatus(record.getStatus());
-                copy.setLastLearnTime(record.getLastLearnTime());
-                copy.setUpdateTime(record.getUpdateTime());
-                courseMap.put(record.getCourseId(), copy);
+            Long cid = record.getCourseId();
+            if (cid == null) continue;
+            if (seenCourses.add(cid)) {
+                courseOrder.add(cid);
+            }
+            if (record.getCatalogId() == null) {
+                summaryByCourse.putIfAbsent(cid, record);
             } else {
-                if (record.getProgressPercent() != null && (existing.getProgressPercent() == null || record.getProgressPercent().compareTo(existing.getProgressPercent()) > 0)) {
-                    existing.setProgressPercent(record.getProgressPercent());
-                }
-                if (record.getCompletedLessons() != null && (existing.getCompletedLessons() == null || record.getCompletedLessons() > existing.getCompletedLessons())) {
-                    existing.setCompletedLessons(record.getCompletedLessons());
-                }
-                if (record.getLastLearnTime() != null && (existing.getLastLearnTime() == null || record.getLastLearnTime().isAfter(existing.getLastLearnTime()))) {
-                    existing.setLastLearnTime(record.getLastLearnTime());
-                    if (record.getCatalogId() != null) {
-                        existing.setCatalogId(record.getCatalogId());
-                    }
-                }
+                lessonsByCourse.computeIfAbsent(cid, k -> new ArrayList<>()).add(record);
             }
         }
 
-        List<EduLearningRecord> distinctList = new ArrayList<>(courseMap.values());
+        List<EduLearningRecord> distinctList = new ArrayList<>(courseOrder.size());
+        for (Long cid : courseOrder) {
+            EduLearningRecord summary = summaryByCourse.get(cid);
+            List<EduLearningRecord> lessons = lessonsByCourse.getOrDefault(cid, Collections.emptyList());
+            if (summary != null) {
+                // 以课程级汇总行为进度权威来源，严禁单小节记录的 95%/100% 覆盖整门课进度
+                EduLearningRecord copy = new EduLearningRecord();
+                copy.setId(summary.getId());
+                copy.setUserId(summary.getUserId());
+                copy.setCourseId(cid);
+                copy.setCatalogId(summary.getCatalogId());
+                copy.setProgressPercent(summary.getProgressPercent());
+                copy.setProgressSeconds(summary.getProgressSeconds());
+                copy.setLearnDurationSeconds(summary.getLearnDurationSeconds());
+                copy.setCompletedLessons(summary.getCompletedLessons());
+                copy.setTotalLessons(summary.getTotalLessons());
+                copy.setStatus(summary.getStatus());
+                copy.setLastLearnTime(summary.getLastLearnTime());
+                copy.setCreateTime(summary.getCreateTime());
+                copy.setUpdateTime(summary.getUpdateTime());
+                for (EduLearningRecord l : lessons) {
+                    if (l.getLastLearnTime() != null && (copy.getLastLearnTime() == null || l.getLastLearnTime().isAfter(copy.getLastLearnTime()))) {
+                        copy.setLastLearnTime(l.getLastLearnTime());
+                        copy.setCatalogId(l.getCatalogId());
+                    }
+                }
+                distinctList.add(copy);
+            } else if (!lessons.isEmpty()) {
+                EduLearningRecord latest = lessons.get(0);
+                int totalLessons = courseService.courseLessonCount(cid);
+                long completedCount = lessons.stream()
+                        .filter(r -> (r.getProgressPercent() != null && r.getProgressPercent().compareTo(BigDecimal.valueOf(90)) >= 0)
+                                || Integer.valueOf(2).equals(r.getStatus()))
+                        .count();
+                int safeTotal = totalLessons > 0 ? totalLessons : Math.max(1, (int) completedCount);
+                BigDecimal pct = BigDecimal.valueOf(completedCount * 100.0 / safeTotal).setScale(2, RoundingMode.HALF_UP);
+                EduLearningRecord copy = new EduLearningRecord();
+                copy.setId(latest.getId());
+                copy.setUserId(userId);
+                copy.setCourseId(cid);
+                copy.setCatalogId(latest.getCatalogId());
+                copy.setProgressPercent(pct.min(BigDecimal.valueOf(100)));
+                copy.setProgressSeconds(latest.getProgressSeconds());
+                copy.setLearnDurationSeconds(lessons.stream().mapToInt(r -> defaultValue(r.getLearnDurationSeconds(), 0)).sum());
+                copy.setCompletedLessons((int) completedCount);
+                copy.setTotalLessons(safeTotal);
+                copy.setStatus(copy.getProgressPercent().compareTo(BigDecimal.valueOf(100)) >= 0 ? 2 : 1);
+                copy.setLastLearnTime(latest.getLastLearnTime());
+                copy.setCreateTime(latest.getCreateTime());
+                copy.setUpdateTime(latest.getUpdateTime());
+                distinctList.add(copy);
+            }
+        }
         if (current) {
             distinctList = distinctList.stream()
                     .filter(r -> r.getProgressPercent() == null || r.getProgressPercent().compareTo(BigDecimal.valueOf(100)) < 0)

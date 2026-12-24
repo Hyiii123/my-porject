@@ -32,6 +32,16 @@ public class CompositeMultiAgentGraphEngine {
 
     private static final Logger log = LoggerFactory.getLogger(CompositeMultiAgentGraphEngine.class);
 
+    /**
+     * 同步推荐/路径规划路径中跳过仅用于展示文案的阻塞式 LLM 发言，避免叠加超时触发网关 504；
+     * SSE 流式推演 (streamWorkflow) 仍保持完整实时大模型圆桌辩论。
+     */
+    private static final ThreadLocal<Boolean> SKIP_LLM_NARRATIVE = new ThreadLocal<>();
+
+    public static boolean shouldSkipLlmNarrative() {
+        return Boolean.TRUE.equals(SKIP_LLM_NARRATIVE.get());
+    }
+
     private final IntentDispatcherNode intentDispatcherNode;
     private final PedagogyMentorNode pedagogyMentorNode;
     private final IndustryArchitectNode industryArchitectNode;
@@ -71,6 +81,15 @@ public class CompositeMultiAgentGraphEngine {
      * 同步执行多智能体博弈与反思工作流
      */
     public DebateBlackboardState runWorkflow(DebateBlackboardState state, int limit) {
+        SKIP_LLM_NARRATIVE.set(Boolean.TRUE);
+        try {
+            return runWorkflowInternal(state, limit);
+        } finally {
+            SKIP_LLM_NARRATIVE.remove();
+        }
+    }
+
+    private DebateBlackboardState runWorkflowInternal(DebateBlackboardState state, int limit) {
         long workflowStart = System.currentTimeMillis();
         state.setStartTime(workflowStart);
 

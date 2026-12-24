@@ -123,7 +123,8 @@
           </template>
           <div class="teacher-info">
             <div class="teacher-avatar">
-              <img :src="teacher.avatar" :alt="teacher.name" />
+              <img v-if="teacher.avatar" :src="teacher.avatar" :alt="teacher.name" @error="teacher.avatar = ''" />
+              <span v-else class="teacher-avatar-fallback" style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:#e0e7ff;color:#3730a3;font-weight:700;font-size:20px;">{{ (teacher.name || '讲')[0] }}</span>
             </div>
             <div class="teacher-detail">
               <h4>{{ teacher.name }}</h4>
@@ -320,7 +321,7 @@ const loadCourse = async () => {
       getAllNotes({ courseId, pageNo: 1, pageSize: 20 }),
       getServiceFaqs({ pageNo: 1, pageSize: 6 }),
       getRecommendClassList('home'),
-      getCourseLearning(courseId)
+      sessionStorage.getItem('token') ? getCourseLearning(courseId) : Promise.resolve(null)
     ])
 
     if (courseResponse.status === 'fulfilled' && courseResponse.value?.code === 200) {

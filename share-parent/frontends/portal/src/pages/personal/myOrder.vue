@@ -9,7 +9,7 @@
       </div>
       <div class="marg-bt-20" v-for="(item, index) in orderListData">
         <div class="tabInfo">
-          <div><span class="time alignLeft">{{item.createTime}}</span>订单号：{{item.id}}</div>
+          <div><span class="time alignLeft">{{formatTime(item.createTime)}}</span>订单号：{{item.id}}</div>
         </div>
         <div class="tabCont">
           <div class="orderList">
@@ -104,6 +104,11 @@ import CardsTitle from './components/CardsTitle.vue'
 import TableSwitchBar from "./components/TableSwitch.vue";
 import OrderCards from "./components/OrderCards.vue";
 import defaultCover from "@/assets/images/courses/default-cover.svg?url";
+
+const formatTime = (val) => {
+  if (!val) return ''
+  return String(val).replace('T', ' ').slice(0, 19)
+}
 
 const getCover = (item) => {
   if (item && item.courseId && item.courseId > 0) {

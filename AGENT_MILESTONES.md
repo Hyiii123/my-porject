@@ -14,6 +14,21 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-24 23:08:00 - 全栈巡检缺陷集中清零与冷启动推荐链路 30× 提速交付（54.4s 504 → 1.82s，备份真库校验、双端鉴权/大盘数据纠偏与容器水位加固）
+
+* **演进主题**：针对线上全链路运行排查暴露的 P0/P1/P2 缺陷（备份脚本空库、推荐服务断开及 6× 串行 LLM 阻塞致网关 504、学习进度汇总错配、容器内存逼近上限、双端登录硬编码预填、未登录 401 弹窗风暴、管理端虚假兜底图与订单金额单位错误/表格裁切），完成云端优先修复、顺序热更、双端复测与本地 Git 闭环（严格遵循 Rule 1、Rule 2、Rule 3、Rule 8）。
+* **核心成果**：
+  1. **基础设施与备份可靠性闭环**：
+     - 修正 `deploy/ops/backup_daily.sh` 目标库为真实业务库 `zhiwen_*`，实测产出 `5.0M` 6 库一致性备份及 Qdrant `tianji_knowledge` 快照回执；清理无用 Docker 构建缓存回收 **9.43GB** 磁盘（`/` 由 **86%** 降至 **64%**）；
+     - 无停机热更 `zhiwen-customer` 与 `zhiwen-trade` cgroup 内存上限 `576m → 640m`（稳态 **82.4% / 77.7%**），同步固化至 `docker-compose.yml`；清理 `share-education-dev.yml` 与 `docker-compose.yml` 中的硬编码 API Key 回退。
+  2. **推荐引擎直连与冷启动 30× 加速（`share-education` + Nacos）**：
+     - 修复 `ai.recommend.python-service.url` 为 `http://zhiwen-recommend:5000/api/recommend/predict`，日志确认成功从 `DRAG-KP4SR` 独立模型服务召回 **28 门候选课程**；
+     - 在 `ExplanationGenerationAgent` 去除同步推荐路径 6× 串行 LLM 阻塞调用，并在 `CompositeMultiAgentGraphEngine.runWorkflow` 注入 `SKIP_LLM_NARRATIVE` 线程标志（保留 `streamWorkflow` SSE 实时辩论）：`ExplanationSynthesisNode` 由 **40,548ms → 6ms**，冷启动工作流由 **54,394ms（504 超时）→ 1,820ms**（端到端 **2.07s**、热态 **26.9ms**）；
+     - 修复 `EduLearningServiceImpl` 中单小节进度覆盖整门课汇总进度（`95.00%` vs `2.08%`）的聚合缺陷，并在 `GlobalExceptionHandler` 中将 Spring Boot 3 `NoResourceFoundException` 规范化为 `code=404`（`WARN` 日志）。
+  3. **Portal 与 Business Admin 双端线上验收全通过（1440×900）**：
+     - 移除双端登录页 `admin / admin123` 预填与默认记住密码；消除公开页面（首页/课程详情/面试大厅/智能客服）未登录 401 弹窗风暴，验证「课程中心」导航、智能客服高亮与 FAQ 分类换行、讲师头像无 `src=""` 占位、购物车防空闪屏、学习/订单时间格式及「我的简历」图标；
+     - 管理端工作台恢复真实日期 `12-18..12-24` 与「当前周期暂无访问埋点」提示、待处理退款显示真实 `2`、订单表按分→元换算（如 `¥259.00`、`¥9.90`）并补齐课程名、修复 CSS Grid 布局使「状态」列在 `1440px` 完整显示。
+
 ### 2026-12-24 15:08:00 - 全站 55/55 接口双视角亚百毫秒延迟收敛交付：ECS 服务端原生全量 ≤ 66.5ms（中位数 5.5ms）、公网端到端 P50/P95 全量 < 100ms（中位数 50.2ms）(Full-Platform Sub-100ms Latency Delivery Across All 55 Endpoints: Async Login Audit Log, Verified BCrypt Digest L1, File Media/Teacher/AI/UserPage L1 Caching & Permanent Image Baking)
 
 * **演进主题**：基于全站 55 个核心只读接口双视角（ECS `127.0.0.1` 回环与公网 `47.121.28.132` 端到端）延迟排查，精准消除最后 4 类长尾延迟（同步 Feign 登录日志阻塞与重复 BCrypt、旧镜像 `zhiwen-file` 媒资查询、无 L1 缓存的讲师/用户分页/AI 推荐与路线图）并放宽 `zhiwen-education` cgroup 上限至 `768m` 消除冷扫 OOM，完成 `auth`/`file`/`system`/`education` 串行永久镜像固化与 v2 双视角复测验收（严格遵循 Rule 1、Rule 2、Rule 8）。

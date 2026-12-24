@@ -21,7 +21,7 @@ echo "[$(date '+%F %T')] Starting daily backup -> ${TARGET_DIR}"
 docker exec "${MYSQL_CTR}" mysqldump \
   -uroot -p"${MYSQL_ROOT_PWD}" \
   --single-transaction --routines --triggers --hex-blob \
-  --databases share tj_education tj_trade tj_customer tj_file nacos_config \
+  --databases share zhiwen_education zhiwen_trade zhiwen_customer zhiwen_file nacos_config \
   2>/dev/null | gzip -6 > "${TARGET_DIR}/mysql_all_${DATE_TAG}.sql.gz"
 echo "[$(date '+%F %T')] MySQL backup complete: $(du -h "${TARGET_DIR}/mysql_all_${DATE_TAG}.sql.gz" | awk '{print $1}')"
 

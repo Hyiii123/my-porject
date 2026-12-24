@@ -290,8 +290,8 @@ const normalizeOrder = item => ({
   phone: item.phone || '-',
   courseName: item.courseName || '课程',
   courseCover: item.courseCover || defaultCover,
-  orderAmount: item.orderAmount ?? money(item.totalAmount),
-  payAmount: item.payAmount ?? money(item.realAmount ?? item.payableAmount),
+  orderAmount: item.orderAmount ?? money((item.totalAmount ?? item.price ?? 0) / 100),
+  payAmount: item.payAmount ?? money((item.realAmount ?? item.realPayAmount ?? item.payableAmount ?? item.price ?? 0) / 100),
   payType: item.payType || item.paymentChannel || '-',
   status: item.status || 'pending'
 })

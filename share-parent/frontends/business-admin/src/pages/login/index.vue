@@ -90,9 +90,9 @@ const loading = ref(false)
 const userStore = useUserStore()
 
 const loginForm = reactive({
-  username: 'admin',
-  password: 'admin123',
-  remember: true
+  username: '',
+  password: '',
+  remember: false
 })
 
 const loginRules = {

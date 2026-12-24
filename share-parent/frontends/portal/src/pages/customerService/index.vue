@@ -1256,6 +1256,11 @@ function toggleHistorySidebar() {
 }
 
 async function loadMySessions() {
+  if (!sessionStorage.getItem('token')) {
+    mySessions.value = []
+    loadingSessions.value = false
+    return
+  }
   try {
     loadingSessions.value = true
     const res = await getMyServiceSessions({ pageNum: 1, pageSize: 50 })
@@ -2315,10 +2320,9 @@ onBeforeUnmount(() => {
 
 .faq-categories {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   margin: 16px 0 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .faq-categories::-webkit-scrollbar {

@@ -116,7 +116,8 @@ public class ConsensusArbiterNode {
         state.setConsensusSummary(summary);
 
         String dynamicArg = null;
-        if (aiClient != null && aiClient.isAvailable()) {
+        if (!com.share.education.ai.composite.engine.CompositeMultiAgentGraphEngine.shouldSkipLlmNarrative()
+                && aiClient != null && aiClient.isAvailable()) {
             String sys = "你是一位资深中立的首席仲裁者。各方历经博弈已达成共识，法官出具了量化质检评分。请发表最终仲裁批准声明（限制在80字内）。";
             String usr = String.format("最终质检得分：%d分，评级：%s。请宣布方案批准正式交付。", finalScore, qualityGrade);
             dynamicArg = aiClient.generate(sys, usr);
