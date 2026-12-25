@@ -1,88 +1,83 @@
 <template>
   <div class="interview-report-container" v-loading="loading">
-    <!-- 顶部导航栏 -->
+    <!-- 顶部操作栏 -->
     <div class="report-top-bar">
-      <el-button link class="back-link" @click="handleBack">
+      <button type="button" class="back-btn" @click="handleBack">
         &larr; 返回模拟面试大厅
-      </el-button>
+      </button>
       <div class="report-actions">
-        <el-button type="primary" plain size="small" @click="handlePrint">
-          🖨️ 导出诊断报告
-        </el-button>
-        <el-button type="primary" size="small" @click="handleRestart">
-          🚀 再来一场挑战
-        </el-button>
+        <button type="button" class="outline-btn" @click="handlePrint">
+          导出诊断报告
+        </button>
+        <button type="button" class="primary-btn" @click="handleRestart">
+          再来一场挑战
+        </button>
       </div>
     </div>
 
     <div v-if="reportData" class="report-content">
-      <!-- 终局裁决 Hero 横幅 -->
-      <div class="decision-hero" :class="getOfferClass(reportData.offerDecision)">
-        <div class="hero-left">
-          <div class="offer-tag">大厂面试官委员会终局裁定</div>
-          <h1 class="decision-title">{{ reportData.offerDecision }}</h1>
-          <div class="level-match">
-            <span class="level-icon">🏅</span>
-            <span class="level-text">{{ reportData.levelMatch }}</span>
+      <!-- 终局裁决书院级头卡（宣纸 × 陶瓷白 × 深松石青） -->
+      <section class="decision-card" :class="getOfferClass(reportData.offerDecision)">
+        <div class="decision-left">
+          <div class="decision-meta-line">
+            <span class="meta-job">{{ sessionData.targetJob }}</span>
+            <span class="meta-dot">·</span>
+            <span>{{ sessionData.companyTarget }}</span>
+            <span class="meta-dot">·</span>
+            <span class="mono-num">耗时 {{ formatDuration(sessionData.durationSeconds) }}</span>
           </div>
+          <div class="decision-headline-row">
+            <h1 class="decision-title">{{ reportData.offerDecision }}</h1>
+            <span class="level-badge">{{ reportData.levelMatch }}</span>
+          </div>
+          <p class="decision-summary">{{ reportData.overallSummary }}</p>
         </div>
-        <div class="hero-right">
-          <div class="score-circle">
-            <div class="num">{{ sessionData.score !== undefined && sessionData.score !== null ? sessionData.score : 0 }}</div>
-            <div class="unit">综合得分</div>
-          </div>
-          <div class="session-meta">
-            <div>目标岗位：{{ sessionData.targetJob }}</div>
-            <div>目标企业：{{ sessionData.companyTarget }}</div>
-            <div>面试总耗时：{{ formatDuration(sessionData.durationSeconds) }}</div>
-          </div>
-        </div>
-      </div>
 
-      <!-- 永雏塔菲主考官终局寄语与声线复盘 -->
-      <div class="taffy-report-banner">
+        <div class="decision-score-box">
+          <div class="score-num mono-num">{{ sessionData.score !== undefined && sessionData.score !== null ? sessionData.score : 0 }}</div>
+          <div class="score-label">综合得分</div>
+        </div>
+      </section>
+
+      <!-- 永雏塔菲考官终局寄语条（柔和宣纸暖调，告别暗黑荧光粉） -->
+      <section class="taffy-note-strip">
         <div class="taffy-avatar-wrap">
           <img
             :src="(sessionData?.score ?? 0) >= 80 ? '/avatar/taffy/v2/taffy_cheer.webp' : '/avatar/taffy/v2/taffy_active.webp'"
             class="taffy-img"
             alt="永雏塔菲"
           />
-          <span class="role-badge">🎀 首席AI主考官</span>
         </div>
         <div class="taffy-message-wrap">
           <div class="taffy-header">
-            <span class="name">永雏塔菲 (Taffy) 的终局诊断寄语</span>
-            <button class="voice-btn" :class="{ playing: isPlayingTaffyVoice }" @click="toggleTaffyReportVoice">
-              <span>{{ isPlayingTaffyVoice ? '⏹️ 暂停寄语' : '🔊 听塔菲寄语' }}</span>
+            <div class="taffy-name-row">
+              <span class="name">永雏塔菲 · 终局诊断寄语</span>
+              <span class="role-pill">首席 AI 主考官</span>
+            </div>
+            <button type="button" class="voice-btn" :class="{ playing: isPlayingTaffyVoice }" @click="toggleTaffyReportVoice">
+              <span>{{ isPlayingTaffyVoice ? '暂停朗读' : '朗读寄语' }}</span>
             </button>
           </div>
-          <div class="taffy-quote">
-            “{{ taffyQuoteText }}”
-          </div>
+          <div class="taffy-quote">“{{ taffyQuoteText }}”</div>
         </div>
-      </div>
+      </section>
 
-      <!-- 中间主体：六维雷达图 + 委员会评语 -->
+      <!-- 主体双栏：左六维胜任力雷达 + 右亮点短板与 STAR 重塑 -->
       <div class="report-grid">
-        <!-- 左侧：六维能力雷达图 -->
-        <el-card class="grid-card radar-card" shadow="hover">
-          <template #header>
-            <div class="card-header">
-              <span class="header-title">📊 全维胜任力雷达评估</span>
-              <el-tag size="small" type="primary">六维模型</el-tag>
-            </div>
-          </template>
+        <section class="arch-card radar-card">
+          <header class="card-head">
+            <h2 class="head-title">全维胜任力评估</h2>
+            <span class="head-badge">六维模型</span>
+          </header>
 
           <div class="radar-wrapper">
-            <svg viewBox="0 0 400 360" class="radar-svg">
-              <!-- 背景蛛网环 (20%, 40%, 60%, 80%, 100%) -->
+            <svg viewBox="0 0 400 350" class="radar-svg">
               <polygon
                 v-for="level in [0.2, 0.4, 0.6, 0.8, 1.0]"
                 :key="level"
                 :points="getWebPoints(level)"
                 class="radar-grid-polygon"
               />
-              <!-- 轴线 -->
               <line
                 v-for="(axis, index) in axes"
                 :key="index"
@@ -92,9 +87,7 @@
                 :y2="getVertex(index, 1.0).y"
                 class="radar-axis-line"
               />
-              <!-- 学员能力数据多边形 -->
               <polygon :points="radarPoints" class="radar-data-polygon" />
-              <!-- 数据端点小圆圈 -->
               <circle
                 v-for="(pt, idx) in radarDataCoords"
                 :key="'pt-' + idx"
@@ -103,7 +96,6 @@
                 r="4"
                 class="radar-point-circle"
               />
-              <!-- 维度文字标签 -->
               <text
                 v-for="(axis, index) in axes"
                 :key="'label-' + index"
@@ -116,66 +108,53 @@
               </text>
             </svg>
           </div>
-        </el-card>
 
-        <!-- 右侧：终局综述与优势短板 -->
-        <el-card class="grid-card summary-card" shadow="hover">
-          <template #header>
-            <div class="card-header">
-              <span class="header-title">📝 委员会全景诊断综述</span>
-              <el-tag size="small" type="success">专家联合裁定</el-tag>
+          <!-- 数值进度明细条 -->
+          <div class="dim-bars">
+            <div v-for="axis in axes" :key="'bar-' + axis.key" class="dim-bar-item">
+              <div class="dim-bar-top">
+                <span>{{ axis.name }}</span>
+                <span class="mono-num dim-val">{{ radarScores[axis.key] ?? 75 }}</span>
+              </div>
+              <div class="dim-track">
+                <div class="dim-fill" :style="{ width: (radarScores[axis.key] ?? 75) + '%' }"></div>
+              </div>
             </div>
-          </template>
+          </div>
+        </section>
+
+        <section class="arch-card summary-card">
+          <header class="card-head">
+            <h2 class="head-title">亮点剖析与 STAR 话术重塑</h2>
+            <span class="head-badge green">委员会联合裁定</span>
+          </header>
 
           <div class="summary-body">
-            <div class="overall-text">
-              {{ reportData.overallSummary }}
-            </div>
-
-            <div class="diagnostic-box strengths">
-              <div class="diag-title">
-                <span class="icon">✨</span>
-                <span>核心竞争优势与闪光点</span>
+            <div class="diagnostic-split">
+              <div class="diagnostic-box strengths">
+                <div class="diag-title">核心竞争优势</div>
+                <div class="diag-content">{{ reportData.coreStrengths }}</div>
               </div>
-              <div class="diag-content">
-                {{ reportData.coreStrengths }}
+              <div class="diagnostic-box weaknesses">
+                <div class="diag-title">待补强与失分点</div>
+                <div class="diag-content">{{ reportData.criticalWeaknesses }}</div>
               </div>
             </div>
 
-            <div class="diagnostic-box weaknesses">
-              <div class="diag-title">
-                <span class="icon">⚠️</span>
-                <span>致命短板与技术失分点</span>
-              </div>
-              <div class="diag-content">
-                {{ reportData.criticalWeaknesses }}
-              </div>
+            <div class="speech-block">
+              <div class="speech-block-title">大厂 STAR 标杆回答重塑示范</div>
+              <pre class="speech-content">{{ formattedSpeechRefactoring }}</pre>
             </div>
           </div>
-        </el-card>
+        </section>
       </div>
 
-      <!-- 答题话术重塑模块 (STAR 标杆对比) -->
-      <el-card class="section-card" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <span class="header-title">💡 答题话术与表达逻辑重塑 (大厂 STAR 原则)</span>
-            <el-tag size="small" type="warning">高阶话术演练</el-tag>
-          </div>
-        </template>
-        <div class="speech-body">
-          <pre class="speech-content">{{ formattedSpeechRefactoring }}</pre>
-        </div>
-      </el-card>
-
       <!-- 定向推荐补强课程 -->
-      <el-card class="section-card" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <span class="header-title">🎯 平台定向补强课程与真题特训</span>
-            <span class="header-sub">针对本次暴露出的底层漏洞定制推荐</span>
-          </div>
-        </template>
+      <section class="arch-card section-spacer">
+        <header class="card-head">
+          <h2 class="head-title">定向补强课程与专项训练</h2>
+          <span class="head-sub">点击卡片直达站内对应技术方向课程</span>
+        </header>
         <div class="course-list">
           <div
             v-for="(course, idx) in parsedCourses"
@@ -183,24 +162,22 @@
             class="course-card"
             @click="handleJumpCourse(course)"
           >
-            <div class="course-badge">推荐 {{ idx + 1 }}</div>
+            <div class="course-badge mono-num">专项 0{{ idx + 1 }}</div>
             <div class="course-name">{{ course }}</div>
             <div class="course-footer">
               <span class="tag">大厂实战专项</span>
-              <el-button link type="primary" size="small">前往学习 &rarr;</el-button>
+              <span class="jump-link">前往学习 &rarr;</span>
             </div>
           </div>
         </div>
-      </el-card>
+      </section>
 
-      <!-- 历史问答实录全景复盘 (折叠面板) -->
-      <el-card class="section-card" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <span class="header-title">📜 本场面试问答全景逐轮复盘</span>
-            <span class="header-sub">共 {{ sessionData.turns?.length || 0 }} 轮考查实录</span>
-          </div>
-        </template>
+      <!-- 逐轮问答实录 -->
+      <section class="arch-card">
+        <header class="card-head">
+          <h2 class="head-title">本场面试问答逐轮复盘</h2>
+          <span class="head-sub mono-num">共 {{ sessionData.turns?.length || 0 }} 轮实录</span>
+        </header>
         <el-collapse v-model="activeTurns" class="transcript-collapse">
           <el-collapse-item
             v-for="turn in sessionData.turns"
@@ -209,27 +186,27 @@
           >
             <template #title>
               <div class="turn-title-row">
-                <el-tag size="small" :type="getStageTagType(turn.stage)">{{ turn.stageName || ('第 ' + turn.turnNum + ' 题') }}</el-tag>
-                <el-tag v-if="turn.depthLevel" size="small" effect="plain" type="info">L{{ turn.depthLevel }}</el-tag>
+                <span class="stage-pill" :class="'st-' + (turn.stage || 1)">{{ turn.stageName || ('第 ' + turn.turnNum + ' 题') }}</span>
+                <span v-if="turn.depthLevel" class="depth-pill mono-num">L{{ turn.depthLevel }}</span>
                 <span class="turn-dimension">{{ turn.dimension }}</span>
-                <span class="turn-score">得分：<b>{{ turn.turnScore || 0 }} 分</b></span>
+                <span class="turn-score mono-num">{{ turn.turnScore || 0 }} 分</span>
               </div>
             </template>
             <div class="turn-detail-box">
               <div class="row">
-                <span class="label">问：</span>
+                <span class="label">问</span>
                 <span class="text q">{{ turn.question }}</span>
               </div>
               <div class="row">
-                <span class="label">答：</span>
+                <span class="label">答</span>
                 <span class="text a">{{ turn.userAnswer || '（未作答）' }}</span>
               </div>
               <div v-if="turn.aiFeedback" class="row feedback-row">
-                <span class="label">评：</span>
+                <span class="label">评</span>
                 <span class="text f">{{ turn.aiFeedback }}</span>
               </div>
               <div v-if="turn.standardReference" class="row standard-ref-row">
-                <span class="label ref-label">📖 标杆示范满分答案：</span>
+                <span class="label ref-label">标杆思路</span>
                 <div class="text standard-ref-content">
                   <pre>{{ turn.standardReference }}</pre>
                 </div>
@@ -237,7 +214,7 @@
             </div>
           </el-collapse-item>
         </el-collapse>
-      </el-card>
+      </section>
     </div>
   </div>
 </template>
@@ -537,182 +514,363 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* ==================== 方案 A：清雅书院 · 终局诊断报告 ==================== */
 .interview-report-container {
-  max-width: 1200px;
-  margin: 20px auto 60px;
-  padding: 0 16px;
+  max-width: 1180px;
+  margin: 22px auto 64px;
+  padding: 0 20px;
+  color: #1B2026;
+}
+
+.mono-num {
+  font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .report-top-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
-.back-link {
-  font-size: 14px;
-  color: #4F5965;
+.back-btn {
+  border: none;
+  background: transparent;
+  color: #646C75;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.back-btn:hover {
+  background: #EAE6DC;
+  color: #1B2026;
 }
 
 .report-actions {
   display: flex;
-  gap: 12px;
+  gap: 10px;
 }
 
-/* 终局 Hero 横幅 */
-.decision-hero {
-  border-radius: 16px;
-  padding: 36px 44px;
+.outline-btn {
+  padding: 8px 15px;
+  border-radius: 9px;
+  border: 1px solid #DDD8CD;
+  background: #FCFCFA;
+  color: #1B2026;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.outline-btn:hover {
+  border-color: #1F5A62;
+  color: #1F5A62;
+}
+
+.primary-btn {
+  padding: 8px 16px;
+  border-radius: 9px;
+  border: 1px solid #1F5A62;
+  background: #1F5A62;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-btn:hover {
+  background: #17464D;
+}
+
+/* 终局裁决头卡 */
+.decision-card {
+  background: #FCFCFA;
+  border: 1px solid #DDD8CD;
+  border-left: 4px solid #1F5A62;
+  border-radius: 14px;
+  padding: 26px 30px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #fff;
-  margin-bottom: 24px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+  gap: 24px;
+  margin-bottom: 16px;
 }
 
-.offer-strong {
-  background: linear-gradient(135deg, #064e3b 0%, #047857 50%, #2E7D5B 100%);
+.decision-card.offer-strong { border-left-color: #2E7D5B; }
+.decision-card.offer-hire { border-left-color: #1F5A62; }
+.decision-card.offer-weak { border-left-color: #A86B22; }
+.decision-card.offer-reject { border-left-color: #B4413C; }
+
+.decision-left {
+  flex: 1;
+  min-width: 0;
 }
 
-.offer-hire {
-  background: linear-gradient(135deg, #1e3a8a 0%, #1B464C 50%, #245B63 100%);
+.decision-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #646C75;
+  margin-bottom: 10px;
 }
 
-.offer-weak {
-  background: linear-gradient(135deg, #78350f 0%, #b45309 50%, #A96E24 100%);
+.meta-job {
+  color: #1F5A62;
+  font-weight: 600;
 }
 
-.offer-reject {
-  background: linear-gradient(135deg, #3A444F 0%, #4F5965 100%);
+.meta-dot {
+  color: #C9C2B4;
 }
 
-.offer-tag {
-  font-size: 13px;
-  letter-spacing: 1px;
-  opacity: 0.85;
-  margin-bottom: 8px;
-  text-transform: uppercase;
+.decision-headline-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .decision-title {
-  font-size: 44px;
+  font-size: 32px;
   font-weight: 800;
-  margin: 0 0 12px 0;
-  letter-spacing: 1px;
+  margin: 0;
+  color: #1B2026;
+  letter-spacing: -0.02em;
 }
 
-.level-match {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 18px;
+.level-badge {
+  font-size: 13px;
   font-weight: 600;
-  color: #fef08a;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #E5F2EC;
+  color: #2E7D5B;
 }
 
-.hero-right {
-  display: flex;
-  align-items: center;
-  gap: 36px;
+.decision-card.offer-weak .level-badge {
+  background: #F7EFE2;
+  color: #A86B22;
 }
 
-.score-circle {
-  width: 100px;
-  height: 100px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  backdrop-filter: blur(8px);
+.decision-card.offer-reject .level-badge {
+  background: #FBECEB;
+  color: #B4413C;
 }
 
-.score-circle .num {
+.decision-summary {
+  margin: 0;
+  font-size: 13px;
+  color: #555E68;
+  line-height: 1.65;
+  max-width: 720px;
+}
+
+.decision-score-box {
+  min-width: 112px;
+  padding: 16px 22px;
+  border-radius: 12px;
+  background: #E3EFEF;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.decision-score-box .score-num {
   font-size: 36px;
   font-weight: 800;
-  line-height: 1;
+  color: #1F5A62;
+  line-height: 1.05;
 }
 
-.score-circle .unit {
-  font-size: 11px;
-  opacity: 0.8;
+.decision-score-box .score-label {
+  font-size: 12px;
+  color: #55616A;
   margin-top: 4px;
 }
 
-.session-meta {
+/* 塔菲暖调寄语条 */
+.taffy-note-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #FAF8F3;
+  border: 1px solid #DDD8CD;
+  border-radius: 14px;
+  padding: 14px 20px;
+  margin-bottom: 20px;
+}
+
+.taffy-avatar-wrap {
+  flex-shrink: 0;
+}
+
+.taffy-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1.5px solid #C9DADB;
+  object-fit: cover;
+  background: #EAE6DC;
+}
+
+.taffy-message-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.taffy-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 5px;
+}
+
+.taffy-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.taffy-header .name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1B2026;
+}
+
+.role-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #E3EFEF;
+  color: #1F5A62;
+  font-weight: 600;
+}
+
+.voice-btn {
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #FCFCFA;
+  border: 1px solid #C9DADB;
+  color: #1F5A62;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.voice-btn:hover {
+  background: #E3EFEF;
+}
+
+.voice-btn.playing {
+  background: #1F5A62;
+  border-color: #1F5A62;
+  color: #FFFFFF;
+}
+
+.taffy-quote {
   font-size: 13px;
-  line-height: 1.8;
-  opacity: 0.9;
+  line-height: 1.6;
+  color: #555E68;
+  font-style: italic;
 }
 
-/* 主体网格 */
-.report-grid {
-  display: grid;
-  grid-template-columns: 5fr 7fr;
-  gap: 24px;
-  margin-bottom: 24px;
+/* 通用书院风容器卡 */
+.arch-card {
+  background: #FCFCFA;
+  border: 1px solid #DDD8CD;
+  border-radius: 14px;
+  padding: 22px 24px;
 }
 
-.grid-card {
-  border-radius: 12px;
+.section-spacer {
+  margin-bottom: 20px;
 }
 
-.card-header {
+.card-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #EAE6DC;
 }
 
-.header-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #242C34;
+.head-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1B2026;
+  margin: 0;
 }
 
-.header-sub {
+.head-sub {
   font-size: 12px;
-  color: #6C7582;
+  color: #7C848E;
 }
 
-/* 雷达图 */
+.head-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #E3EFEF;
+  color: #1F5A62;
+}
+
+.head-badge.green {
+  background: #E5F2EC;
+  color: #2E7D5B;
+}
+
+/* 双栏主体 */
+.report-grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 20px;
+  margin-bottom: 20px;
+  align-items: start;
+}
+
 .radar-wrapper {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 10px 0;
 }
 
 .radar-svg {
   width: 100%;
-  max-width: 380px;
+  max-width: 340px;
   height: auto;
 }
 
 .radar-grid-polygon {
   fill: none;
-  stroke: #E0DDD5;
+  stroke: #E4E0D6;
   stroke-width: 1;
 }
 
 .radar-axis-line {
-  stroke: #CEC9BE;
+  stroke: #D5CFC2;
   stroke-width: 1;
   stroke-dasharray: 2 2;
 }
 
 .radar-data-polygon {
-  fill: rgba(36, 91, 99, 0.25);
-  stroke: #245B63;
+  fill: rgba(31, 90, 98, 0.2);
+  stroke: #1F5A62;
   stroke-width: 2;
 }
 
 .radar-point-circle {
-  fill: #1B464C;
-  stroke: #fff;
+  fill: #1F5A62;
+  stroke: #FCFCFA;
   stroke-width: 1.5;
 }
 
@@ -722,104 +880,141 @@ onUnmounted(() => {
   font-weight: 500;
 }
 
-/* 综述卡片 */
+.dim-bars {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid #EAE6DC;
+}
+
+.dim-bar-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #555E68;
+  margin-bottom: 4px;
+}
+
+.dim-val {
+  font-weight: 700;
+  color: #1F5A62;
+}
+
+.dim-track {
+  height: 5px;
+  border-radius: 99px;
+  background: #EFECE4;
+  overflow: hidden;
+}
+
+.dim-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: #1F5A62;
+}
+
+/* 右侧优势/短板 + STAR 重塑 */
 .summary-body {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.overall-text {
-  font-size: 14px;
-  color: #3A444F;
-  line-height: 1.7;
+.diagnostic-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
 
 .diagnostic-box {
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 14px 16px;
 }
 
 .diagnostic-box.strengths {
-  background: #f0fdf4;
-  border-left: 4px solid #2E7D5B;
+  background: #EEF7F2;
+  border: 1px solid #CDE5D8;
 }
 
 .diagnostic-box.weaknesses {
-  background: #fef2f2;
-  border-left: 4px solid #B4413C;
+  background: #FAF2E6;
+  border: 1px solid #EAD7B7;
 }
 
 .diag-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13px;
   margin-bottom: 6px;
 }
 
-.strengths .diag-title { color: #15803d; }
-.weaknesses .diag-title { color: #b91c1c; }
+.strengths .diag-title { color: #2E7D5B; }
+.weaknesses .diag-title { color: #A86B22; }
 
 .diag-content {
-  font-size: 13px;
+  font-size: 12px;
   color: #374151;
-  line-height: 1.6;
+  line-height: 1.65;
   white-space: pre-wrap;
 }
 
-/* 话术与课程卡片 */
-.section-card {
-  border-radius: 12px;
-  margin-bottom: 24px;
+.speech-block {
+  background: #F6F4EE;
+  border: 1px solid #DDD8CD;
+  border-radius: 10px;
+  padding: 15px 16px;
+}
+
+.speech-block-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1F5A62;
+  margin-bottom: 8px;
 }
 
 .speech-content {
-  background: #F8F7F3;
-  border: 1px solid #E0DDD5;
-  border-radius: 8px;
-  padding: 16px;
   font-family: inherit;
   font-size: 13px;
   line-height: 1.7;
-  color: #242C34;
+  color: #2B333C;
   white-space: pre-wrap;
   margin: 0;
 }
 
+/* 推荐课程 */
 .course-list {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .course-card {
-  border: 1px solid #E0DDD5;
-  border-radius: 10px;
+  border: 1px solid #DDD8CD;
+  border-radius: 11px;
   padding: 16px;
-  background: #F8F7F3;
+  background: #F6F4EE;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .course-card:hover {
-  border-color: #245B63;
-  background: #E6EFEF;
-  transform: translateY(-2px);
+  border-color: #1F5A62;
+  background: #E3EFEF;
 }
 
 .course-badge {
   font-size: 11px;
-  color: #245B63;
-  font-weight: 600;
+  color: #1F5A62;
+  font-weight: 700;
   margin-bottom: 6px;
 }
 
 .course-name {
   font-size: 14px;
   font-weight: 600;
-  color: #242C34;
+  color: #1B2026;
+  line-height: 1.45;
   margin-bottom: 12px;
 }
 
@@ -827,66 +1022,109 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  font-size: 12px;
 }
 
 .course-footer .tag {
-  font-size: 11px;
-  color: #5B6470;
+  color: #646C75;
+}
+
+.jump-link {
+  color: #1F5A62;
+  font-weight: 600;
 }
 
 /* 逐轮实录 */
+.transcript-collapse {
+  border-top: none;
+  border-bottom: none;
+}
+
 .turn-title-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   width: 100%;
+  padding-right: 12px;
+}
+
+.stage-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #EFECE4;
+  color: #555E68;
+  flex-shrink: 0;
+}
+
+.stage-pill.st-2 { background: #E3EFEF; color: #1F5A62; }
+.stage-pill.st-3 { background: #F7EFE2; color: #A86B22; }
+
+.depth-pill {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #DDD8CD;
+  color: #646C75;
+  flex-shrink: 0;
 }
 
 .turn-dimension {
   font-weight: 600;
   font-size: 13px;
-  color: #3A444F;
+  color: #1B2026;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .turn-score {
   margin-left: auto;
   font-size: 13px;
-  color: #5B6470;
-}
-
-.turn-score b {
-  color: #e11d48;
+  font-weight: 700;
+  color: #1F5A62;
+  flex-shrink: 0;
 }
 
 .turn-detail-box {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 16px;
-  background: #F8F7F3;
-  border-radius: 8px;
+  padding: 14px 16px;
+  background: #F6F4EE;
+  border-radius: 10px;
 }
 
 .turn-detail-box .row {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .turn-detail-box .label {
   font-weight: 700;
-  color: #4F5965;
+  color: #646C75;
+  min-width: 24px;
+  flex-shrink: 0;
 }
 
-.turn-detail-box .text.q { color: #1D232A; font-weight: 500; }
-.turn-detail-box .text.a { color: #245B63; }
-.turn-detail-box .text.f { color: #4F5965; background: #fff; padding: 8px 12px; border-radius: 6px; border: 1px dashed #CEC9BE; }
+.turn-detail-box .text.q { color: #1B2026; font-weight: 600; }
+.turn-detail-box .text.a { color: #1F5A62; }
+.turn-detail-box .text.f {
+  color: #464E57;
+  background: #FCFCFA;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #DDD8CD;
+  flex: 1;
+}
 
 .turn-detail-box .standard-ref-row {
-  margin-top: 6px;
-  background: rgba(16, 185, 129, 0.06);
-  border: 1px solid rgba(16, 185, 129, 0.22);
+  margin-top: 4px;
+  background: #EEF7F2;
+  border: 1px solid #CDE5D8;
   border-radius: 8px;
   padding: 10px 14px;
 }
@@ -904,97 +1142,18 @@ onUnmounted(() => {
   font-family: inherit;
   font-size: 13px;
   line-height: 1.65;
-  color: #065f46;
+  color: #1D4D38;
 }
 
-/* 永雏塔菲主考官终局寄语卡片 */
-.taffy-report-banner {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  background: linear-gradient(135deg, rgba(26, 22, 37, 0.95), rgba(30, 27, 46, 0.9));
-  border: 1px solid rgba(244, 114, 182, 0.4);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25), 0 0 16px rgba(244, 114, 182, 0.15);
-  border-radius: 16px;
-  padding: 18px 24px;
-  margin-bottom: 24px;
+@media (max-width: 960px) {
+  .report-grid,
+  .diagnostic-split,
+  .course-list {
+    grid-template-columns: 1fr;
+  }
+  .decision-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
-
-.taffy-avatar-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.taffy-img {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  border: 2px solid #f472b6;
-  object-fit: cover;
-  background: #1a1625;
-  box-shadow: 0 4px 12px rgba(244, 114, 182, 0.35);
-}
-
-.taffy-avatar-wrap .role-badge {
-  font-size: 10px;
-  background: rgba(244, 114, 182, 0.25);
-  color: #f472b6;
-  padding: 1px 8px;
-  border-radius: 10px;
-  font-weight: 600;
-}
-
-.taffy-message-wrap {
-  flex: 1;
-}
-
-.taffy-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.taffy-header .name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #fce7f3;
-}
-
-.voice-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 16px;
-  font-size: 12px;
-  font-weight: 600;
-  background: rgba(244, 114, 182, 0.18);
-  border: 1px solid rgba(244, 114, 182, 0.5);
-  color: #f472b6;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.voice-btn:hover {
-  background: rgba(244, 114, 182, 0.3);
-  transform: translateY(-1px);
-}
-
-.voice-btn.playing {
-  background: rgba(16, 185, 129, 0.25);
-  border-color: rgba(16, 185, 129, 0.6);
-  color: #34d399;
-}
-
-.taffy-quote {
-  font-size: 13px;
-  line-height: 1.6;
-  color: #E0DDD5;
-  font-style: italic;
-}
-
 </style>

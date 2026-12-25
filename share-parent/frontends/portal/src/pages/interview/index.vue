@@ -1,236 +1,303 @@
 <template>
   <div class="interview-lobby-container">
-    <!-- 主体区域：左侧发起面试，右侧历史记录 -->
+    <!-- 顶部轻量个人简历联动条 -->
+    <section class="resume-link-bar" :class="{ linked: hasLinkedResume }">
+      <div class="resume-bar-left">
+        <div class="resume-icon-box" :class="{ linked: hasLinkedResume }">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+            <path d="M14 3v5h5M9 13h6M9 17h4" />
+          </svg>
+        </div>
+        <div class="resume-bar-copy">
+          <div class="resume-bar-title">
+            <span>{{ hasLinkedResume ? '已联动个人简历' : '尚未关联个人简历' }}</span>
+            <strong v-if="hasLinkedResume" class="resume-filename">{{ linkedResume.fileName || '我的求职简历' }}</strong>
+            <span v-if="hasLinkedResume && linkedResume.matchScore" class="match-score-pill">
+              岗位匹配 {{ linkedResume.matchScore }} 分
+            </span>
+          </div>
+          <div class="resume-bar-desc">
+            {{ hasLinkedResume
+              ? '基础八股抽题与项目深挖将自动聚焦简历中的真实项目经历与核心技术栈'
+              : '导入个人简历后，可解锁基于真实项目架构与薄弱点的个性化连环追问' }}
+          </div>
+        </div>
+      </div>
+
+      <div class="resume-bar-right">
+        <el-switch
+          v-if="hasLinkedResume"
+          v-model="form.enableResumeCustomization"
+          active-text="启用简历出题"
+          inline-prompt
+        />
+        <button type="button" class="resume-action-btn" @click="goToMyResume">
+          <span>{{ hasLinkedResume ? '管理简历' : '导入简历' }}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- 主体非对称双栏：左建筑感配置工作台 + 右竖排评测档案 -->
     <div class="lobby-body">
-      <!-- 发起新面试配置卡片 -->
-      <el-card class="config-card" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <span class="title">🎯 开启全新模拟面试</span>
-            <el-tag type="success" size="small">实时并发就绪</el-tag>
+      <!-- 左侧：面试会话配置工作台 -->
+      <section class="workbench-panel">
+        <header class="panel-header">
+          <div>
+            <h1 class="panel-title">定制你的模拟面试场次</h1>
+            <p class="panel-subtitle">三阶段递进考核：自我介绍 — 题库去重八股 — 项目深挖与算法手撕</p>
           </div>
-        </template>
+          <span class="status-pill">
+            <span class="status-dot"></span>
+            <span>引擎在线</span>
+          </span>
+        </header>
 
-        <el-form :model="form" label-position="top" class="interview-form">
-          <!-- 个人中心简历深度联动状态栏 -->
-          <div class="resume-link-status" :class="{ 'linked': hasLinkedResume }">
-            <div class="status-left">
-              <div class="status-title">
-                <span class="icon">{{ hasLinkedResume ? '✅' : '📄' }}</span>
-                <span class="txt">{{ hasLinkedResume ? '已挂载个人中心简历：' : '尚未关联个人简历' }}</span>
-                <b class="resume-name" v-if="hasLinkedResume">
-                  {{ linkedResume.fileName || '我的求职简历' }}
-                </b>
-                <el-tag v-if="hasLinkedResume && linkedResume.matchScore" type="success" size="small" round>
-                  对标匹配度 {{ linkedResume.matchScore }} 分
-                </el-tag>
-              </div>
-              <div class="status-desc">
-                {{ hasLinkedResume ? '🎯 AI 面试官将精准结合简历中的实际项目与技术栈进行连环深挖' : '💡 前往个人中心导入简历，可解锁基于真实项目与核心技能的个性化深度追问' }}
-              </div>
-            </div>
-            <div class="status-right">
-              <el-switch
-                v-if="hasLinkedResume"
-                v-model="form.enableResumeCustomization"
-                active-text="启用简历出题"
-                inline-prompt
-              />
-              <el-button link type="primary" size="small" @click="goToMyResume">
-                {{ hasLinkedResume ? '管理简历 ➔' : '前往导入简历 ➔' }}
-              </el-button>
-            </div>
-          </div>
-
-          <el-form-item label="目标岗位">
-            <el-select
-              v-model="form.targetJob"
-              placeholder="请选择或搜索目标岗位（涵盖8大赛道31个细分岗位）"
-              class="w-100"
-              filterable
-            >
-              <el-option-group
-                v-for="group in jobGroups"
-                :key="group.label"
-                :label="group.label"
+        <div class="workbench-form">
+          <!-- 第一行：目标岗位 + 对标企业风格 -->
+          <div class="form-row-split">
+            <div class="field-block">
+              <label class="field-label">目标岗位</label>
+              <el-select
+                v-model="form.targetJob"
+                placeholder="选择或搜索目标岗位（8 大赛道 31 个岗位）"
+                class="w-100 job-select"
+                filterable
               >
-                <el-option
-                  v-for="item in group.options"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-option-group>
-            </el-select>
-          </el-form-item>
+                <el-option-group
+                  v-for="group in jobGroups"
+                  :key="group.label"
+                  :label="group.label"
+                >
+                  <el-option
+                    v-for="item in group.options"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-option-group>
+              </el-select>
+            </div>
 
-          <el-form-item label="目标企业">
-            <el-radio-group v-model="form.companyTarget" class="company-group">
-              <el-radio-button label="阿里巴巴">阿里巴巴</el-radio-button>
-              <el-radio-button label="字节跳动">字节跳动</el-radio-button>
-              <el-radio-button label="腾讯科技">腾讯科技</el-radio-button>
-              <el-radio-button label="美团点评">美团点评</el-radio-button>
-              <el-radio-button label="大厂通用">大厂通用</el-radio-button>
-            </el-radio-group>
-          </el-form-item>
+            <div class="field-block">
+              <label class="field-label">对标企业风格</label>
+              <div class="chip-group">
+                <button
+                  v-for="company in companyOptions"
+                  :key="company"
+                  type="button"
+                  class="choice-chip"
+                  :class="{ active: form.companyTarget === company }"
+                  @click="form.companyTarget = company"
+                >
+                  {{ company }}
+                </button>
+              </div>
+            </div>
+          </div>
 
-          <el-form-item label="面试官风格与考核侧重">
-            <div class="style-grid">
-              <div
+          <!-- 第二行：主考官人格选择 -->
+          <div class="field-block">
+            <div class="field-label-row">
+              <label class="field-label">选择主考官风格</label>
+              <span class="field-hint">进入考场后仍可随时切换</span>
+            </div>
+            <div class="persona-grid">
+              <button
                 v-for="item in styleOptions"
                 :key="item.value"
-                class="style-card"
+                type="button"
+                class="persona-card"
                 :class="{ active: form.interviewerStyle === item.value }"
                 @click="form.interviewerStyle = item.value"
               >
-                <div class="style-title">
-                  <span class="icon">{{ item.icon }}</span>
-                  <span class="name">{{ item.name }}</span>
+                <div class="persona-top">
+                  <div class="persona-ident">
+                    <span class="persona-monogram">{{ item.monogram }}</span>
+                    <span class="persona-name">{{ item.name }}</span>
+                  </div>
+                  <span class="persona-role">{{ item.role }}</span>
                 </div>
-                <div class="style-desc">{{ item.desc }}</div>
-                <div class="style-quote">“{{ item.quote }}”</div>
-              </div>
+                <p class="persona-desc">{{ item.desc }}</p>
+                <div class="persona-quote">“{{ item.quote }}”</div>
+              </button>
             </div>
-          </el-form-item>
+          </div>
 
-          <el-form-item label="答题环节与题量规划">
-            <el-radio-group v-model="form.totalTurns">
-              <el-radio-button :label="20">20 题（全真标准大厂三环节 · 60分钟限时）</el-radio-button>
-              <el-radio-button :label="10">10 题（精简三环节冲刺 · 30分钟）</el-radio-button>
-              <el-radio-button :label="6">6 题（快速技能摸底 · 15分钟）</el-radio-button>
-            </el-radio-group>
-          </el-form-item>
+          <!-- 第三行：题量规划 + 启动考场 -->
+          <footer class="launch-footer">
+            <div class="turns-selector">
+              <button
+                v-for="opt in turnOptions"
+                :key="opt.value"
+                type="button"
+                class="turn-card"
+                :class="{ active: form.totalTurns === opt.value }"
+                @click="form.totalTurns = opt.value"
+              >
+                <span class="turn-title">{{ opt.title }}</span>
+                <span class="turn-sub">{{ opt.sub }}</span>
+              </button>
+            </div>
 
-          <div class="form-action">
             <el-button
               type="primary"
-              size="large"
-              class="start-btn"
+              class="launch-cta-btn"
               :loading="starting"
               @click="openDeviceCheckDialog"
             >
-              🚀 立即进入模拟面试考场
+              <span>进入面试考场</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left: 6px;">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
             </el-button>
-          </div>
-        </el-form>
-      </el-card>
+          </footer>
+        </div>
+      </section>
 
-      <!-- 右侧：我的面试战绩与报告库 -->
-      <el-card class="history-card" shadow="hover">
-        <template #header>
-          <div class="card-header">
-            <span class="title">📋 职涯评测战报记录</span>
-            <el-button link type="primary" @click="loadMyHistory">刷新记录</el-button>
+      <!-- 右侧：面试评测档案（细线竖排账本风格） -->
+      <aside class="ledger-panel">
+        <header class="ledger-header">
+          <div>
+            <h2 class="ledger-title">面试评测档案</h2>
+            <span class="ledger-count" v-if="historyList.length > 0">近期 {{ historyList.length }} 场记录</span>
           </div>
-        </template>
+          <button type="button" class="text-refresh-btn" @click="loadMyHistory">刷新</button>
+        </header>
 
-        <div v-loading="loadingHistory" class="history-list">
-          <div v-if="historyList.length === 0" class="empty-state">
-            <el-empty description="暂无模拟面试记录，点击左侧立即开启实战！" />
+        <div v-loading="loadingHistory" class="ledger-list">
+          <div v-if="historyList.length === 0" class="ledger-empty">
+            <div class="empty-mark">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+            </div>
+            <div class="empty-title">暂无模拟面试档案</div>
+            <p class="empty-desc">在左侧选择岗位与考官风格，即可开启第一场全真技术面试并沉淀能力雷达报告。</p>
           </div>
 
-          <div
+          <article
             v-for="item in historyList"
             :key="item.id"
-            class="history-item"
+            class="ledger-row"
             @click="handleOpenSession(item)"
           >
-            <div class="item-top">
-              <div class="job-tag">{{ item.targetJob }}</div>
-              <div class="item-top-right">
-                <el-tag v-if="item.status === 1" type="warning" size="small" class="stagnant-tip-tag" effect="plain">
-                  ⏳ 停滞2h自动清理
-                </el-tag>
-                <el-tag :type="getStatusTag(item.status).type" size="small">
+            <div class="ledger-row-main">
+              <div class="ledger-row-info">
+                <div class="ledger-job">{{ item.targetJob }}</div>
+                <div class="ledger-meta">
+                  <span>{{ item.companyTarget }}</span>
+                  <span class="meta-sep">/</span>
+                  <span class="mono-num">轮次 {{ item.currentTurn }}/{{ item.totalTurns }}</span>
+                  <span class="meta-sep">/</span>
+                  <span>{{ formatTime(item.createTime) }}</span>
+                </div>
+              </div>
+
+              <div class="ledger-row-score">
+                <template v-if="item.score != null && item.status === 2">
+                  <div class="score-num mono-num">{{ item.score }}</div>
+                  <div class="score-unit">综合分</div>
+                </template>
+                <span v-else class="state-chip" :class="'state-' + item.status">
                   {{ getStatusTag(item.status).text }}
-                </el-tag>
-                <el-button
-                  link
-                  type="danger"
-                  size="small"
-                  class="del-session-btn"
-                  title="删除该条记录"
-                  @click.stop="handleDeleteSession(item)"
-                >
-                  🗑️
-                </el-button>
+                </span>
               </div>
             </div>
-            <div class="item-meta">
-              <span>企业：{{ item.companyTarget }}</span>
-              <span>轮次：{{ item.currentTurn }}/{{ item.totalTurns }}</span>
-              <span>得分：<b class="score-text">{{ item.score != null ? item.score + '分' : '--' }}</b></span>
+
+            <div class="ledger-row-foot">
+              <div class="foot-tags">
+                <span v-if="item.report" class="offer-chip">
+                  {{ item.report.offerDecision }} · {{ item.report.levelMatch }}
+                </span>
+                <span v-else-if="item.status === 1" class="stagnant-chip">
+                  停滞 2h 自动清理
+                </span>
+              </div>
+
+              <div class="foot-actions">
+                <button
+                  type="button"
+                  class="icon-del-btn"
+                  title="删除记录"
+                  @click.stop="handleDeleteSession(item)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                  </svg>
+                </button>
+                <span class="row-cta">
+                  {{ item.status === 2 ? '查看报告' : (item.status === 3 ? '回顾实录' : '回到考场') }}
+                </span>
+              </div>
             </div>
-            <div v-if="item.report" class="item-report-badge">
-              <el-tag effect="plain" type="warning" size="small">
-                {{ item.report.offerDecision }} · {{ item.report.levelMatch }}
-              </el-tag>
-            </div>
-            <div class="item-footer">
-              <span class="time">{{ formatTime(item.createTime) }}</span>
-              <el-button link type="primary" size="small">
-                {{ item.status === 2 ? '查看诊断大屏 ➔' : (item.status === 3 ? '回顾问答实录 ➔' : '继续答题 ➔') }}
-              </el-button>
-            </div>
-          </div>
+          </article>
         </div>
-      </el-card>
+      </aside>
     </div>
 
     <!-- 考前音视频设备与权限检定弹窗 -->
     <el-dialog
       v-model="deviceDialogVisible"
-      title="🎙️ 考前音视频设备与权限检定"
-      width="640px"
+      title="考前音视频设备检定"
+      width="620px"
       class="device-check-dialog"
       :close-on-click-modal="false"
       :before-close="handleCloseDeviceDialog"
     >
       <div class="device-modal-body">
         <div class="device-instruction">
-          <div class="inst-icon">🛡️</div>
+          <div class="inst-icon-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" />
+            </svg>
+          </div>
           <div class="inst-text">
-            <div class="inst-title">全真沉浸式 AI 视频面试考场</div>
+            <div class="inst-title">全真双人视频连线考场</div>
             <div class="inst-desc">
-              考场采用双人实时视频连线。系统支持<b>电脑真实摄像头</b>或<b>虚拟全息数字人摄像头</b>，AI 面试官将通过视频核验应试状态，并实时收音转写您的口述作答。
+              支持物理摄像头或虚拟数字人通道，系统将实时收音转写口述作答并同步至考官评定。
             </div>
           </div>
         </div>
 
-        <!-- HTTP 环境友好提示卡片 -->
+        <!-- 虚拟通道提示与物理摄像头指引 -->
         <div v-if="isVirtualCamera" class="http-alert-card">
           <div class="alert-top">
-            <span class="badge-star">🌟 已自动接入虚拟全息数字人视频信道</span>
+            <span class="badge-star">已自动接入虚拟视频通道（免配置即可进入）</span>
             <el-button link type="primary" size="small" @click="showChromeFlagHelp = !showChromeFlagHelp">
-              {{ showChromeFlagHelp ? '收起配置教程 ▴' : '📖 想使用真实物理摄像头？(30秒设置教程) ▾' }}
+              {{ showChromeFlagHelp ? '收起说明' : '切换物理摄像头指引' }}
             </el-button>
           </div>
           <div v-if="showChromeFlagHelp" class="chrome-flag-guide">
             <template v-if="isHttpsOrigin">
-              <div class="guide-title">HTTPS 环境下开启物理摄像头权限步骤：</div>
+              <div class="guide-title">HTTPS 环境下开启物理摄像头权限：</div>
               <ol class="guide-steps">
-                <li>当前已使用安全 HTTPS 信道（<code>{{ currentOrigin }}</code>），无需额外配置浏览器白名单。</li>
+                <li>当前已使用安全 HTTPS 信道（<code>{{ currentOrigin }}</code>），无需额外配置白名单。</li>
                 <li>点击浏览器地址栏左侧的 <b>站点设置 / 权限图标</b>，将「摄像头」和「麦克风」设为 <b>允许</b>。</li>
-                <li>点击下方按钮即可直接接入真实物理摄像头！</li>
+                <li>点击下方按钮即可接入真实物理摄像头。</li>
               </ol>
             </template>
             <template v-else>
-              <div class="guide-title">Chrome / Edge 浏览器开启物理摄像头权限步骤：</div>
+              <div class="guide-title">Chrome / Edge 浏览器开启物理摄像头权限：</div>
               <ol class="guide-steps">
-                <li>在浏览器新建标签页，地址栏输入并回车：<code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
-                <li>在高亮配置项输入框中填入当前地址：<code>{{ currentOrigin }}</code></li>
-                <li>右侧下拉菜单选择 <b>Enabled</b>，点击浏览器右下角 <b>Relaunch</b> 按钮重启浏览器即可！</li>
+                <li>地址栏输入并回车：<code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
+                <li>填入当前地址：<code>{{ currentOrigin }}</code></li>
+                <li>选择 <b>Enabled</b> 后点击 <b>Relaunch</b> 重启浏览器。</li>
               </ol>
             </template>
             <div class="guide-action">
               <el-button size="small" type="primary" plain @click="requestMediaPermissions">
-                📷 已配置好，重新连接真实摄像头
+                重新连接真实摄像头
               </el-button>
             </div>
           </div>
         </div>
 
-        <!-- 摄像头预览与状态区 -->
+        <!-- 摄像头预览与声压监测 -->
         <div class="preview-stage-box">
           <div class="video-container">
             <video
@@ -242,22 +309,20 @@
             ></video>
             <div class="video-hud-overlay">
               <span v-if="isVirtualCamera" class="hud-live-tag virtual">
-                🌟 虚拟全息摄像头已接入 (720P)
+                虚拟通道就绪 · 720P
               </span>
               <span v-else class="hud-live-tag">
-                ● 真实硬件摄像头 (720P)
+                物理摄像头已连接 · 720P
               </span>
             </div>
           </div>
 
-          <!-- 麦克风音量能量条 (VU-Meter) -->
           <div class="mic-status-row">
             <div class="mic-label">
-              <span class="mic-icon">🎙️</span>
-              <span>麦克风收音：</span>
-              <el-tag :type="micGranted ? 'success' : 'info'" size="small">
-                {{ micGranted ? (isVirtualCamera ? '全息音频就绪' : '硬件已就绪') : '未授权' }}
-              </el-tag>
+              <span>麦克风收音</span>
+              <span class="mic-pill" :class="{ ready: micGranted }">
+                {{ micGranted ? (isVirtualCamera ? '虚拟音频就绪' : '硬件就绪') : '未授权' }}
+              </span>
             </div>
             <div class="vu-meter-container">
               <div class="vu-meter-bar" :style="{ width: audioVolumeLevel + '%' }"></div>
@@ -266,31 +331,27 @@
           </div>
         </div>
 
-        <!-- 检测清单 -->
+        <!-- 检定清单 -->
         <div class="check-list-card">
           <div class="check-item ok">
-            <span class="chk-icon">✅</span>
+            <span class="chk-dot"></span>
             <span class="chk-text">
-              视频画面：{{ isVirtualCamera ? '虚拟全息数字人信道已就绪 (免配置)' : '真实摄像头高清画面已接入' }}
+              视频画面：{{ isVirtualCamera ? '虚拟数字人通道就绪' : '物理摄像头高清画面已接入' }}
             </span>
           </div>
           <div class="check-item ok">
-            <span class="chk-icon">✅</span>
+            <span class="chk-dot"></span>
             <span class="chk-text">
-              音频信道：{{ isVirtualCamera ? '虚拟声浪与语音作答系统就绪' : '麦克风声压传感器信号正常' }}
+              音频信道：{{ isVirtualCamera ? '语音转写与模拟声浪就绪' : '麦克风声压信号正常' }}
             </span>
-          </div>
-          <div class="check-item ok">
-            <span class="chk-icon">✅</span>
-            <span class="chk-text">AI 面试官：数字人形象与 10,000 大厂真题库就绪</span>
           </div>
           <div class="check-item ok voice-check-item">
-            <span class="chk-icon">🎙️</span>
+            <span class="chk-dot"></span>
             <span class="chk-text">
-              考官音色：{{ isXiaoxiaoAvailable ? '微软晓晓 (Neural 自然女声已装载)' : '系统中文自然语音已装载' }}
+              考官音色：{{ isXiaoxiaoAvailable ? '微软晓晓自然语音已装载' : '系统中文自然语音已装载' }}
             </span>
             <el-button size="small" link type="primary" class="preview-btn" @click="previewXiaoxiaoInLobby">
-              🔊 试听问候
+              试听问候
             </el-button>
           </div>
         </div>
@@ -305,18 +366,18 @@
             class="mock-mode-btn"
             @click="handleEnterWithSimulation"
           >
-            无摄像头/模拟演示模式进入 ➔
+            无摄像头演示模式进入
           </el-button>
           <div class="main-actions">
             <el-button @click="handleCloseDeviceDialog">取消</el-button>
             <el-button
               type="primary"
-              size="default"
+              class="confirm-enter-btn"
               :disabled="!cameraGranted && !micGranted"
               :loading="starting"
               @click="handleConfirmAndStart"
             >
-              ✅ 设备正常，接入考场连线 ➔
+              设备正常，进入考场
             </el-button>
           </div>
         </div>
@@ -425,40 +486,53 @@ const form = reactive({
   enableResumeCustomization: true
 })
 
+const companyOptions = ['阿里巴巴', '字节跳动', '腾讯科技', '美团点评', '大厂通用']
+
+const turnOptions = [
+  { value: 6, title: '6 题 · 快速摸底', sub: '约 15 分钟' },
+  { value: 10, title: '10 题 · 冲刺演练', sub: '约 30 分钟' },
+  { value: 20, title: '20 题 · 大厂全真', sub: '约 60 分钟' }
+]
+
 const styleOptions = [
   {
     value: 'taffy',
-    icon: '🎀',
-    name: '永雏塔菲 (二次元AI主考官)',
-    desc: '温柔治愈、全双工插话打断与灵动Live2D口型同步，带来前所未有的生动技术面试体验。',
-    quote: '你好呀！我是今天的主考官永雏塔菲，不要紧张喵，把你的真实技术实力展现出来吧！'
+    monogram: '永',
+    role: 'AI 互动主考官',
+    name: '永雏塔菲',
+    desc: '全双工插话打断与灵动口型同步，温柔引导但技术深挖不放水。',
+    quote: '不要紧张喵，把你的真实架构实力展现出来吧！'
   },
   {
     value: 'p7_architect',
-    icon: '⚡',
+    monogram: '阿',
+    role: '高并发深挖',
     name: '阿里 P7 架构师',
-    desc: '极其犀利，直击汇编底层、并发锁状态升级、千万级大促线上排障。',
-    quote: '在 10 万 QPS 峰值下，你这个方案会引发什么内存或线程灾难？'
+    desc: '直击 JVM 底层、并发锁状态升级、分库分表与千万级大促线上排障。',
+    quote: '在 10 万 QPS 峰值下，你的方案哪里会先雪崩？'
   },
   {
     value: 'bytedance_tech',
-    icon: '💻',
+    monogram: '字',
+    role: '工程与算法',
     name: '字节跳动技术专家',
     desc: '务实深究，看重系统架构设计、数据结构与极端异常防御边界。',
-    quote: '请推导该方案在高并发下的性能瓶颈，并阐明边界异常防御策略。'
+    quote: '请推导该方案的性能瓶颈，并阐明边界异常防御策略。'
   },
   {
     value: 'gentle_hr',
-    icon: '🤝',
+    monogram: 'HR',
+    role: '行为与复盘',
     name: '资深大厂 HRBP',
-    desc: '敏锐洞察，考察自驱力、高压团队协作、技术方案权衡与职涯规划。',
-    quote: '请用 STAR 原则复盘你经历过最痛苦的一次跨部门冲突与业务延期。'
+    desc: '基于 STAR 原则考察自驱力、高压团队协作、技术权衡与职涯规划。',
+    quote: '请复盘一次你主导的最棘手跨部门冲突与业务攻坚。'
   },
   {
     value: 'standard',
-    icon: '⚖️',
+    monogram: '评',
+    role: '全面均衡',
     name: '大厂评审委员会',
-    desc: '全面严谨，客观考核计算机核心网络、操作系统、分布式高可用设计。',
+    desc: '全面严谨，客观考核计算机核心网络、操作系统与分布式高可用设计。',
     quote: '请系统性对比两种架构选型的优劣势与长远运维成本。'
   }
 ]
@@ -818,331 +892,691 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* ==================== 方案 A：清雅书院 · 东方建筑感 ==================== */
 .interview-lobby-container {
   max-width: 1200px;
-  margin: 24px auto;
-  padding: 0 16px;
+  margin: 24px auto 48px;
+  padding: 0 20px;
+  color: #1B2026;
 }
 
-.lobby-banner {
-  background: #ffffff;
-  color: #1D232A;
-  border: 1px solid #E0DDD5;
-  border-radius: 16px;
-  padding: 36px 40px;
-  margin-bottom: 24px;
+.mono-num {
+  font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 顶部轻量简历联动条 */
+.resume-link-bar {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-}
-
-.banner-content {
-  max-width: 650px;
-}
-
-.banner-tag {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.tag-sub {
-  font-size: 13px;
-  color: #5B6470;
-}
-
-.banner-title {
-  font-size: 28px;
-  font-weight: 700;
-  color: #1D232A;
-  margin: 0 0 12px 0;
-  letter-spacing: -0.4px;
-}
-
-.banner-desc {
-  font-size: 14px;
-  color: #4F5965;
-  line-height: 1.6;
-  margin: 0;
-}
-
-.banner-stats {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
-}
-
-.stat-card {
-  background: #F8F7F3;
-  border: 1px solid #E0DDD5;
-  border-radius: 12px;
-  padding: 16px 20px;
-  text-align: center;
-}
-
-.stat-num {
-  font-size: 22px;
-  font-weight: 700;
-  font-family: var(--mono, monospace);
-  color: #245B63;
-  margin-bottom: 4px;
-}
-
-.stat-label {
-  font-size: 12px;
-  color: #5B6470;
-}
-
-.lobby-body {
-  display: grid;
-  grid-template-columns: 7fr 5fr;
-  gap: 24px;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.card-header .title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #2d3748;
-}
-
-.resume-link-status {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #F8F7F3;
-  border: 1px dashed #CEC9BE;
-  border-radius: 8px;
-  padding: 12px 16px;
+  padding: 14px 20px;
   margin-bottom: 20px;
-  gap: 12px;
+  background: #FCFCFA;
+  border: 1px solid #DDD8CD;
+  border-radius: 14px;
+  transition: border-color 0.2s ease;
 }
 
-.resume-link-status.linked {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
+.resume-link-bar.linked {
+  border-color: #B9D8C9;
+  background: #FAFDFB;
 }
 
-.resume-link-status .status-left {
-  flex: 1;
-}
-
-.resume-link-status .status-title {
+.resume-bar-left {
   display: flex;
   align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.resume-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #E3EFEF;
+  color: #1F5A62;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.resume-icon-box.linked {
+  background: #E5F2EC;
+  color: #2E7D5B;
+}
+
+.resume-bar-copy {
+  min-width: 0;
+}
+
+.resume-bar-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #242C34;
-  margin-bottom: 4px;
+  color: #1B2026;
 }
 
-.resume-link-status .resume-name {
-  color: #0f766e;
+.resume-filename {
+  color: #1F5A62;
+  font-weight: 600;
 }
 
-.resume-link-status .status-desc {
+.match-score-pill {
   font-size: 12px;
-  color: #5B6470;
-  line-height: 1.4;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #E5F2EC;
+  color: #2E7D5B;
 }
 
-.resume-link-status .status-right {
+.resume-bar-desc {
+  font-size: 12px;
+  color: #646C75;
+  margin-top: 3px;
+  line-height: 1.45;
+}
+
+.resume-bar-right {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-shrink: 0;
 }
 
+.resume-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid #C9DADB;
+  background: #E3EFEF;
+  color: #1F5A62;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.resume-action-btn:hover {
+  background: #D5E7E7;
+  border-color: #1F5A62;
+}
+
+/* 主体非对称双栏 */
+.lobby-body {
+  display: grid;
+  grid-template-columns: 8fr 4fr;
+  gap: 20px;
+  align-items: start;
+}
+
+/* 左侧配置工作台 */
+.workbench-panel {
+  background: #FCFCFA;
+  border: 1px solid #DDD8CD;
+  border-radius: 14px;
+  padding: 24px 26px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid #EAE6DC;
+}
+
+.panel-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1B2026;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.panel-subtitle {
+  font-size: 13px;
+  color: #646C75;
+  margin: 5px 0 0;
+  line-height: 1.5;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #E5F2EC;
+  color: #2E7D5B;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2E7D5B;
+}
+
+.workbench-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.form-row-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.field-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #646C75;
+}
+
+.field-hint {
+  font-size: 12px;
+  color: #8A929B;
+}
+
 .w-100 {
   width: 100%;
 }
 
-.company-group {
+.job-select :deep(.el-input__wrapper) {
+  background: #F6F4EE;
+  box-shadow: 0 0 0 1px #DDD8CD inset;
+  border-radius: 10px;
+  padding: 4px 12px;
+}
+
+.job-select :deep(.el-input__wrapper.is-focus) {
+  background: #FCFCFA;
+  box-shadow: 0 0 0 1.5px #1F5A62 inset;
+}
+
+/* 企业风格胶囊 */
+.chip-group {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.style-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-  width: 100%;
-}
-
-.style-card {
-  border: 1.5px solid #E0DDD5;
-  border-radius: 10px;
-  padding: 14px;
+.choice-chip {
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1px solid #DDD8CD;
+  background: #F4F2EC;
+  color: #525B66;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.25s ease;
-  background: #F8F7F3;
+  transition: all 0.18s ease;
 }
 
-.style-card:hover {
-  border-color: #245B63;
-  background: #F0F5F4;
+.choice-chip:hover {
+  border-color: #1F5A62;
+  color: #1F5A62;
 }
 
-.style-card.active {
-  border-color: #245B63;
-  background: #E6EFEF;
-  box-shadow: 0 4px 12px rgba(36, 91, 99, 0.14);
+.choice-chip.active {
+  background: #1F5A62;
+  border-color: #1F5A62;
+  color: #FFFFFF;
+  font-weight: 600;
 }
 
-.style-title {
+/* 考官人格网格 */
+.persona-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.persona-card {
+  text-align: left;
+  padding: 15px 16px;
+  border-radius: 11px;
+  border: 1px solid #DDD8CD;
+  background: #F6F4EE;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.persona-card:hover {
+  border-color: #1F5A62;
+  background: #EFF5F4;
+}
+
+.persona-card.active {
+  border: 1.5px solid #1F5A62;
+  background: #E3EFEF;
+}
+
+.persona-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.persona-ident {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  color: #1B464C;
-  margin-bottom: 6px;
+  min-width: 0;
 }
 
-.style-desc {
-  font-size: 12px;
-  color: #4a5568;
-  line-height: 1.5;
-  margin-bottom: 6px;
-}
-
-.style-quote {
+.persona-monogram {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #FCFCFA;
+  border: 1px solid #DDD8CD;
+  color: #1B2026;
   font-size: 11px;
-  color: #718096;
-  font-style: italic;
-  line-height: 1.4;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.form-action {
-  margin-top: 24px;
+.persona-card.active .persona-monogram {
+  background: #1F5A62;
+  border-color: #1F5A62;
+  color: #FFFFFF;
 }
 
-.start-btn {
-  width: 100%;
-  height: 48px;
-  font-size: 16px;
+.persona-name {
+  font-size: 14px;
   font-weight: 600;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #245B63 0%, #1B464C 100%);
-  border: none;
+  color: #1B2026;
 }
 
-.history-card {
-  height: fit-content;
+.persona-role {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FCFCFA;
+  border: 1px solid #DDD8CD;
+  color: #646C75;
+  flex-shrink: 0;
 }
 
-.history-list {
+.persona-card.active .persona-role {
+  color: #1F5A62;
+  border-color: #BBD4D6;
+}
+
+.persona-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #555E68;
+  line-height: 1.55;
+}
+
+.persona-quote {
+  font-size: 12px;
+  color: #77808A;
+  font-style: italic;
+  line-height: 1.45;
+}
+
+.persona-card.active .persona-quote {
+  color: #1F5A62;
+}
+
+/* 底部题量 + 发起栏 */
+.launch-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid #EAE6DC;
+  flex-wrap: wrap;
+}
+
+.turns-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.turn-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-height: 600px;
+  align-items: flex-start;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid #DDD8CD;
+  background: #F6F4EE;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.turn-card:hover {
+  border-color: #1F5A62;
+}
+
+.turn-card.active {
+  background: #E3EFEF;
+  border-color: #1F5A62;
+}
+
+.turn-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1B2026;
+}
+
+.turn-card.active .turn-title {
+  color: #1F5A62;
+}
+
+.turn-sub {
+  font-size: 11px;
+  color: #646C75;
+  margin-top: 2px;
+}
+
+.launch-cta-btn {
+  height: 46px;
+  padding: 0 26px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  background: #1F5A62;
+  border: 1px solid #1F5A62;
+  color: #FFFFFF;
+}
+
+.launch-cta-btn:hover,
+.launch-cta-btn:focus {
+  background: #17464D;
+  border-color: #17464D;
+}
+
+/* 右侧竖排评测档案 */
+.ledger-panel {
+  background: #FCFCFA;
+  border: 1px solid #DDD8CD;
+  border-radius: 14px;
+  padding: 22px 22px 16px;
+}
+
+.ledger-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #EAE6DC;
+}
+
+.ledger-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1B2026;
+  margin: 0;
+}
+
+.ledger-count {
+  display: inline-block;
+  font-size: 12px;
+  color: #7C848E;
+  margin-top: 3px;
+}
+
+.text-refresh-btn {
+  border: none;
+  background: transparent;
+  color: #1F5A62;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.text-refresh-btn:hover {
+  background: #E3EFEF;
+}
+
+.ledger-list {
+  max-height: 620px;
   overflow-y: auto;
 }
 
-.history-item {
-  border: 1px solid #edf2f7;
-  border-radius: 10px;
-  padding: 14px 16px;
+.ledger-empty {
+  padding: 46px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.empty-mark {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+  background: #F4F2EC;
+  border: 1px solid #DDD8CD;
+  color: #1F5A62;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1B2026;
+}
+
+.empty-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #646C75;
+  line-height: 1.6;
+  max-width: 240px;
+}
+
+.ledger-row {
+  padding: 15px 4px;
+  border-bottom: 1px solid #ECE8DF;
   cursor: pointer;
-  transition: all 0.2s;
-  background: #fff;
+  transition: background-color 0.16s ease;
 }
 
-.history-item:hover {
-  border-color: #cbd5e0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  transform: translateY(-1px);
+.ledger-row:last-child {
+  border-bottom: none;
 }
 
-.item-top {
+.ledger-row:hover {
+  background: #F7F5F0;
+  border-radius: 8px;
+  padding-left: 10px;
+  padding-right: 10px;
+  margin: 0 -6px;
+}
+
+.ledger-row-main {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-.item-top-right {
+.ledger-job {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1B2026;
+}
+
+.ledger-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #646C75;
+}
+
+.meta-sep {
+  color: #C9C2B4;
+}
+
+.ledger-row-score {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.score-num {
+  font-size: 20px;
+  font-weight: 700;
+  color: #1F5A62;
+  line-height: 1.1;
+}
+
+.score-unit {
+  font-size: 11px;
+  color: #7C848E;
+}
+
+.state-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.state-chip.state-1 {
+  background: #F7EFE2;
+  color: #A86B22;
+}
+
+.state-chip.state-2 {
+  background: #E5F2EC;
+  color: #2E7D5B;
+}
+
+.state-chip.state-3 {
+  background: #EFECE4;
+  color: #646C75;
+}
+
+.ledger-row-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.foot-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.offer-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #EFECE4;
+  color: #464E57;
+}
+
+.stagnant-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #F7EFE2;
+  color: #A86B22;
+}
+
+.foot-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
-.stagnant-tip-tag {
-  font-size: 11px;
-  border-radius: 4px;
-}
-
-.del-session-btn {
-  padding: 0 4px;
-  font-size: 14px;
-  color: #a0aec0;
-  transition: all 0.2s;
-}
-
-.del-session-btn:hover {
-  color: #e53e3e;
-  transform: scale(1.15);
-}
-
-.job-tag {
-  font-weight: 600;
-  font-size: 14px;
-  color: #1a202c;
-}
-
-.item-meta {
-  display: flex;
-  gap: 16px;
-  font-size: 12px;
-  color: #718096;
-  margin-bottom: 8px;
-}
-
-.score-text {
-  color: #e53e3e;
-  font-weight: 700;
-}
-
-.item-report-badge {
-  margin-bottom: 8px;
-}
-
-.item-footer {
-  display: flex;
-  justify-content: space-between;
+.icon-del-btn {
+  border: none;
+  background: transparent;
+  color: #98A0A8;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
   align-items: center;
-  font-size: 12px;
-  color: #a0aec0;
-  border-top: 1px dashed #edf2f7;
-  padding-top: 8px;
+  justify-content: center;
 }
 
-/* 考前音视频设备检定弹窗样式 */
+.icon-del-btn:hover {
+  color: #B4413C;
+  background: #FBECEB;
+}
+
+.row-cta {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1F5A62;
+}
+
+/* 考前音视频设备检定弹窗 */
 :deep(.device-check-dialog) {
-  border-radius: 16px;
+  border-radius: 14px;
   overflow: hidden;
+  border: 1px solid #DDD8CD;
 }
 
 :deep(.device-check-dialog .el-dialog__header) {
   margin-right: 0;
-  padding: 16px 20px;
-  border-bottom: 1px solid #edf2f7;
-  background: #F8F7F3;
+  padding: 16px 22px;
+  border-bottom: 1px solid #EAE6DC;
+  background: #F7F5F0;
 }
 
 :deep(.device-check-dialog .el-dialog__title) {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  color: #242C34;
+  color: #1B2026;
 }
 
 .device-modal-body {
@@ -1151,23 +1585,32 @@ onBeforeUnmount(() => {
 
 .device-instruction {
   display: flex;
+  align-items: flex-start;
   gap: 12px;
-  padding: 12px 16px;
-  background: #E6EFEF;
-  border: 1px solid #E6EFEF;
+  padding: 12px 15px;
+  background: #E3EFEF;
+  border: 1px solid #C9DADB;
   border-radius: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
-.inst-icon {
-  font-size: 24px;
+.inst-icon-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #FCFCFA;
+  color: #1F5A62;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .inst-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: #163A3F;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .inst-desc {
@@ -1177,18 +1620,17 @@ onBeforeUnmount(() => {
 }
 
 .preview-stage-box {
-  background: #1D232A;
+  background: #1B2026;
   border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 16px;
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4);
+  padding: 12px;
+  margin-bottom: 14px;
 }
 
 .video-container {
   position: relative;
   width: 100%;
-  height: 240px;
-  background: #020617;
+  height: 228px;
+  background: #101419;
   border-radius: 8px;
   overflow: hidden;
   display: flex;
@@ -1200,34 +1642,13 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: scaleX(-1); /* 镜像画面 */
+  transform: scaleX(-1);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
 
 .preview-video.video-active {
   opacity: 1;
-}
-
-.video-placeholder {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  color: #6C7582;
-}
-
-.placeholder-icon {
-  font-size: 36px;
-}
-
-.placeholder-text {
-  font-size: 13px;
-}
-
-.req-perm-btn {
-  margin-top: 6px;
 }
 
 .video-hud-overlay {
@@ -1238,27 +1659,25 @@ onBeforeUnmount(() => {
 }
 
 .hud-live-tag {
-  background: rgba(16, 185, 129, 0.2);
-  border: 1px solid #2E7D5B;
-  color: #2E7D5B;
+  background: rgba(27, 32, 38, 0.78);
+  border: 1px solid rgba(46, 125, 91, 0.7);
+  color: #7AD6AC;
   font-size: 11px;
   font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 12px;
-  backdrop-filter: blur(4px);
+  padding: 3px 9px;
+  border-radius: 999px;
 }
 
 .hud-live-tag.virtual {
-  background: rgba(36, 91, 99, 0.25);
-  border: 1px solid #245B63;
-  color: #2E7D5B;
+  border-color: rgba(164, 211, 214, 0.5);
+  color: #CFE9EA;
 }
 
 .http-alert-card {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
+  background: #F6F4EE;
+  border: 1px solid #DDD8CD;
   border-radius: 10px;
-  padding: 12px 14px;
+  padding: 11px 14px;
   margin-bottom: 14px;
 }
 
@@ -1266,39 +1685,41 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
 .badge-star {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: #166534;
+  color: #1F5A62;
 }
 
 .chrome-flag-guide {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed #86efac;
+  border-top: 1px dashed #CEC8BB;
   font-size: 12px;
-  color: #166534;
+  color: #464E57;
 }
 
 .guide-title {
   font-weight: 600;
   margin-bottom: 6px;
+  color: #1B2026;
 }
 
 .guide-steps {
   margin: 0 0 10px 18px;
   padding: 0;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .guide-steps code {
-  background: #dcfce7;
+  background: #EAE6DC;
   padding: 2px 6px;
   border-radius: 4px;
-  font-family: monospace;
-  color: #14532d;
+  font-family: ui-monospace, monospace;
+  color: #1F5A62;
 }
 
 .guide-action {
@@ -1309,44 +1730,55 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 12px;
-  background: rgba(30, 41, 59, 0.7);
-  padding: 10px 14px;
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 9px 12px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .mic-label {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: 12px;
   color: #E0DDD5;
   white-space: nowrap;
 }
 
+.mic-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #C7CFD8;
+}
+
+.mic-pill.ready {
+  background: rgba(46, 125, 91, 0.25);
+  color: #82DBB2;
+}
+
 .vu-meter-container {
   flex: 1;
-  height: 10px;
-  background: #242C34;
-  border-radius: 5px;
+  height: 8px;
+  background: #2A323B;
+  border-radius: 99px;
   overflow: hidden;
-  border: 1px solid #3A444F;
 }
 
 .vu-meter-bar {
   height: 100%;
-  background: linear-gradient(90deg, #2E7D5B 0%, #245B63 70%, #B4413C 100%);
-  border-radius: 5px;
+  background: linear-gradient(90deg, #2E7D5B 0%, #3E929B 100%);
+  border-radius: 99px;
   transition: width 0.08s ease-out;
 }
 
 .vu-val {
   font-size: 12px;
-  font-family: monospace;
+  font-family: ui-monospace, monospace;
   font-weight: 600;
-  color: #2E7D5B;
-  width: 38px;
+  color: #82DBB2;
+  width: 36px;
   text-align: right;
 }
 
@@ -1354,36 +1786,32 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #F8F7F3;
-  padding: 12px 16px;
+  background: #F6F4EE;
+  padding: 12px 15px;
   border-radius: 10px;
-  border: 1px solid #E0DDD5;
+  border: 1px solid #DDD8CD;
 }
 
 .check-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   font-size: 13px;
-  color: #5B6470;
-  transition: color 0.2s;
+  color: #1B2026;
 }
 
-.check-item.ok {
-  color: #1D232A;
-  font-weight: 500;
-}
-
-.voice-check-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.chk-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2E7D5B;
+  flex-shrink: 0;
 }
 
 .voice-check-item .preview-btn {
   margin-left: auto;
   font-size: 12px;
-  color: #245B63;
+  color: #1F5A62;
   font-weight: 600;
 }
 
@@ -1396,16 +1824,35 @@ onBeforeUnmount(() => {
 
 .mock-mode-btn {
   font-size: 12px;
-  color: #5B6470;
+  color: #646C75;
 }
 
 .mock-mode-btn:hover {
-  color: #245B63;
+  color: #1F5A62;
 }
 
 .main-actions {
   display: flex;
   gap: 10px;
+}
+
+.confirm-enter-btn {
+  background: #1F5A62;
+  border-color: #1F5A62;
+}
+
+@media (max-width: 960px) {
+  .lobby-body {
+    grid-template-columns: 1fr;
+  }
+  .form-row-split,
+  .persona-grid {
+    grid-template-columns: 1fr;
+  }
+  .resume-link-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 </style>
 
