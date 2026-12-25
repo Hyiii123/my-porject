@@ -1,6 +1,6 @@
 <template>
   <div class="studio-room-root" :class="{ 'fullscreen-mode': isFullScreen }" v-loading="loading">
-    <!-- ==================== 1. 书院白昼极简顶栏 ==================== -->
+    <!-- ==================== 1. 顶部极简会议状态栏 ==================== -->
     <header class="studio-top-bar">
       <div class="top-left">
         <button type="button" class="top-back-btn" @click="handleBack">
@@ -18,17 +18,17 @@
       <nav class="stage-rail" aria-label="面试进度">
         <span class="stage-pill" :class="{ done: currentStage > 1, active: currentStage === 1 }">1 自我介绍</span>
         <span class="stage-sep">/</span>
-        <span class="stage-pill" :class="{ done: currentStage > 2, active: currentStage === 2 }">2 基础八股</span>
+        <span class="stage-pill" :class="{ done: currentStage > 2, active: currentStage === 2 }">2 基础深挖</span>
         <span class="stage-sep">/</span>
         <span class="stage-pill" :class="{ active: currentStage === 3 }">
-          3 项目深挖
+          3 项目与实战
           <span v-if="currentStage === 3" class="depth-inline">· {{ getDepthText(currentDepth) }}</span>
         </span>
       </nav>
 
       <div class="top-right">
         <span class="turn-timer-pill mono-num">
-          Q {{ String(currentTurnNum).padStart(2, '0') }}/{{ String(sessionData.totalTurns || 20).padStart(2, '0') }}
+          第 {{ String(currentTurnNum).padStart(2, '0') }}/{{ String(sessionData.totalTurns || 20).padStart(2, '0') }} 轮
           <span class="pill-divider">·</span>
           {{ formatTimer(timerSeconds) }}
         </span>
@@ -40,403 +40,465 @@
         >
           {{ isFullScreen ? '还原' : '全屏' }}
         </button>
-        <button type="button" class="top-finish-btn" @click="handleFinishInterview">
-          提前交卷
-        </button>
       </div>
     </header>
 
-    <!-- ==================== 2. 白昼画廊非对称双栏主舞台 ==================== -->
-    <main class="studio-main">
-      <!-- 左侧视觉栏：考官立绘 + 候选人监测 + 上轮评定 -->
-      <aside class="studio-left-rail">
-        <!-- 卡片 1：AI 主考官实时画框 -->
-        <section class="rail-card interviewer-card" :class="{ 'is-speaking': isInterviewerSpeaking }">
-          <div class="rail-card-head">
-            <el-dropdown trigger="click" @command="handleSwitchPersona">
-              <button type="button" class="persona-dropdown-btn">
-                <span class="persona-dot" :class="{ speaking: isInterviewerSpeaking }"></span>
-                <span class="persona-label">{{ currentPersonaMeta.name }}</span>
-                <span class="caret">▾</span>
-              </button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="taffy">永雏塔菲 · AI 互动主考官</el-dropdown-item>
-                  <el-dropdown-item command="p7_architect">阿里 P7 资深架构师</el-dropdown-item>
-                  <el-dropdown-item command="bytedance_tech">字节跳动技术专家</el-dropdown-item>
-                  <el-dropdown-item command="gentle_hr">资深大厂 HRBP</el-dropdown-item>
-                  <el-dropdown-item command="standard">大厂评审委员会</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+    <!-- ==================== 2. 1对1 面对面视频主舞台（考官全画幅 + 候选人右下角画中画） ==================== -->
+    <main class="meeting-stage" :class="{ 'coding-split': answerMode === 'code' }">
+      <!-- 主视频舞台：AI 主考官占满整个大框，候选人小窗悬浮在右下角 -->
+      <section
+        class="video-stage-main"
+        :class="{ 'is-speaking': isInterviewerSpeaking, 'is-thinking': submittingAnswer || isGeminiThinking }"
+      >
+        <!-- 顶栏浮层：考官人设切换 + 实时状态 -->
+        <div class="tile-overlay-top">
+          <el-dropdown trigger="click" @command="handleSwitchPersona">
+            <button type="button" class="tile-persona-pill">
+              <span class="tile-dot" :class="{ speaking: isInterviewerSpeaking }"></span>
+              <span>{{ currentPersonaMeta.name }}</span>
+              <span class="caret">▾</span>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="taffy">永雏塔菲 · AI 互动主考官</el-dropdown-item>
+                <el-dropdown-item command="p7_architect">阿里 P7 资深架构师</el-dropdown-item>
+                <el-dropdown-item command="bytedance_tech">字节跳动技术专家</el-dropdown-item>
+                <el-dropdown-item command="gentle_hr">资深大厂 HRBP</el-dropdown-item>
+                <el-dropdown-item command="standard">大厂评审委员会</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
 
-            <span class="activity-chip" :class="aiActivityState">
-              <template v-if="isBargeInActive">已插话打断</template>
-              <template v-else-if="isInterviewerSpeaking">正在发问</template>
-              <template v-else-if="aiActivityState === 'listening'">专注倾听</template>
-              <template v-else-if="isGeminiThinking || isTaffyReplying">思考中</template>
-              <template v-else>考官就绪</template>
+          <span class="tile-state-pill" :class="aiActivityState">
+            <span v-if="isInterviewerSpeaking" class="eq-bars active">
+              <span></span><span></span><span></span>
             </span>
+            <template v-if="submittingAnswer">正在评定并思考下一问…</template>
+            <template v-else-if="isBargeInActive">已让出麦克风</template>
+            <template v-else-if="isInterviewerSpeaking">正在提问</template>
+            <template v-else-if="isRecording">专注倾听中</template>
+            <template v-else-if="isGeminiThinking || isTaffyReplying">思考中</template>
+            <template v-else>在线连线中</template>
+          </span>
+        </div>
+
+        <!-- 轻量浮动提示条（顶部居中，不遮挡考官面部与底部字幕/小窗） -->
+        <transition name="studio-fade">
+          <div v-if="currentHintText" class="floating-banner hint">
+            <div class="floating-banner-body">
+              <span class="floating-tag">考官 Level {{ hintLevel }} 启发</span>
+              <span class="floating-text">{{ currentHintText }}</span>
+            </div>
+            <button type="button" class="floating-close" @click="currentHintText = ''">&times;</button>
           </div>
+        </transition>
 
-          <!-- 考官立绘 / 矢量形象舞台 -->
-          <div class="portrait-stage" @click="handleAvatarBoxClick">
-            <!-- 形象 1：永雏塔菲（高清 WebP 动静切换） -->
-            <div
-              v-if="selectedPersonaStyle === 'taffy'"
-              class="taffy-live-stage"
-              :class="[aiActivityState, { 'is-speaking': isInterviewerSpeaking, 'is-interrupted': isBargeInActive }]"
-              @mousemove="handleTaffyMouseMove"
-              @mouseleave="handleTaffyMouseLeave"
-            >
-              <div class="taffy-model-wrapper" :style="taffyWrapperStyle">
-                <img
-                  :src="currentTaffySprite"
-                  alt="永雏塔菲"
-                  class="taffy-sprite-img"
-                  fetchpriority="high"
-                  decoding="async"
-                  @load="handleTaffyPrimaryLoaded"
-                  @error="handleTaffyImgError"
-                />
-              </div>
-
-              <transition name="studio-fade">
-                <div
-                  v-if="audioAutoplayBlocked"
-                  class="unmute-pill"
-                  @click.stop="unlockAudioAndPlay"
-                >
-                  点击画面解锁考官语音播放
-                </div>
-              </transition>
-            </div>
-
-            <!-- 形象 2：其他专业考官极简徽章 -->
-            <div v-else class="persona-emblem-stage">
-              <div class="emblem-circle" :class="{ pulsing: isInterviewerSpeaking }">
-                {{ currentPersonaMeta.name.slice(0, 2) }}
-              </div>
-              <div class="emblem-name">{{ currentPersonaMeta.name }}</div>
-              <div class="emblem-sub">{{ isInterviewerSpeaking ? '正在语音发问' : '实时技术连线中' }}</div>
-            </div>
-
-            <!-- 底部精致声纹胶囊 -->
-            <div class="portrait-voice-pill">
-              <span class="eq-bars" :class="{ active: isInterviewerSpeaking }">
-                <span></span><span></span><span></span>
+        <transition name="studio-fade">
+          <div v-if="showLastEvalBanner && latestEvaluatedTurn && !currentHintText" class="floating-banner eval">
+            <div class="floating-banner-body">
+              <span class="floating-tag eval">
+                第 {{ latestEvaluatedTurn.turnNum }} 轮 · {{ latestEvaluatedTurn.turnScore ?? '-' }} 分
               </span>
-              <span>{{ isInterviewerSpeaking ? '语音播报中' : '实时语音同步' }}</span>
+              <span class="floating-text">{{ latestEvaluatedTurn.aiFeedback || '已记录本轮表现，继续下一轮交流。' }}</span>
+            </div>
+            <div class="floating-right">
+              <button type="button" class="floating-link" @click="historyDrawerVisible = true">查看纪要</button>
+              <button type="button" class="floating-close" @click="showLastEvalBanner = false">&times;</button>
+            </div>
+          </div>
+        </transition>
+
+        <!-- 主考官全画幅舞台 -->
+        <div class="interviewer-canvas" @click="handleAvatarBoxClick">
+          <div
+            v-if="selectedPersonaStyle === 'taffy'"
+            class="taffy-live-stage"
+            :class="[aiActivityState, { 'is-speaking': isInterviewerSpeaking, 'is-interrupted': isBargeInActive }]"
+            @mousemove="handleTaffyMouseMove"
+            @mouseleave="handleTaffyMouseLeave"
+          >
+            <div class="taffy-model-wrapper" :style="taffyWrapperStyle">
+              <img
+                :src="currentTaffySprite"
+                alt="永雏塔菲"
+                class="taffy-sprite-img"
+                fetchpriority="high"
+                decoding="async"
+                @load="handleTaffyPrimaryLoaded"
+                @error="handleTaffyImgError"
+              />
+            </div>
+
+            <transition name="studio-fade">
+              <div
+                v-if="audioAutoplayBlocked"
+                class="unmute-pill"
+                @click.stop="unlockAudioAndPlay"
+              >
+                点击画面开启考官语音播放
+              </div>
+            </transition>
+          </div>
+
+          <div v-else class="persona-emblem-stage">
+            <div class="emblem-circle" :class="{ pulsing: isInterviewerSpeaking }">
+              {{ currentPersonaMeta.name.slice(0, 2) }}
+            </div>
+            <div class="emblem-name">{{ currentPersonaMeta.name }}</div>
+            <div class="emblem-sub">{{ isInterviewerSpeaking ? '正在语音提问' : '面对面实时连线' }}</div>
+          </div>
+        </div>
+
+        <!-- 左下角：双人面对面实时对话字幕（考官提问 + 我的实时口述，无文本输入框） -->
+        <div class="dialogue-caption-dock">
+          <!-- 上半区：考官当前提问 -->
+          <div class="caption-interviewer-part">
+            <div class="caption-meta-row">
+              <span class="caption-speaker-tag">{{ currentDimension }} · {{ getDepthText(currentDepth) }}</span>
+              <button
+                type="button"
+                class="caption-mini-btn"
+                @click.stop="toggleTtsCurrentQuestion"
+              >
+                {{ isInterviewerSpeaking ? '暂停语音' : '重听提问' }}
+              </button>
+            </div>
+            <div class="interviewer-question-line">
+              {{ cleanQuestionText }}
             </div>
           </div>
 
-          <!-- 考官快捷控制条 -->
-          <div class="portrait-foot-actions">
-            <button
-              type="button"
-              class="subtle-pill-btn"
-              :class="{ active: isInterviewerSpeaking }"
-              @click="toggleTtsCurrentQuestion"
-            >
-              {{ isInterviewerSpeaking ? '暂停朗读' : '朗读考题' }}
-            </button>
-            <button
-              v-if="selectedPersonaStyle === 'taffy'"
-              type="button"
-              class="subtle-pill-btn"
-              @click="triggerMouthAnimationTest"
-            >
-              测试口型
-            </button>
-            <button
-              type="button"
-              class="subtle-pill-btn accent"
-              @click="taffyChatVisible = true"
-            >
-              自由对谈
-              <span v-if="hasUnreadTaffyMsg" class="unread-dot"></span>
-            </button>
-          </div>
-        </section>
+          <!-- 下半条：候选人实时语音字幕 -->
+          <div class="caption-candidate-part" :class="{ listening: isRecording }">
+            <div class="caption-meta-row compact">
+              <span class="caption-self-label" :class="{ active: isRecording }">
+                <span v-if="isRecording" class="rec-live-dot"></span>
+                <template v-if="submittingAnswer">正在将你的回答交给考官…</template>
+                <template v-else-if="autoSubmitCountdown > 0">停顿 {{ autoSubmitCountdown }}s 后将自动交给考官</template>
+                <template v-else-if="isRecording">我的实时语音{{ candidateWpm > 0 ? ` · ${candidateWpm} 字/分` : ' · 正在聆听' }}</template>
+                <template v-else-if="currentAnswer">已记录口述（{{ currentAnswer.length }} 字）</template>
+                <template v-else>我的语音字幕</template>
+              </span>
 
-        <!-- 卡片 2：候选人摄像头与收音监测 -->
-        <section class="rail-card candidate-card">
-          <div class="candidate-row">
-            <div class="candidate-pip">
-              <video
-                ref="candidateVideoRef"
-                autoplay
-                playsinline
-                muted
-                class="candidate-video-elem"
-                :class="{ 'stream-hidden': !cameraActive, 'is-mirror': !isVirtualVideo }"
-              ></video>
-              <div v-if="!cameraActive" class="camera-off-mask">已关</div>
-            </div>
-
-            <div class="candidate-info">
-              <div class="candidate-title-row">
-                <span class="candidate-title">
-                  候选人通道
-                  <span class="cam-source-tag" :class="{ virtual: isVirtualVideo }">
-                    {{ isVirtualVideo ? '虚拟' : '实景' }}
-                  </span>
-                </span>
-                <span v-if="isRecording && candidateWpm > 0" class="wpm-badge mono-num">{{ candidateWpm }} 字/分</span>
-              </div>
-              <div class="candidate-sub">
-                {{ isBargeInActive ? '已触发插话打断' : (isRecording ? '正在实时收音转写...' : (micActive ? (isVirtualAudio ? '虚拟音频通道 · 支持口述/输入' : '物理麦就绪 · 支持语音打断') : '麦克风已静音')) }}
-              </div>
-              <div class="candidate-controls">
-                <button type="button" class="mini-toggle" :class="{ off: !cameraActive }" @click="toggleCamera">
-                  {{ cameraActive ? '关镜头' : '开镜头' }}
-                </button>
-                <button type="button" class="mini-toggle" :class="{ off: !micActive }" @click="toggleMic">
-                  {{ micActive ? '静音' : '开麦' }}
+              <div class="caption-inline-tools">
+                <button
+                  v-if="currentAnswer || interimTranscript"
+                  type="button"
+                  class="caption-mini-btn"
+                  @click="handleClearSpeechAnswer"
+                >
+                  重说
                 </button>
                 <button
-                  v-if="isVirtualVideo"
+                  v-if="speechErrorHint"
                   type="button"
-                  class="mini-toggle reconnect"
-                  :disabled="reconnectingMedia"
-                  @click="reconnectPhysicalCamera"
+                  class="caption-mini-btn warn"
+                  @click="editDialogVisible = true"
                 >
-                  {{ reconnectingMedia ? '连接中...' : '连真实镜头' }}
+                  语音受限·手动补充
                 </button>
-                <div class="mini-vu-bars">
-                  <span
-                    v-for="i in 6"
-                    :key="i"
-                    class="mini-vu-bar"
-                    :class="{ active: isRecording || audioEnergy > 10 }"
-                    :style="{ height: Math.max(4, Math.min(16, getDynamicBarHeight(i) * 0.55)) + 'px' }"
-                  ></span>
-                </div>
+              </div>
+            </div>
+
+            <div class="candidate-caption-line">
+              <template v-if="currentAnswer || interimTranscript">
+                <span>{{ currentAnswer }}</span>
+                <span v-if="interimTranscript" class="interim-inline"> {{ interimTranscript }}</span>
+              </template>
+              <span v-else-if="speechErrorHint" class="caption-placeholder warn">
+                {{ speechErrorHint }}
+              </span>
+              <span v-else class="caption-placeholder">
+                {{ isInterviewerSpeaking
+                  ? '考官正在提问，听完后可直接开口回答，或随时发声插话。'
+                  : (isRecording ? '请面对镜头自然口述，说完后点击下方「我说完了 · 交给考官」。' : '点击下方「开口回答」即可面对面语音交流。') }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右下角悬浮小窗（PiP）：候选人实时摄像头画面 -->
+        <aside
+          class="candidate-pip-card"
+          :class="{ 'is-listening': isRecording, 'is-talking': isRecording && (audioEnergy > 12 || Boolean(interimTranscript)) }"
+        >
+          <div class="pip-top-bar">
+            <div class="pip-ident">
+              <span>我</span>
+              <span class="cam-source-tag" :class="{ virtual: isVirtualVideo }">
+                {{ isVirtualVideo ? '虚拟' : '实景' }}
+              </span>
+              <button
+                v-if="isVirtualVideo"
+                type="button"
+                class="tile-reconnect-btn"
+                :disabled="reconnectingMedia"
+                @click="reconnectPhysicalCamera"
+              >
+                {{ reconnectingMedia ? '连接中…' : '连真实镜头' }}
+              </button>
+            </div>
+
+            <div class="pip-vu-pill" :class="{ muted: !micActive }">
+              <template v-if="!micActive">
+                <span>已静音</span>
+              </template>
+              <div v-else class="mini-vu-bars">
+                <span
+                  v-for="i in 5"
+                  :key="i"
+                  class="mini-vu-bar"
+                  :class="{ active: isRecording || audioEnergy > 10 }"
+                  :style="{ height: Math.max(4, Math.min(13, getDynamicBarHeight(i) * 0.5)) + 'px' }"
+                ></span>
               </div>
             </div>
           </div>
-        </section>
 
-        <!-- 卡片 3：上一轮考官即时评定（完成第1轮后出现） -->
-        <section v-if="answeredTurns.length > 0" class="rail-card last-eval-card">
-          <div class="last-eval-head">
-            <span class="last-eval-label">上轮考官评定（第 {{ answeredTurns[answeredTurns.length - 1].turnNum }} 轮）</span>
-            <span class="last-eval-score mono-num" v-if="answeredTurns[answeredTurns.length - 1].turnScore != null">
-              {{ answeredTurns[answeredTurns.length - 1].turnScore }} 分
-            </span>
+          <div class="candidate-canvas">
+            <video
+              ref="candidateVideoRef"
+              autoplay
+              playsinline
+              muted
+              class="candidate-video-elem"
+              :class="{ 'stream-hidden': !cameraActive, 'is-mirror': !isVirtualVideo }"
+            ></video>
+            <div v-if="!cameraActive" class="camera-off-stage">
+              <div class="camera-off-avatar">我</div>
+              <button type="button" class="camera-reopen-btn" @click="toggleCamera">开启镜头</button>
+            </div>
           </div>
-          <p class="last-eval-text">
-            {{ answeredTurns[answeredTurns.length - 1].aiFeedback || '已记录本轮作答，进入下一轮考核。' }}
-          </p>
-          <button type="button" class="view-all-turns-link" @click="historyDrawerVisible = true">
-            查看全部 {{ answeredTurnsCount }} 轮考情纪要 &rarr;
-          </button>
-        </section>
-      </aside>
+        </aside>
+      </section>
 
-      <!-- 右侧核心工作区：超大阅读考题区 + 文本/语音/代码双模式作答 -->
-      <section class="studio-workspace">
-        <!-- 工作区顶栏：当前维度 + 模式切换 -->
-        <header class="workspace-head">
-          <div class="workspace-meta">
-            <span class="stage-tag">第 {{ currentTurnNum }} 轮 · {{ getDepthText(currentDepth) }}</span>
-            <span class="dim-text">{{ currentDimension }}</span>
+      <!-- 可选右侧白板：仅在点击「手撕白板」时滑出 -->
+      <section v-if="answerMode === 'code'" class="coding-whiteboard-panel">
+        <header class="whiteboard-head">
+          <div class="whiteboard-title-wrap">
+            <span class="whiteboard-badge">算法手撕白板</span>
+            <span class="whiteboard-sub">{{ currentDimension }}</span>
           </div>
-
-          <div class="mode-segmented">
-            <button
-              type="button"
-              class="seg-btn"
-              :class="{ active: answerMode === 'voice' }"
-              @click="answerMode = 'voice'"
-            >
-              语音 / 文本作答
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              :class="{ active: answerMode === 'code' }"
-              @click="answerMode = 'code'"
-            >
-              代码沙箱手撕
-            </button>
+          <div class="whiteboard-head-actions">
+            <div class="lang-pills">
+              <button
+                v-for="lang in ['java', 'python', 'javascript']"
+                :key="lang"
+                type="button"
+                class="lang-pill"
+                :class="{ active: liveCodeLang === lang }"
+                @click="liveCodeLang = lang; handleLiveLangChange(lang)"
+              >
+                {{ lang === 'java' ? 'Java 17' : (lang === 'python' ? 'Python 3' : 'JavaScript') }}
+              </button>
+            </div>
+            <button type="button" class="wb-ghost-btn" @click="resetLiveCode">重置模板</button>
+            <button type="button" class="wb-ghost-btn" @click="answerMode = 'voice'">返回面对面</button>
           </div>
         </header>
 
-        <!-- 核心考题正文区 -->
-        <div class="question-block">
-          <div class="question-text">
-            {{ currentTurn?.question || '考题正在生成中，请稍候...' }}
-          </div>
+        <div class="whiteboard-problem-bar">
+          {{ cleanQuestionText }}
+        </div>
 
-          <!-- 考题辅助工具条 -->
-          <div class="question-tools">
-            <el-dropdown trigger="click" @command="fetchSocraticHint">
-              <el-button size="small" class="hint-trigger-btn" :loading="hintLoading">
-                获取苏格拉底启发提示 ▾
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="1">Level 1 · 核心思路与选型启发</el-dropdown-item>
-                  <el-dropdown-item command="2">Level 2 · 边界用例与异常防御</el-dropdown-item>
-                  <el-dropdown-item command="3">Level 3 · 结构微调与复杂度优化</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+        <textarea
+          v-model="liveCode"
+          class="studio-code-textarea"
+          spellcheck="false"
+          placeholder="在此编写核心算法或系统组件代码..."
+        ></textarea>
 
-            <button
-              v-if="isInterviewerSpeaking"
-              type="button"
-              class="barge-inline-btn"
-              @click="triggerManualBargeIn"
-            >
-              插话抢麦作答
-            </button>
-
-            <span v-if="showSubtitles && activeSubtitleText && isInterviewerSpeaking" class="live-sub-inline">
-              {{ activeSubtitleSpeaker }}：{{ activeSubtitleText }}
+        <div v-if="liveSandboxResult || liveSandboxTesting" class="sandbox-result-box">
+          <div class="sandbox-res-head">
+            <span>沙箱运行结果</span>
+            <span v-if="liveSandboxResult" class="sandbox-status" :class="{ ok: liveSandboxResult.status === 'SUCCESS' }">
+              {{ liveSandboxResult.status }}
+              <template v-if="liveSandboxResult.executionTimeMs"> · {{ liveSandboxResult.executionTimeMs }}ms</template>
             </span>
           </div>
-
-          <!-- 苏格拉底启发展开条 -->
-          <div v-if="currentHintText" class="socratic-hint-box">
-            <div class="hint-box-head">
-              <span>考官 Level {{ hintLevel }} 启发提示</span>
-              <button type="button" class="hint-close-btn" @click="currentHintText = ''">&times;</button>
-            </div>
-            <div class="hint-box-body">{{ currentHintText }}</div>
-          </div>
+          <pre class="sandbox-pre"><code>{{ liveSandboxResult?.stdout || liveSandboxResult?.stderr || '沙箱执行中...' }}</code></pre>
         </div>
 
-        <!-- 主体输入区：模式 A（口述+直接键盘编辑） / 模式 B（代码沙箱） -->
-        <div class="workspace-editor-area">
-          <!-- 语音 / 文本模式 -->
-          <div v-show="answerMode === 'voice'" class="text-answer-pane">
-            <div class="answer-pane-head">
-              <span class="pane-label">
-                {{ isRecording ? '正在实时口述转写（也可直接键盘编辑）' : '你的作答内容（支持口述转写或直接输入，Ctrl + Enter 提交）' }}
-              </span>
-              <div class="pane-right-tools">
-                <span class="char-count mono-num">{{ (currentAnswer || '').length }} 字</span>
-                <button
-                  v-if="currentAnswer"
-                  type="button"
-                  class="clear-draft-btn"
-                  @click="handleClearSpeechAnswer"
-                >
-                  清空
-                </button>
-              </div>
-            </div>
-
-            <textarea
-              v-model="currentAnswer"
-              class="studio-answer-textarea"
-              placeholder="点击下方「开始口述」语音回答，或直接在此输入你的结构化技术思路..."
-              :disabled="submittingAnswer || isCompleted"
-              @keydown.ctrl.enter.prevent="handleSubmitAnswer"
-            ></textarea>
-
-            <div v-if="isRecording && interimTranscript" class="interim-live-line">
-              <span class="interim-dot"></span>
-              <span>实时识别中：{{ interimTranscript }}</span>
-            </div>
-          </div>
-
-          <!-- 代码沙箱模式 -->
-          <div v-show="answerMode === 'code'" class="code-sandbox-pane">
-            <div class="code-toolbar">
-              <div class="lang-pills">
-                <button
-                  v-for="lang in ['java', 'python', 'javascript']"
-                  :key="lang"
-                  type="button"
-                  class="lang-pill"
-                  :class="{ active: liveCodeLang === lang }"
-                  @click="liveCodeLang = lang; handleLiveLangChange(lang)"
-                >
-                  {{ lang === 'java' ? 'Java 17' : (lang === 'python' ? 'Python 3' : 'JavaScript') }}
-                </button>
-              </div>
-              <div class="code-toolbar-right">
-                <button type="button" class="code-sub-btn" @click="resetLiveCode">重置模板</button>
-                <el-button size="small" class="code-run-btn" :loading="liveSandboxTesting" @click="testRunSandbox">
-                  沙箱试跑
-                </el-button>
-              </div>
-            </div>
-
-            <textarea
-              v-model="liveCode"
-              class="studio-code-textarea"
-              spellcheck="false"
-              placeholder="在此编写核心算法或系统组件代码..."
-            ></textarea>
-
-            <div v-if="liveSandboxResult || liveSandboxTesting" class="sandbox-result-box">
-              <div class="sandbox-res-head">
-                <span>沙箱运行结果</span>
-                <span v-if="liveSandboxResult" class="sandbox-status" :class="{ ok: liveSandboxResult.status === 'SUCCESS' }">
-                  {{ liveSandboxResult.status }}
-                  <template v-if="liveSandboxResult.executionTimeMs"> · {{ liveSandboxResult.executionTimeMs }}ms</template>
-                </span>
-              </div>
-              <pre class="sandbox-pre"><code>{{ liveSandboxResult?.stdout || liveSandboxResult?.stderr || '沙箱执行中...' }}</code></pre>
-            </div>
-          </div>
-        </div>
-
-        <!-- 底部干净动作栏 -->
-        <footer class="workspace-footer">
-          <div class="footer-left-actions">
-            <button
-              v-if="answerMode === 'voice'"
-              type="button"
-              class="voice-record-btn"
-              :class="{ recording: isRecording }"
-              @click="isRecording ? stopSpeechRecordingOnly() : startSpeechRecording()"
-            >
-              <span class="rec-dot"></span>
-              <span>{{ isRecording ? '暂停收音' : '开始口述' }}</span>
-            </button>
-
-            <button type="button" class="foot-util-btn" @click="taffyChatVisible = true">
-              考官对谈
-            </button>
-            <button type="button" class="foot-util-btn" @click="historyDrawerVisible = true">
-              考情纪要
-              <span v-if="answeredTurnsCount > 0" class="count-pill mono-num">{{ answeredTurnsCount }}</span>
-            </button>
-            <button type="button" class="foot-util-btn" @click="geminiDialogVisible = true">
-              语音与引擎
-            </button>
-          </div>
-
-          <div class="footer-right-actions">
-            <el-button
-              v-if="answerMode === 'code'"
-              type="primary"
-              class="submit-primary-btn"
-              :loading="submittingAnswer"
-              :disabled="isCompleted"
-              @click="handleInterviewCodeSubmit"
-            >
-              提交代码评测 &rarr;
-            </el-button>
-            <el-button
-              v-else
-              type="primary"
-              class="submit-primary-btn"
-              :loading="submittingAnswer"
-              :disabled="isCompleted"
-              @click="handleSubmitAnswer"
-            >
-              提交本轮回答 &rarr;
-            </el-button>
-          </div>
+        <footer class="whiteboard-footer">
+          <el-button size="default" class="code-run-btn" :loading="liveSandboxTesting" @click="testRunSandbox">
+            沙箱试跑
+          </el-button>
+          <el-button
+            type="primary"
+            class="submit-primary-btn"
+            :loading="submittingAnswer"
+            :disabled="isCompleted"
+            @click="handleInterviewCodeSubmit"
+          >
+            提交代码评测
+          </el-button>
         </footer>
       </section>
     </main>
+
+    <!-- ==================== 3. 底部视频会议控制坞 ==================== -->
+    <footer class="meeting-dock">
+      <!-- 左侧：硬件音视频控制 -->
+      <div class="dock-group dock-left">
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ danger: !micActive }"
+          @click="toggleMic"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <template v-if="micActive">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+            </template>
+            <template v-else>
+              <line x1="1" y1="1" x2="23" y2="23" />
+              <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V5a3 3 0 0 0-5.94-.6" />
+              <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+            </template>
+          </svg>
+          <span>{{ micActive ? '静音' : '已静音' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ danger: !cameraActive }"
+          @click="toggleCamera"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <template v-if="cameraActive">
+              <polygon points="23 7 16 12 23 17 23 7" />
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+            </template>
+            <template v-else>
+              <path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10" />
+              <line x1="1" y1="1" x2="23" y2="23" />
+            </template>
+          </svg>
+          <span>{{ cameraActive ? '关镜头' : '开镜头' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ active: autoTurnEnabled }"
+          title="开启后，说完停顿约 4 秒将自动把发言交给考官"
+          @click="toggleAutoTurn"
+        >
+          <span class="auto-dot" :class="{ on: autoTurnEnabled }"></span>
+          <span>{{ autoTurnEnabled ? '自动接话：开' : '自动接话' }}</span>
+        </button>
+      </div>
+
+      <!-- 中央：自然对话核心动作钮（面对面发言控制） -->
+      <div class="dock-group dock-center">
+        <template v-if="isInterviewerSpeaking">
+          <button
+            type="button"
+            class="dock-primary-btn barge"
+            :disabled="isCompleted"
+            @click="triggerManualBargeIn"
+          >
+            <span class="pulse-ring"></span>
+            <span>插话回答</span>
+          </button>
+        </template>
+
+        <template v-else-if="hasSpokenContent">
+          <button
+            type="button"
+            class="dock-secondary-btn"
+            :class="{ recording: isRecording }"
+            :disabled="submittingAnswer || isCompleted"
+            @click="isRecording ? stopSpeechRecordingOnly() : startSpeechRecording()"
+          >
+            {{ isRecording ? '暂停收音' : '继续补充' }}
+          </button>
+          <button
+            type="button"
+            class="dock-primary-btn finish-turn"
+            :disabled="submittingAnswer || isCompleted"
+            @click="handleSubmitAnswer"
+          >
+            <span>{{ submittingAnswer ? '考官正在思考…' : '我说完了 · 交给考官' }}</span>
+          </button>
+        </template>
+
+        <template v-else-if="isRecording">
+          <button
+            type="button"
+            class="dock-primary-btn listening"
+            :disabled="isCompleted"
+            @click="stopSpeechRecordingOnly"
+          >
+            <span class="rec-live-dot"></span>
+            <span>正在聆听，请直接开口说话（点击暂停）</span>
+          </button>
+        </template>
+
+        <template v-else>
+          <button
+            type="button"
+            class="dock-primary-btn"
+            :disabled="submittingAnswer || isCompleted"
+            @click="startSpeechRecording"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            </svg>
+            <span>开口回答</span>
+          </button>
+        </template>
+      </div>
+
+      <!-- 右侧：面试辅助工具 + 挂断结束 -->
+      <div class="dock-group dock-right">
+        <el-dropdown trigger="click" @command="fetchSocraticHint">
+          <button type="button" class="dock-btn" :disabled="hintLoading">
+            <span>{{ hintLoading ? '启发中…' : '思路启发' }}</span>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="1">Level 1 · 核心思路与选型启发</el-dropdown-item>
+              <el-dropdown-item command="2">Level 2 · 边界用例与异常防御</el-dropdown-item>
+              <el-dropdown-item command="3">Level 3 · 结构微调与复杂度优化</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ active: answerMode === 'code', 'suggest-code': isCodingTurn && answerMode !== 'code' }"
+          @click="answerMode = answerMode === 'code' ? 'voice' : 'code'"
+        >
+          <span>{{ answerMode === 'code' ? '关闭白板' : '手撕白板' }}</span>
+          <span v-if="isCodingTurn && answerMode !== 'code'" class="suggest-dot"></span>
+        </button>
+
+        <button type="button" class="dock-btn" @click="historyDrawerVisible = true">
+          <span>考情纪要</span>
+          <span v-if="answeredTurnsCount > 0" class="count-pill mono-num">{{ answeredTurnsCount }}</span>
+        </button>
+
+        <button type="button" class="dock-btn" @click="taffyChatVisible = true">
+          <span>自由对谈</span>
+          <span v-if="hasUnreadTaffyMsg" class="unread-dot-inline"></span>
+        </button>
+
+        <button type="button" class="dock-btn" @click="geminiDialogVisible = true">
+          <span>语音设置</span>
+        </button>
+
+        <button type="button" class="dock-hangup-btn" @click="handleFinishInterview">
+          结束面试
+        </button>
+      </div>
+    </footer>
 
     <!-- ==================== 3. 往轮考情纪要抽屉（书院浅色） ==================== -->
     <el-drawer
@@ -605,11 +667,14 @@
       </template>
     </el-dialog>
 
-    <!-- 文本微调弹窗（保留兼容） -->
-    <el-dialog v-model="editDialogVisible" title="作答文本微调" width="520px" append-to-body>
-      <el-input v-model="currentAnswer" type="textarea" :rows="5" resize="none" placeholder="微调您的作答内容..." />
+    <!-- 语音受限时的轻量兜底补充弹窗（默认不显示，保持面对面零表单体验） -->
+    <el-dialog v-model="editDialogVisible" title="补充口述内容" width="480px" append-to-body>
+      <el-input v-model="currentAnswer" type="textarea" :rows="4" resize="none" placeholder="若语音转写网络受限，可在此补充你的口述要点并提交给考官..." />
       <template #footer>
         <el-button @click="editDialogVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="submittingAnswer" @click="editDialogVisible = false; handleSubmitAnswer()">
+          交给考官
+        </el-button>
       </template>
     </el-dialog>
 
@@ -772,6 +837,59 @@ let ttsHeartbeatInterval = null
 const isRecording = ref(false)
 let speechRecognitionInstance = null
 const interimTranscript = ref('')
+const speechErrorHint = ref('')
+const autoTurnEnabled = ref(false)
+const autoSubmitCountdown = ref(0)
+let autoTurnTimer = null
+let autoTurnTickInterval = null
+const showLastEvalBanner = ref(false)
+
+const clearAutoTurnTimers = () => {
+  if (autoTurnTimer) {
+    clearTimeout(autoTurnTimer)
+    autoTurnTimer = null
+  }
+  if (autoTurnTickInterval) {
+    clearInterval(autoTurnTickInterval)
+    autoTurnTickInterval = null
+  }
+  autoSubmitCountdown.value = 0
+}
+
+const toggleAutoTurn = () => {
+  autoTurnEnabled.value = !autoTurnEnabled.value
+  clearAutoTurnTimers()
+  showNotice(
+    autoTurnEnabled.value
+      ? '已开启自动接话：说完停顿约 4 秒后自动交给考官'
+      : '已切换为手动接话：说完后点击「我说完了」即可交给考官',
+    'info'
+  )
+}
+
+const scheduleAutoTurnIfNeeded = () => {
+  clearAutoTurnTimers()
+  if (!autoTurnEnabled.value || !isRecording.value || submittingAnswer.value || isCompleted.value) return
+  const spoken = (currentAnswer.value + ' ' + interimTranscript.value).trim()
+  if (spoken.length < 8) return
+
+  autoSubmitCountdown.value = 4
+  autoTurnTickInterval = setInterval(() => {
+    if (autoSubmitCountdown.value > 1) {
+      autoSubmitCountdown.value--
+    } else if (autoTurnTickInterval) {
+      clearInterval(autoTurnTickInterval)
+      autoTurnTickInterval = null
+    }
+  }, 1000)
+
+  autoTurnTimer = setTimeout(() => {
+    clearAutoTurnTimers()
+    if (autoTurnEnabled.value && !submittingAnswer.value && !isCompleted.value) {
+      handleSubmitAnswer()
+    }
+  }, 4000)
+}
 
 
 const hasNotifiedMicOn = ref(false)
@@ -1646,6 +1764,22 @@ const currentTurnNum = computed(() => currentTurn.value?.turnNum || 1)
 const currentDepth = computed(() => currentTurn.value?.depthLevel || 1)
 const currentDimension = computed(() => currentTurn.value?.dimension || '核心技术架构')
 
+const stripMarkdownForSpeech = (raw) => {
+  if (!raw) return ''
+  return String(raw)
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+const cleanQuestionText = computed(() => {
+  const q = currentTurn.value?.question
+  return q ? stripMarkdownForSpeech(q) : '考官正在准备开场问题，请稍候…'
+})
+
 const currentStage = computed(() => {
   if (currentTurn.value?.stage) return currentTurn.value.stage
   const num = currentTurnNum.value
@@ -1664,6 +1798,16 @@ const answeredTurns = computed(() => {
   return turns.filter(t => Boolean(t.userAnswer && t.userAnswer.trim()))
 })
 const answeredTurnsCount = computed(() => answeredTurns.value.length)
+const latestEvaluatedTurn = computed(() => {
+  const list = answeredTurns.value
+  return list.length > 0 ? list[list.length - 1] : null
+})
+const hasSpokenContent = computed(() => Boolean((currentAnswer.value || '').trim() || (interimTranscript.value || '').trim()))
+const isCodingTurn = computed(() => {
+  const dim = String(currentDimension.value || '')
+  const q = String(currentTurn.value?.question || '')
+  return /手撕|算法|编程|代码/.test(dim) || /请编写|手撕代码|实现一个函数|时间复杂度/.test(q)
+})
 
 const aiActivityState = computed(() => {
   if (isBargeInActive.value) return 'interrupted'
@@ -1941,17 +2085,20 @@ const toggleCamera = () => {
 const toggleMic = () => {
   if (!candidateStream) {
     micActive.value = !micActive.value
-    showNotice(micActive.value ? '麦克风已开启' : '🔇 麦克风已静音', 'info')
+    if (!micActive.value && isRecording.value) stopSpeechRecordingOnly(true)
+    showNotice(micActive.value ? '麦克风已开启' : '麦克风已静音', 'info')
     return
   }
   const audioTracks = candidateStream.getAudioTracks()
   if (audioTracks.length > 0) {
     audioTracks[0].enabled = !audioTracks[0].enabled
     micActive.value = audioTracks[0].enabled
-    showNotice(micActive.value ? '麦克风已开启' : '🔇 麦克风已静音', 'info')
+    if (!micActive.value && isRecording.value) stopSpeechRecordingOnly(true)
+    showNotice(micActive.value ? '麦克风已开启' : '麦克风已静音', 'info')
   } else {
     micActive.value = !micActive.value
-    showNotice(micActive.value ? '麦克风已开启' : '🔇 麦克风已静音', 'info')
+    if (!micActive.value && isRecording.value) stopSpeechRecordingOnly(true)
+    showNotice(micActive.value ? '麦克风已开启' : '麦克风已静音', 'info')
   }
 }
 
@@ -2048,6 +2195,19 @@ const initXiaoxiaoVoice = () => {
   }
 }
 
+const autoListenAfterInterviewer = () => {
+  if (isCompleted.value || submittingAnswer.value || answerMode.value !== 'voice' || !micActive.value || isRecording.value) {
+    return
+  }
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
+  if (!SpeechRecognition) return
+  setTimeout(() => {
+    if (!isInterviewerSpeaking.value && !isRecording.value && !submittingAnswer.value && !isCompleted.value && micActive.value) {
+      startSpeechRecording({ silent: true })
+    }
+  }, 350)
+}
+
 const speakBrowserSpeech = (text) => {
   if (!text || !text.trim()) return
   currentSpeechText.value = text.trim()
@@ -2067,6 +2227,7 @@ const speakBrowserSpeech = (text) => {
     if (isInterviewerSpeaking.value) {
       isInterviewerSpeaking.value = false
       stopTaffyLipSync()
+      autoListenAfterInterviewer()
     }
   }, estimatedDuration)
 
@@ -2101,6 +2262,7 @@ const speakBrowserSpeech = (text) => {
       stopTaffyLipSync()
       if (speechDurationTimer) clearTimeout(speechDurationTimer)
       if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
+      autoListenAfterInterviewer()
     }
 
     utterance.onerror = (e) => {
@@ -2168,6 +2330,7 @@ const speakWithFishAudio = async (text) => {
       stopTaffyLipSync()
       URL.revokeObjectURL(audioUrl)
       currentAudioElement = null
+      autoListenAfterInterviewer()
     }
 
     audio.onerror = (e) => {
@@ -2192,11 +2355,13 @@ const speakWithFishAudio = async (text) => {
 }
 
 const speakQuestionText = (text) => {
-  if (text) currentSpeechText.value = text.trim()
+  const spoken = stripMarkdownForSpeech(text)
+  if (!spoken) return
+  currentSpeechText.value = spoken
   if (ttsConfig.engine === 'fish_audio') {
-    speakWithFishAudio(text)
+    speakWithFishAudio(spoken)
   } else {
-    speakBrowserSpeech(text)
+    speakBrowserSpeech(spoken)
   }
 }
 
@@ -2218,24 +2383,38 @@ const previewXiaoxiaoVoice = () => {
 }
 
 // ==================== 语音识别 ASR 引擎 ====================
-const startSpeechRecording = () => {
+const startSpeechRecording = (opts = {}) => {
+  const silent = Boolean(opts && opts.silent)
   if (isInterviewerSpeaking.value) {
-    window.speechSynthesis.cancel()
-    isInterviewerSpeaking.value = false
+    stopAllTts()
   }
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!SpeechRecognition) {
-    showNotice('当前浏览器暂未启用 Web Speech API，建议使用 Chrome/Edge 浏览器参与全真口述面试', 'warning')
+    speechErrorHint.value = '当前浏览器不支持内置语音转写，推荐使用 Edge / Chrome 浏览器，或点击右上角“手动补充”继续对话。'
+    if (!silent) {
+      showNotice('当前浏览器暂不支持语音转写，建议使用 Edge 浏览器', 'warning')
+    }
     return
   }
 
-  if (!hasNotifiedMicOn.value) {
-    showNotice('🎙️ 麦克风已开启，请开口口述作答', 'success')
+  speechErrorHint.value = ''
+  clearAutoTurnTimers()
+
+  if (!silent && !hasNotifiedMicOn.value) {
+    showNotice('麦克风已就绪，请面对镜头自然开口回答', 'success')
     hasNotifiedMicOn.value = true
   }
 
   try {
+    if (speechRecognitionInstance) {
+      try {
+        speechRecognitionInstance.onend = null
+        speechRecognitionInstance.stop()
+      } catch (e) {}
+      speechRecognitionInstance = null
+    }
+
     speechStartTime = Date.now()
     const recognition = new SpeechRecognition()
     recognition.lang = 'zh-CN'
@@ -2248,11 +2427,14 @@ const startSpeechRecording = () => {
     }
 
     recognition.onresult = (event) => {
+      speechErrorHint.value = ''
       let interim = ''
+      let hasNewFinal = false
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         if (event.results[i].isFinal) {
           const finalStr = event.results[i][0].transcript
           currentAnswer.value = (currentAnswer.value + ' ' + finalStr).trim()
+          hasNewFinal = true
           const elapsedMin = (Date.now() - speechStartTime) / 60000
           if (elapsedMin > 0.05) {
             candidateWpm.value = Math.round(currentAnswer.value.length / elapsedMin)
@@ -2262,18 +2444,26 @@ const startSpeechRecording = () => {
         }
       }
       interimTranscript.value = interim
+      if (interim) {
+        clearAutoTurnTimers()
+      } else if (hasNewFinal) {
+        scheduleAutoTurnIfNeeded()
+      }
     }
 
     recognition.onerror = (e) => {
       console.warn('语音识别事件:', e.error)
-      if (e.error === 'not-allowed') {
-        ElMessage.error('麦克风权限未授予，无法进行语音口述')
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        speechErrorHint.value = '麦克风语音识别权限被拒绝，请在地址栏允许麦克风权限或点击“手动补充”。'
+        isRecording.value = false
+      } else if (e.error === 'network') {
+        speechErrorHint.value = '浏览器在线语音转写服务连接受限，推荐使用 Microsoft Edge 浏览器或点击“手动补充”。'
         isRecording.value = false
       }
     }
 
     recognition.onend = () => {
-      if (isRecording.value) {
+      if (isRecording.value && speechRecognitionInstance === recognition) {
         try {
           recognition.start()
         } catch (err) {
@@ -2286,16 +2476,18 @@ const startSpeechRecording = () => {
     speechRecognitionInstance = recognition
   } catch (e) {
     console.error('启动语音识别失败:', e)
-    ElMessage.error('启动语音识别失败，请检查浏览器权限')
+    speechErrorHint.value = '启动语音识别失败，请检查麦克风权限或点击“手动补充”。'
     isRecording.value = false
   }
 }
 
-const stopSpeechRecordingOnly = () => {
+const stopSpeechRecordingOnly = (silent = false) => {
+  clearAutoTurnTimers()
   isRecording.value = false
   hasNotifiedMicOn.value = false
   if (speechRecognitionInstance) {
     try {
+      speechRecognitionInstance.onend = null
       speechRecognitionInstance.stop()
     } catch (e) {}
     speechRecognitionInstance = null
@@ -2304,24 +2496,27 @@ const stopSpeechRecordingOnly = () => {
     currentAnswer.value = (currentAnswer.value + ' ' + interimTranscript.value.trim()).trim()
     interimTranscript.value = ''
   }
-  showNotice('已暂停麦克风收音', 'info')
+  if (!silent) {
+    showNotice('已暂停麦克风收音', 'info')
+  }
 }
 
 const handleClearSpeechAnswer = () => {
+  clearAutoTurnTimers()
   currentAnswer.value = ''
   interimTranscript.value = ''
   candidateWpm.value = 0
-  ElMessage.info('已清空当前作答草稿')
+  showNotice('已清空本轮口述，请重新发言', 'info')
 }
 
 const handleSubmitAnswer = async () => {
+  stopSpeechRecordingOnly(true)
   const text = currentAnswer.value.trim()
   if (!text) {
-    ElMessage.warning('请先口述或编写您的回答')
+    ElMessage.warning('尚未识别到你的口述内容，请先面对镜头开口回答')
     return
   }
 
-  stopSpeechRecordingOnly()
   submittingAnswer.value = true
 
   try {
@@ -2344,15 +2539,16 @@ const handleSubmitAnswer = async () => {
       }
     }
 
-    ElMessage.success('作答已评定，考官已切换至下一环节')
     currentAnswer.value = ''
     interimTranscript.value = ''
     candidateWpm.value = 0
+    currentHintText.value = ''
+    showLastEvalBanner.value = true
 
     await loadSession()
 
     if (sessionData.value?.status === 2) {
-      ElMessage.success('🎉 全部考核已完成！正在为您打开终局多维诊断报告...')
+      ElMessage.success('全部面试交流已完成，正在为你打开终局诊断报告…')
       setTimeout(() => goToReport(), 1200)
       return
     }
@@ -2363,7 +2559,7 @@ const handleSubmitAnswer = async () => {
       }
     })
   } catch (err) {
-    ElMessage.error(err.message || '答题提交失败')
+    ElMessage.error(err.message || '提交本轮回答失败，请重试')
   } finally {
     submittingAnswer.value = false
   }
@@ -2475,7 +2671,7 @@ watch(isInterviewerSpeaking, (speaking) => {
 
 watch(answerMode, (newMode) => {
   if (newMode === 'code' && isRecording.value) {
-    stopSpeechRecordingOnly()
+    stopSpeechRecordingOnly(true)
   }
 })
 
@@ -2528,12 +2724,14 @@ onMounted(async () => {
       if (!window.speechSynthesis || !window.speechSynthesis.speaking) {
         isInterviewerSpeaking.value = false
         stopTaffyLipSync()
+        autoListenAfterInterviewer()
       }
     }, 4500)
   })
 })
 
 onBeforeUnmount(() => {
+  clearAutoTurnTimers()
   stopTaffyLipSync()
   if (idleBlinkTimer) clearInterval(idleBlinkTimer)
   if (timerInterval) clearInterval(timerInterval)
@@ -2546,6 +2744,7 @@ onBeforeUnmount(() => {
 
   if (speechRecognitionInstance) {
     try {
+      speechRecognitionInstance.onend = null
       speechRecognitionInstance.stop()
     } catch (e) {}
     speechRecognitionInstance = null
@@ -2557,7 +2756,7 @@ onBeforeUnmount(() => {
 .studio-room-root {
   position: fixed;
   inset: 0;
-  z-index: 2500;
+  z-index: 1200;
   background: #F4F3EF;
   color: #1B2026;
   display: flex;
@@ -2567,7 +2766,7 @@ onBeforeUnmount(() => {
 }
 
 .studio-room-root.fullscreen-mode {
-  z-index: 9999;
+  z-index: 1500;
 }
 
 .mono-num {
@@ -2717,73 +2916,93 @@ onBeforeUnmount(() => {
   background: #EFE1C8;
 }
 
-/* 2. 主双栏舞台 */
-.studio-main {
+/* 2. 1对1 面对面视频主舞台（主考官全画幅 + 候选人右下角画中画 PiP） */
+.meeting-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
-  max-width: 1360px;
+  max-width: 1520px;
   width: 100%;
   margin: 0 auto;
-  padding: 18px 22px 22px;
-  display: grid;
-  grid-template-columns: 400px minmax(0, 1fr);
-  gap: 18px;
+  padding: 14px 20px 14px;
+  display: flex;
+  gap: 16px;
 }
 
-.studio-left-rail {
+.video-stage-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 18px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-height: 0;
-  overflow-y: auto;
+  background: radial-gradient(circle at 50% 34%, #FAF9F5 0%, #EFECE3 62%, #E3EDED 100%);
+  border: 2px solid #DDD8CD;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-.rail-card {
-  background: #FCFCFA;
-  border: 1px solid #DDD8CD;
-  border-radius: 14px;
-  padding: 14px 16px;
-}
-
-.interviewer-card.is-speaking {
+.video-stage-main.is-speaking {
   border-color: #1F5A62;
+  box-shadow: 0 0 0 4px rgba(31, 90, 98, 0.12);
 }
 
-.rail-card-head {
+.video-stage-main.is-thinking {
+  border-color: #B99254;
+}
+
+/* 开启手撕白板时：主舞台收纳至左侧，右侧展开代码白板 */
+.meeting-stage.coding-split .video-stage-main {
+  flex: 0 0 360px;
+}
+
+/* 视窗顶栏浮层 */
+.tile-overlay-top {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  right: 18px;
+  z-index: 8;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 10px;
+  pointer-events: none;
 }
 
-.persona-dropdown-btn {
+.tile-overlay-top > * {
+  pointer-events: auto;
+}
+
+.tile-persona-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid #DDD8CD;
-  background: #F6F4EE;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid #D9D3C7;
+  background: rgba(252, 252, 250, 0.92);
+  backdrop-filter: blur(8px);
   color: #1B2026;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 
-.persona-dropdown-btn:hover {
+.tile-persona-pill:hover {
   border-color: #1F5A62;
   color: #1F5A62;
 }
 
-.persona-dot {
-  width: 7px;
-  height: 7px;
+.tile-dot {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #98A0A8;
 }
 
-.persona-dot.speaking {
+.tile-dot.speaking {
   background: #2E7D5B;
 }
 
@@ -2792,42 +3011,54 @@ onBeforeUnmount(() => {
   font-size: 11px;
 }
 
-.activity-chip {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 9px;
+.tile-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
   border-radius: 999px;
-  background: #EFECE4;
-  color: #555E68;
+  background: rgba(252, 252, 250, 0.92);
+  border: 1px solid #DDD8CD;
+  color: #464E57;
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
 }
 
-.activity-chip.speaking {
-  background: #E3EFEF;
+.tile-state-pill.speaking {
+  background: rgba(227, 239, 239, 0.96);
+  border-color: #B4D1D3;
   color: #1F5A62;
 }
 
-.activity-chip.listening {
-  background: #E5F2EC;
+.tile-state-pill.listening {
+  background: rgba(229, 242, 236, 0.96);
+  border-color: #B9D9C8;
   color: #2E7D5B;
 }
 
-.activity-chip.interrupted {
-  background: #F7EFE2;
+.tile-state-pill.interrupted {
+  background: #FAF2E6;
+  border-color: #E5CFA8;
   color: #A86B22;
 }
 
-/* 考官画框舞台 */
-.portrait-stage {
+/* 主考官全画幅舞台 */
+.interviewer-canvas {
+  flex: 1;
+  min-height: 0;
   position: relative;
-  height: 276px;
-  border-radius: 11px;
-  background: linear-gradient(165deg, #F0EDE5 0%, #E3EFEF 100%);
-  border: 1px solid #E5E0D5;
-  overflow: hidden;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  padding-top: 56px;
+  padding-bottom: 196px;
   cursor: pointer;
+}
+
+.meeting-stage.coding-split .interviewer-canvas {
+  padding-top: 48px;
+  padding-bottom: 248px;
 }
 
 .taffy-live-stage {
@@ -2839,7 +3070,8 @@ onBeforeUnmount(() => {
 }
 
 .taffy-model-wrapper {
-  height: 94%;
+  height: 100%;
+  max-height: 540px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -2856,17 +3088,17 @@ onBeforeUnmount(() => {
 
 .unmute-pill {
   position: absolute;
-  top: 12px;
+  top: 66px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 6px 14px;
+  padding: 7px 15px;
   border-radius: 999px;
   background: #1F5A62;
   color: #FFFFFF;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  z-index: 5;
+  z-index: 9;
 }
 
 .persona-emblem-stage {
@@ -2876,59 +3108,44 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 14px;
 }
 
 .emblem-circle {
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
+  width: 112px;
+  height: 112px;
+  border-radius: 30px;
   background: #FCFCFA;
-  border: 1.5px solid #1F5A62;
+  border: 2px solid #1F5A62;
   color: #1F5A62;
-  font-size: 22px;
+  font-size: 34px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 12px 30px rgba(31, 90, 98, 0.08);
 }
 
 .emblem-circle.pulsing {
-  box-shadow: 0 0 0 8px rgba(31, 90, 98, 0.12);
+  box-shadow: 0 0 0 12px rgba(31, 90, 98, 0.14);
 }
 
 .emblem-name {
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 700;
   color: #1B2026;
 }
 
 .emblem-sub {
-  font-size: 12px;
+  font-size: 13px;
   color: #646C75;
-}
-
-.portrait-voice-pill {
-  position: absolute;
-  bottom: 10px;
-  left: 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(252, 252, 250, 0.9);
-  border: 1px solid #DDD8CD;
-  font-size: 11px;
-  font-weight: 600;
-  color: #1B2026;
 }
 
 .eq-bars {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  height: 10px;
+  height: 11px;
 }
 
 .eq-bars span {
@@ -2947,73 +3164,298 @@ onBeforeUnmount(() => {
 
 @keyframes eqBounce {
   0%, 100% { height: 4px; }
-  50% { height: 10px; }
+  50% { height: 11px; }
 }
 
-.portrait-foot-actions {
+/* 左下角：面对面双人实时对话字幕卡（预留右侧 316px 给候选人画中画小窗，绝不遮挡） */
+.dialogue-caption-dock {
+  position: absolute;
+  left: 20px;
+  right: 320px;
+  bottom: 20px;
+  z-index: 8;
+  border-radius: 15px;
+  background: rgba(252, 252, 250, 0.94);
+  border: 1px solid #DDD8CD;
+  box-shadow: 0 10px 28px rgba(27, 32, 38, 0.08);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+}
+
+.meeting-stage.coding-split .dialogue-caption-dock {
+  left: 12px;
+  right: 12px;
+  bottom: 120px;
+}
+
+.caption-interviewer-part {
+  padding: 12px 16px 10px;
+}
+
+.caption-candidate-part {
+  padding: 9px 16px 11px;
+  background: #F6F4EE;
+  border-top: 1px solid #E5E0D5;
+  transition: background-color 0.2s ease;
+}
+
+.caption-candidate-part.listening {
+  background: #EFF7F3;
+  border-top-color: #C7E0D2;
+}
+
+.caption-meta-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 10px;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
 }
 
-.subtle-pill-btn {
-  position: relative;
-  flex: 1;
-  padding: 7px 10px;
-  border-radius: 8px;
-  border: 1px solid #DDD8CD;
-  background: #F6F4EE;
-  color: #464E57;
-  font-size: 12px;
+.caption-meta-row.compact {
+  margin-bottom: 4px;
+}
+
+.caption-speaker-tag {
+  font-size: 11px;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.16s ease;
+  color: #1F5A62;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.subtle-pill-btn:hover {
+.caption-self-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #5C656E;
+}
+
+.caption-self-label.active {
+  color: #216C4C;
+}
+
+.rec-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2E7D5B;
+  flex-shrink: 0;
+  animation: pulseDot 1.3s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.caption-inline-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.caption-mini-btn {
+  padding: 2px 9px;
+  border-radius: 6px;
+  border: 1px solid #D8D2C5;
+  background: #FCFCFA;
+  color: #464E57;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.caption-mini-btn:hover {
   border-color: #1F5A62;
   color: #1F5A62;
 }
 
-.subtle-pill-btn.active,
-.subtle-pill-btn.accent {
-  background: #E3EFEF;
-  border-color: #BBD4D6;
-  color: #1F5A62;
+.caption-mini-btn.warn {
+  border-color: #E2C08A;
+  background: #FAF2E6;
+  color: #8E5912;
 }
 
-.unread-dot {
+.interviewer-question-line {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.56;
+  color: #1B2026;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.meeting-stage.coding-split .interviewer-question-line {
+  font-size: 12.5px;
+  line-height: 1.48;
+  max-height: 60px;
+}
+
+.candidate-caption-line {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #1B2026;
+  max-height: 54px;
+  overflow-y: auto;
+}
+
+.meeting-stage.coding-split .candidate-caption-line {
+  font-size: 12px;
+  max-height: 36px;
+}
+
+.interim-inline {
+  color: #216C4C;
+  font-weight: 500;
+}
+
+.caption-placeholder {
+  color: #707882;
+  font-size: 12.5px;
+}
+
+.caption-placeholder.warn {
+  color: #9C6214;
+}
+
+/* 右下角悬浮小窗（PiP）：候选人实时摄像头 */
+.candidate-pip-card {
   position: absolute;
-  top: 5px;
-  right: 7px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #B4413C;
+  right: 20px;
+  bottom: 20px;
+  width: 280px;
+  height: 184px;
+  z-index: 10;
+  border-radius: 15px;
+  overflow: hidden;
+  background: #14191E;
+  border: 2.5px solid rgba(252, 252, 250, 0.92);
+  box-shadow: 0 14px 36px rgba(27, 32, 38, 0.24);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* 候选人紧凑监测卡 */
-.candidate-row {
+.candidate-pip-card.is-listening {
+  border-color: #2E7D5B;
+}
+
+.candidate-pip-card.is-talking {
+  border-color: #36A174;
+  box-shadow: 0 14px 36px rgba(27, 32, 38, 0.24), 0 0 0 4px rgba(54, 161, 116, 0.25);
+}
+
+.meeting-stage.coding-split .candidate-pip-card {
+  right: 12px;
+  bottom: 12px;
+  width: 156px;
+  height: 98px;
+  border-radius: 11px;
+}
+
+.pip-top-bar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 4;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 6px;
 }
 
-.candidate-pip {
+.pip-ident {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(16, 20, 25, 0.72);
+  backdrop-filter: blur(6px);
+  color: #F4F6F8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cam-source-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(46, 125, 91, 0.92);
+  color: #FFFFFF;
+}
+
+.cam-source-tag.virtual {
+  background: rgba(168, 107, 34, 0.92);
+  color: #FFFFFF;
+}
+
+.tile-reconnect-btn {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(155, 211, 216, 0.6);
+  background: rgba(31, 90, 98, 0.92);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pip-vu-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(16, 20, 25, 0.72);
+  backdrop-filter: blur(6px);
+  color: #E2E7EC;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.pip-vu-pill.muted {
+  background: rgba(180, 65, 60, 0.88);
+  color: #FFFFFF;
+}
+
+.mini-vu-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 13px;
+}
+
+.mini-vu-bar {
+  width: 2.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.35);
+  transition: height 0.08s ease;
+}
+
+.mini-vu-bar.active {
+  background: #5FD39E;
+}
+
+.candidate-canvas {
   position: relative;
-  width: 96px;
-  height: 64px;
-  border-radius: 9px;
-  background: #1B2026;
-  overflow: hidden;
-  flex-shrink: 0;
+  width: 100%;
+  height: 100%;
+  background: #14191E;
 }
 
 .candidate-video-elem {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .candidate-video-elem.is-mirror {
@@ -3024,415 +3466,99 @@ onBeforeUnmount(() => {
   opacity: 0;
 }
 
-.cam-source-tag {
-  display: inline-block;
-  margin-left: 5px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-  background: #E5F2EC;
-  color: #2E7D5B;
-  vertical-align: middle;
-}
-
-.cam-source-tag.virtual {
-  background: #F4EFE6;
-  color: #8A6D3B;
-}
-
-.mini-toggle.reconnect {
-  background: #E3EFEF;
-  border-color: #BBD4D6;
-  color: #1F5A62;
-  font-weight: 600;
-}
-
-.mini-toggle.reconnect:hover {
-  background: #D5E8E9;
-  border-color: #1F5A62;
-}
-
-.camera-off-mask {
+.camera-off-stage {
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  color: #98A0A8;
-  background: #1B2026;
+  gap: 8px;
+  background: #181E24;
+  color: #D2D8DF;
 }
 
-.candidate-info {
+.camera-off-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #27313A;
+  border: 1px solid #3C4956;
+  color: #E8ECEF;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-reopen-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid #48646A;
+  background: rgba(31, 90, 98, 0.35);
+  color: #CFE9EA;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 可选右侧手撕代码白板 */
+.coding-whiteboard-panel {
   flex: 1;
   min-width: 0;
-}
-
-.candidate-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.candidate-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #1B2026;
-}
-
-.wpm-badge {
-  font-size: 11px;
-  color: #2E7D5B;
-  font-weight: 600;
-}
-
-.candidate-sub {
-  font-size: 11px;
-  color: #646C75;
-  margin-top: 2px;
-}
-
-.candidate-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.mini-toggle {
-  padding: 3px 9px;
-  border-radius: 6px;
-  border: 1px solid #DDD8CD;
-  background: #F6F4EE;
-  color: #464E57;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.mini-toggle.off {
-  background: #FBECEB;
-  border-color: #E8C0BE;
-  color: #B4413C;
-}
-
-.mini-vu-bars {
-  margin-left: auto;
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 16px;
-}
-
-.mini-vu-bar {
-  width: 3px;
-  border-radius: 99px;
-  background: #D5CFC2;
-  transition: height 0.08s ease;
-}
-
-.mini-vu-bar.active {
-  background: #2E7D5B;
-}
-
-/* 上轮考官评定摘要卡 */
-.last-eval-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-
-.last-eval-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #646C75;
-}
-
-.last-eval-score {
-  font-size: 12px;
-  font-weight: 700;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: #E5F2EC;
-  color: #2E7D5B;
-}
-
-.last-eval-text {
-  margin: 0 0 8px;
-  font-size: 12px;
-  color: #464E57;
-  line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.view-all-turns-link {
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: #1F5A62;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-/* 右侧核心答题工作区 */
-.studio-workspace {
+  min-height: 0;
   background: #FCFCFA;
   border: 1px solid #DDD8CD;
-  border-radius: 14px;
-  padding: 20px 24px 18px;
+  border-radius: 18px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
+  gap: 10px;
 }
 
-.workspace-head {
+.whiteboard-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #EAE6DC;
-  flex-shrink: 0;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.workspace-meta {
+.whiteboard-title-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
+  gap: 8px;
 }
 
-.stage-tag {
+.whiteboard-badge {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 3px 10px;
   border-radius: 999px;
   background: #E3EFEF;
   color: #1F5A62;
-  flex-shrink: 0;
 }
 
-.dim-text {
-  font-size: 13px;
-  color: #646C75;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mode-segmented {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 9px;
-  background: #EFECE4;
-  border: 1px solid #DDD8CD;
-  flex-shrink: 0;
-}
-
-.seg-btn {
-  padding: 5px 12px;
-  border-radius: 7px;
-  border: none;
-  background: transparent;
-  color: #555E68;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.seg-btn.active {
-  background: #FCFCFA;
-  color: #1F5A62;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-/* 考题正文 */
-.question-block {
-  padding: 18px 0 14px;
-  flex-shrink: 0;
-}
-
-.question-text {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.65;
-  color: #1B2026;
-  max-height: 150px;
-  overflow-y: auto;
-}
-
-.question-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.hint-trigger-btn {
-  background: #F7EFE2;
-  border-color: #E5CFA8;
-  color: #A86B22;
-  font-weight: 600;
-  border-radius: 8px;
-}
-
-.barge-inline-btn {
-  padding: 5px 12px;
-  border-radius: 8px;
-  border: 1px solid #1F5A62;
-  background: #E3EFEF;
-  color: #1F5A62;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.live-sub-inline {
-  font-size: 12px;
-  color: #646C75;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 420px;
-}
-
-.socratic-hint-box {
-  margin-top: 12px;
-  padding: 11px 14px;
-  border-radius: 10px;
-  background: #FAF2E6;
-  border: 1px solid #EAD7B7;
-  color: #7D4F18;
-}
-
-.hint-box-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-
-.hint-close-btn {
-  border: none;
-  background: transparent;
-  color: #A86B22;
-  font-size: 16px;
-  cursor: pointer;
-  line-height: 1;
-}
-
-.hint-box-body {
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-/* 输入 / 代码区域 */
-.workspace-editor-area {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.text-answer-pane,
-.code-sandbox-pane {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.answer-pane-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
+.whiteboard-sub {
   font-size: 12px;
   color: #646C75;
 }
 
-.pane-right-tools {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.clear-draft-btn {
-  border: none;
-  background: transparent;
-  color: #8A929B;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.clear-draft-btn:hover {
-  color: #B4413C;
-}
-
-.studio-answer-textarea {
-  flex: 1;
-  width: 100%;
-  resize: none;
-  padding: 14px 16px;
-  border-radius: 11px;
-  border: 1px solid #DDD8CD;
-  background: #F6F4EE;
-  color: #1B2026;
-  font-family: inherit;
-  font-size: 14px;
-  line-height: 1.7;
-  outline: none;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.studio-answer-textarea:focus {
-  border-color: #1F5A62;
-  background: #FCFCFA;
-}
-
-.interim-live-line {
+.whiteboard-head-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: #2E7D5B;
-}
-
-.interim-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #2E7D5B;
-}
-
-/* 代码沙箱面板 */
-.code-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
 }
 
 .lang-pills {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .lang-pill {
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: 7px;
   border: 1px solid #DDD8CD;
   background: #F6F4EE;
@@ -3448,13 +3574,7 @@ onBeforeUnmount(() => {
   color: #FFFFFF;
 }
 
-.code-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.code-sub-btn {
+.wb-ghost-btn {
   padding: 5px 10px;
   border-radius: 7px;
   border: 1px solid #DDD8CD;
@@ -3464,19 +3584,30 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.code-run-btn {
-  background: #E3EFEF;
-  border-color: #BBD4D6;
+.wb-ghost-btn:hover {
+  border-color: #1F5A62;
   color: #1F5A62;
-  font-weight: 600;
+}
+
+.whiteboard-problem-bar {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #2A323B;
+  background: #F6F4EE;
+  border: 1px solid #E5E0D5;
+  border-radius: 10px;
+  padding: 10px 13px;
+  max-height: 92px;
+  overflow-y: auto;
 }
 
 .studio-code-textarea {
   flex: 1;
+  min-height: 0;
   width: 100%;
   resize: none;
   padding: 14px 16px;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 1px solid #2A323B;
   background: #192126;
   color: #E2E8F0;
@@ -3487,12 +3618,11 @@ onBeforeUnmount(() => {
 }
 
 .sandbox-result-box {
-  margin-top: 10px;
   border-radius: 10px;
   background: #141B1F;
   border: 1px solid #2A323B;
   padding: 10px 14px;
-  max-height: 120px;
+  max-height: 118px;
   overflow-y: auto;
 }
 
@@ -3521,73 +3651,205 @@ onBeforeUnmount(() => {
   font-family: ui-monospace, monospace;
 }
 
-/* 底部操作栏 */
-.workspace-footer {
+.whiteboard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.code-run-btn {
+  background: #E3EFEF;
+  border-color: #BBD4D6;
+  color: #1F5A62;
+  font-weight: 600;
+}
+
+.submit-primary-btn {
+  background: #1F5A62;
+  border-color: #1F5A62;
+  font-weight: 600;
+}
+
+/* 轻量浮动提示条（顶部居中，不遮挡考官面部、字幕卡与右下角小窗） */
+.floating-banner {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  z-index: 12;
+  max-width: min(760px, calc(100% - 40px));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-top: 14px;
-  margin-top: 14px;
-  border-top: 1px solid #EAE6DC;
+  gap: 14px;
+  padding: 9px 15px;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(27, 32, 38, 0.14);
+}
+
+.floating-banner.hint {
+  background: #FAF2E6;
+  border: 1px solid #E5CFA8;
+  color: #7D4F18;
+}
+
+.floating-banner.eval {
+  background: #FCFCFA;
+  border: 1px solid #C8DDD2;
+  color: #1B2026;
+}
+
+.floating-banner-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.floating-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #F1DFC0;
+  color: #8A5516;
+  white-space: nowrap;
+}
+
+.floating-tag.eval {
+  background: #E5F2EC;
+  color: #2E7D5B;
+}
+
+.floating-text {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floating-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-shrink: 0;
 }
 
-.footer-left-actions {
+.floating-link {
+  border: none;
+  background: transparent;
+  color: #1F5A62;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.floating-close {
+  border: none;
+  background: transparent;
+  color: #7C848E;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 3. 底部视频会议控制坞 */
+.meeting-dock {
+  height: 70px;
+  background: #FCFCFA;
+  border-top: 1px solid #DDD8CD;
+  padding: 0 22px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.dock-group {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
 }
 
-.voice-record-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border-radius: 9px;
-  border: 1px solid #DDD8CD;
-  background: #F6F4EE;
-  color: #1B2026;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
+.dock-left {
+  justify-content: flex-start;
 }
 
-.voice-record-btn.recording {
-  background: #FBECEB;
-  border-color: #E2A8A5;
-  color: #B4413C;
+.dock-center {
+  justify-content: center;
+  gap: 10px;
 }
 
-.rec-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #1F5A62;
+.dock-right {
+  justify-content: flex-end;
 }
 
-.voice-record-btn.recording .rec-dot {
-  background: #B4413C;
-}
-
-.foot-util-btn {
+.dock-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 13px;
-  border-radius: 9px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
   border: 1px solid #DDD8CD;
-  background: #FCFCFA;
-  color: #464E57;
+  background: #F6F4EE;
+  color: #2B333C;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
 }
 
-.foot-util-btn:hover {
+.dock-btn:hover {
   border-color: #1F5A62;
   color: #1F5A62;
+}
+
+.dock-btn.active {
+  background: #E3EFEF;
+  border-color: #B4D1D3;
+  color: #1F5A62;
+  font-weight: 600;
+}
+
+.dock-btn.danger {
+  background: #FBECEB;
+  border-color: #E5B9B7;
+  color: #B4413C;
+  font-weight: 600;
+}
+
+.dock-btn.suggest-code {
+  border-color: #1F5A62;
+}
+
+.auto-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #B8B2A5;
+}
+
+.auto-dot.on {
+  background: #2E7D5B;
+}
+
+.suggest-dot,
+.unread-dot-inline {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #B4413C;
+}
+
+.suggest-dot {
+  background: #1F5A62;
 }
 
 .count-pill {
@@ -3599,20 +3861,143 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.submit-primary-btn {
-  height: 40px;
-  padding: 0 22px;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
+/* 中央面对面核心发言按钮 */
+.dock-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 1px solid #1F5A62;
   background: #1F5A62;
-  border-color: #1F5A62;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, transform 0.15s ease;
 }
 
-.submit-primary-btn:hover,
-.submit-primary-btn:focus {
+.dock-primary-btn:hover:not(:disabled) {
   background: #17464D;
-  border-color: #17464D;
+}
+
+.dock-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.dock-primary-btn.listening {
+  background: #E5F2EC;
+  border-color: #2E7D5B;
+  color: #1E6144;
+}
+
+.dock-primary-btn.listening:hover:not(:disabled) {
+  background: #D7EBE1;
+}
+
+.dock-primary-btn.barge {
+  background: #FAF2E6;
+  border-color: #C78E3B;
+  color: #8E5912;
+}
+
+.dock-primary-btn.barge:hover:not(:disabled) {
+  background: #F4E4CB;
+}
+
+.dock-secondary-btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #D5CFC2;
+  background: #F6F4EE;
+  color: #464E57;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dock-secondary-btn.recording {
+  background: #FBECEB;
+  border-color: #E2A8A5;
+  color: #B4413C;
+}
+
+.pulse-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #C78E3B;
+  animation: pulseDot 1.2s ease-in-out infinite;
+}
+
+.dock-hangup-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #D99F9C;
+  background: #B4413C;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dock-hangup-btn:hover {
+  background: #993430;
+}
+
+.studio-fade-enter-active,
+.studio-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.studio-fade-enter-from,
+.studio-fade-leave-to {
+  opacity: 0;
+}
+
+@media (max-width: 1120px) {
+  .meeting-dock {
+    grid-template-columns: auto 1fr auto;
+    padding: 0 12px;
+  }
+  .dock-btn {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 900px) {
+  .dialogue-caption-dock {
+    right: 16px;
+    left: 16px;
+    bottom: 14px;
+  }
+  .candidate-pip-card {
+    width: 150px;
+    height: 102px;
+    right: 14px;
+    bottom: auto;
+    top: 58px;
+  }
+  .stage-rail {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eq-bars.active span,
+  .rec-live-dot,
+  .pulse-ring {
+    animation: none;
+  }
 }
 
 /* 抽屉与弹窗（书院统一浅色） */
