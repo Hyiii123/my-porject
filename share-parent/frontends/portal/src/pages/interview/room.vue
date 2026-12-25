@@ -50,26 +50,41 @@
         class="video-stage-main"
         :class="{ 'is-speaking': isInterviewerSpeaking, 'is-thinking': submittingAnswer || isGeminiThinking }"
       >
-        <!-- 顶栏浮层：考官人设切换 + 实时状态 -->
+        <!-- 顶栏浮层：考官人设切换 + 场景标识 + 实时状态 -->
         <div class="tile-overlay-top">
-          <el-dropdown trigger="click" @command="handleSwitchPersona">
-            <button type="button" class="tile-persona-pill">
-              <span class="tile-dot" :class="{ speaking: isInterviewerSpeaking }"></span>
-              <span>{{ currentPersonaMeta.name }}</span>
-              <span class="caret">▾</span>
-            </button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="taffy">永雏塔菲 · AI 互动主考官</el-dropdown-item>
-                <el-dropdown-item command="p7_architect">阿里 P7 资深架构师</el-dropdown-item>
-                <el-dropdown-item command="bytedance_tech">字节跳动技术专家</el-dropdown-item>
-                <el-dropdown-item command="gentle_hr">资深大厂 HRBP</el-dropdown-item>
-                <el-dropdown-item command="standard">大厂评审委员会</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+          <div class="tile-top-left-group">
+            <el-dropdown trigger="click" @command="handleSwitchPersona">
+              <button type="button" class="tile-persona-pill" :class="{ photoreal: currentPersonaMeta.isPhotorealistic }">
+                <img :src="currentPersonaMeta.avatar" :alt="currentPersonaMeta.name" class="pill-mini-avatar" />
+                <span>{{ currentPersonaMeta.displayTitle }}</span>
+                <span class="caret">▾</span>
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="p in personaList"
+                    :key="p.value"
+                    :command="p.value"
+                  >
+                    <div class="dropdown-persona-row">
+                      <img :src="p.avatar" :alt="p.name" class="dropdown-mini-avatar" />
+                      <div class="dropdown-persona-info">
+                        <span class="dp-name">{{ p.displayTitle }}</span>
+                        <span class="dp-role">{{ p.role }}</span>
+                      </div>
+                    </div>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
 
-          <span class="tile-state-pill" :class="aiActivityState">
+            <span v-if="currentPersonaMeta.isPhotorealistic" class="office-scene-pill">
+              <span class="hd-dot"></span>
+              <span>{{ currentPersonaMeta.officeTag }} · HD</span>
+            </span>
+          </div>
+
+          <span class="tile-state-pill" :class="[aiActivityState, { photoreal: currentPersonaMeta.isPhotorealistic }]">
             <span v-if="isInterviewerSpeaking" class="eq-bars active">
               <span></span><span></span><span></span>
             </span>
@@ -109,7 +124,12 @@
         </transition>
 
         <!-- 主考官全画幅舞台 -->
-        <div class="interviewer-canvas" @click="handleAvatarBoxClick">
+        <div
+          class="interviewer-canvas"
+          :class="{ 'is-photoreal': currentPersonaMeta.isPhotorealistic }"
+          @click="handleAvatarBoxClick"
+        >
+          <!-- 形象模式 1：永雏塔菲（二次元实时口型动效） -->
           <div
             v-if="selectedPersonaStyle === 'taffy'"
             class="taffy-live-stage"
@@ -140,12 +160,50 @@
             </transition>
           </div>
 
-          <div v-else class="persona-emblem-stage">
-            <div class="emblem-circle" :class="{ pulsing: isInterviewerSpeaking }">
-              {{ currentPersonaMeta.name.slice(0, 2) }}
+          <!-- 形象模式 2：4 位真人级 AI 数字人考官（16:9 实景视频连线 + 双态表情平滑切换 + 呼吸/说话微律动） -->
+          <div
+            v-else
+            class="human-live-stage"
+            :class="{
+              'is-speaking': isInterviewerSpeaking,
+              'is-listening': isRecording,
+              'is-thinking': submittingAnswer || isGeminiThinking
+            }"
+            @mousemove="handleTaffyMouseMove"
+            @mouseleave="handleTaffyMouseLeave"
+          >
+            <div class="human-camera-rig" :style="humanParallaxStyle">
+              <img
+                :src="currentPersonaMeta.stagePrimary"
+                :alt="currentPersonaMeta.displayTitle"
+                class="human-feed-img primary"
+                fetchpriority="high"
+                decoding="async"
+              />
+              <img
+                :src="currentPersonaMeta.stageActive"
+                :alt="currentPersonaMeta.displayTitle"
+                class="human-feed-img active-layer"
+                :class="{ visible: useHumanActivePose }"
+                decoding="async"
+              />
             </div>
-            <div class="emblem-name">{{ currentPersonaMeta.name }}</div>
-            <div class="emblem-sub">{{ isInterviewerSpeaking ? '正在语音提问' : '面对面实时连线' }}</div>
+
+            <!-- 底部轻柔电影暗角，保障字幕卡与右下角小窗高对比度 -->
+            <div class="human-bottom-scrim"></div>
+
+            <!-- 说话时微弱的声波光晕指示 -->
+            <div v-if="isInterviewerSpeaking" class="human-voice-halo"></div>
+
+            <transition name="studio-fade">
+              <div
+                v-if="audioAutoplayBlocked"
+                class="unmute-pill"
+                @click.stop="unlockAudioAndPlay"
+              >
+                点击画面开启考官语音播放
+              </div>
+            </transition>
           </div>
         </div>
 
@@ -689,11 +747,11 @@
     >
       <div class="taffy-chat-container">
         <div class="taffy-profile-card">
-          <img src="/avatar/taffy/v2/taffy_idle.webp" class="profile-avatar" loading="lazy" alt="永雏塔菲" />
+          <img :src="currentPersonaMeta.avatar" class="profile-avatar" loading="lazy" :alt="currentPersonaMeta.shortName" />
           <div class="profile-info">
             <div class="profile-name">
-              <span>永雏塔菲</span>
-              <span class="role-tag">AI 主考官</span>
+              <span>{{ currentPersonaMeta.shortName }}</span>
+              <span class="role-tag">{{ currentPersonaMeta.role }}</span>
             </div>
             <div class="profile-desc">
               已接入平台后端大模型 · 实时同步当前考题与考核维度
@@ -711,11 +769,11 @@
         <div class="chat-messages-box" ref="chatScrollRef">
           <div v-for="(msg, idx) in taffyChatMessages" :key="idx" class="chat-msg-row" :class="msg.role">
             <div class="msg-avatar">
-              <img v-if="msg.role === 'taffy'" src="/avatar/taffy/v2/taffy_idle.webp" loading="lazy" />
+              <img v-if="msg.role === 'taffy'" :src="currentPersonaMeta.avatar" loading="lazy" />
               <span v-else>我</span>
             </div>
             <div class="msg-bubble-wrap">
-              <div class="msg-sender">{{ msg.role === 'taffy' ? '永雏塔菲' : '候选人' }}</div>
+              <div class="msg-sender">{{ msg.role === 'taffy' ? currentPersonaMeta.shortName : '候选人' }}</div>
               <div class="msg-text">{{ msg.content }}</div>
               <div v-if="msg.role === 'taffy'" class="msg-actions">
                 <button type="button" class="msg-speak-link" @click="speakQuestionText(msg.content)">朗读此条</button>
@@ -725,10 +783,10 @@
 
           <div v-if="isTaffyReplying" class="chat-msg-row taffy replying">
             <div class="msg-avatar">
-              <img src="/avatar/taffy/v2/taffy_idle.webp" loading="lazy" />
+              <img :src="currentPersonaMeta.avatar" loading="lazy" />
             </div>
             <div class="msg-bubble-wrap">
-              <div class="msg-sender">永雏塔菲</div>
+              <div class="msg-sender">{{ currentPersonaMeta.shortName }}</div>
               <div class="msg-text">正在组织回复...</div>
             </div>
           </div>
@@ -789,6 +847,7 @@ import {
   stopMediaStream,
   STORAGE_KEYS
 } from '@/utils/mediaDevices.js'
+import { INTERVIEW_PERSONAS, getPersonaByValue } from '@/utils/interviewPersonas.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -1101,20 +1160,32 @@ const taffyWrapperStyle = computed(() => {
   }
 })
 
+const humanParallaxStyle = computed(() => {
+  const tx = (mousePos.x * 5).toFixed(1)
+  const ty = (mousePos.y * 3).toFixed(1)
+  return {
+    transform: `translate3d(${tx}px, ${ty}px, 0)`
+  }
+})
+
+// 真人数字人双态切换：听候作答或评审打分时平滑切换为倾听/记录/商议态，提问时切回正面交流态
+const useHumanActivePose = computed(() => {
+  if (!currentPersonaMeta.value.isPhotorealistic) return false
+  if (submittingAnswer.value || isGeminiThinking.value) return true
+  if (isRecording.value && !isInterviewerSpeaking.value) return true
+  return false
+})
+
 const handleAvatarBoxClick = () => {
   if (audioAutoplayBlocked.value) {
     unlockAudioAndPlay()
   } else if (!isInterviewerSpeaking.value) {
-    const easterEggs = [
-      '干嘛戳塔菲呀喵~ 快快专注面试，塔菲在认真考核你呢！',
-      '哼哼，本考官可不是随便让人戳的哦~ 遇到难题尽管在右侧对谈找我喵！',
-      '诶嘿~ 别紧张嘛，喝口水深呼吸，塔菲相信你的技术实力喵！'
-    ]
-    const randomEgg = easterEggs[Math.floor(Math.random() * easterEggs.length)]
+    const replies = currentPersonaMeta.value.clickReplies || ['请放松深呼吸，专注展现你的真实技术实力。']
+    const randomReply = replies[Math.floor(Math.random() * replies.length)]
     taffyMood.value = 'active'
     setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 2800)
-    currentSpeechText.value = randomEgg
-    speakQuestionText(randomEgg)
+    currentSpeechText.value = randomReply
+    speakQuestionText(randomReply)
   }
 }
 
@@ -1420,10 +1491,20 @@ const toggleFullScreen = () => {
   }
 }
 
+const personaList = INTERVIEW_PERSONAS
+
 const handleSwitchPersona = (style) => {
   selectedPersonaStyle.value = style
   sessionData.value.interviewerStyle = style
-  ElMessage.success(`已切换主考官形象：${currentPersonaMeta.value.name}`)
+  const meta = getPersonaByValue(style)
+  if (meta.isPhotorealistic) {
+    preloadOneSprite(meta.stagePrimary)
+    preloadOneSprite(meta.stageActive)
+  }
+  if (taffyChatMessages.value.length <= 1) {
+    taffyChatMessages.value = [{ role: 'taffy', content: meta.chatGreeting }]
+  }
+  ElMessage.success(`已切换主考官形象：${meta.displayTitle}`)
 }
 
 const triggerManualBargeIn = () => {
@@ -1587,24 +1668,12 @@ const testFishAudioConnectivity = async () => {
 }
 
 const interviewerRoleLabel = computed(() => {
-  return `主考官连线 · ${currentPersonaMeta.value.name}`
+  return `主考官连线 · ${currentPersonaMeta.value.displayTitle}`
 })
 
 const currentPersonaMeta = computed(() => {
   const style = selectedPersonaStyle.value || sessionData.value?.interviewerStyle || 'taffy'
-  if (style === 'taffy') {
-    return { icon: '🎀', name: '永雏塔菲 (二次元AI主考官)' }
-  }
-  if (style === 'bytedance_tech') {
-    return { icon: '💻', name: '字节跳动技术专家' }
-  }
-  if (style === 'gentle_hr') {
-    return { icon: '🤝', name: '资深大厂 HRBP' }
-  }
-  if (style === 'standard') {
-    return { icon: '⚖️', name: '大厂评审委员会' }
-  }
-  return { icon: '⚡', name: '阿里 P7 资深架构师' }
+  return getPersonaByValue(style)
 })
 
 // ==================== 手撕代码与沙箱评测逻辑 ====================
@@ -2102,10 +2171,24 @@ const toggleMic = () => {
   }
 }
 
-// ==================== 语音合成 TTS 引擎 (双引擎：Fish Audio 塔菲原声 + Edge-TTS 兜底) ====================
+// ==================== 语音合成 TTS 引擎 (按人设匹配男/女自然神经声线 + Fish Audio) ====================
 const ttsVoiceLabel = ref('自然拟人语音 (载入中...)')
 const isXiaoxiaoReady = ref(false)
 let currentXiaoxiaoVoice = null
+let maleMatureVoice = null
+let maleYoungVoice = null
+let femaleWarmVoice = null
+
+const pickVoiceForCurrentPersona = () => {
+  const profile = currentPersonaMeta.value.voiceProfile || 'female-warm'
+  if (profile === 'male-mature') {
+    return maleMatureVoice || maleYoungVoice || currentXiaoxiaoVoice
+  }
+  if (profile === 'male-young') {
+    return maleYoungVoice || maleMatureVoice || currentXiaoxiaoVoice
+  }
+  return femaleWarmVoice || currentXiaoxiaoVoice
+}
 
 let speechDurationTimer = null
 
@@ -2148,40 +2231,30 @@ const initXiaoxiaoVoice = () => {
     const voices = window.speechSynthesis.getVoices()
     if (!voices || voices.length === 0) return false
 
-    const xiaoxiao = voices.find(v =>
-      (v.name.includes('Xiaoxiao') || v.name.includes('晓晓') || (v.voiceURI && v.voiceURI.includes('Xiaoxiao'))) &&
-      (v.lang.includes('zh') || v.lang.includes('CN'))
-    ) || voices.find(v =>
-      v.name.includes('Xiaoxiao') || v.name.includes('晓晓')
-    )
+    const zhVoices = voices.filter(v => v.lang && (v.lang.includes('zh') || v.lang.includes('CN')))
 
-    if (xiaoxiao) {
-      currentXiaoxiaoVoice = xiaoxiao
+    const xiaoxiao = zhVoices.find(v =>
+      v.name.includes('Xiaoxiao') || v.name.includes('晓晓') || (v.voiceURI && v.voiceURI.includes('Xiaoxiao'))
+    ) || zhVoices.find(v => v.name.includes('Xiaoyi') || v.name.includes('晓伊') || v.name.includes('Huihui'))
+
+    const yunjianOrYunyang = zhVoices.find(v =>
+      v.name.includes('Yunyang') || v.name.includes('云扬') || v.name.includes('Yunjian') || v.name.includes('云健')
+    ) || zhVoices.find(v => v.name.includes('Kangkang') || v.name.includes('康康'))
+
+    const yunxi = zhVoices.find(v =>
+      v.name.includes('Yunxi') || v.name.includes('云希') || v.name.includes('Yunze')
+    ) || yunjianOrYunyang
+
+    femaleWarmVoice = xiaoxiao || zhVoices[0] || null
+    maleMatureVoice = yunjianOrYunyang || yunxi || null
+    maleYoungVoice = yunxi || yunjianOrYunyang || null
+    currentXiaoxiaoVoice = femaleWarmVoice || maleYoungVoice || zhVoices[0] || null
+
+    if (currentXiaoxiaoVoice) {
       isXiaoxiaoReady.value = true
-      ttsVoiceLabel.value = '微软晓晓 (Neural 自然女声)'
-      return true
-    }
-
-    const naturalZh = voices.find(v =>
-      (v.name.includes('Natural') || v.name.includes('Online')) &&
-      (v.lang.includes('zh') || v.lang.includes('CN'))
-    ) || voices.find(v =>
-      (v.name.includes('Yunxi') || v.name.includes('云希') || v.name.includes('Xiaoyi') || v.name.includes('晓伊')) &&
-      (v.lang.includes('zh') || v.lang.includes('CN'))
-    )
-
-    if (naturalZh) {
-      currentXiaoxiaoVoice = naturalZh
-      isXiaoxiaoReady.value = true
-      ttsVoiceLabel.value = `${naturalZh.name} (自然中文)`
-      return true
-    }
-
-    const fallbackZh = voices.find(v => v.lang && (v.lang.includes('zh') || v.lang.includes('CN')))
-    if (fallbackZh) {
-      currentXiaoxiaoVoice = fallbackZh
-      isXiaoxiaoReady.value = true
-      ttsVoiceLabel.value = `${fallbackZh.name} (系统中文)`
+      ttsVoiceLabel.value = maleMatureVoice && femaleWarmVoice
+        ? '微软多角色自然声线（男/女自动匹配）'
+        : `${currentXiaoxiaoVoice.name} (自然中文)`
       return true
     }
 
@@ -2235,12 +2308,13 @@ const speakBrowserSpeech = (text) => {
 
   try {
     const utterance = new SpeechSynthesisUtterance(text)
-    if (currentXiaoxiaoVoice) {
-      utterance.voice = currentXiaoxiaoVoice
+    const personaVoice = pickVoiceForCurrentPersona()
+    if (personaVoice) {
+      utterance.voice = personaVoice
     }
     utterance.lang = 'zh-CN'
-    utterance.rate = 1.05
-    utterance.pitch = selectedPersonaStyle.value === 'taffy' ? 1.28 : 1.0
+    utterance.rate = currentPersonaMeta.value.voiceRate || 1.02
+    utterance.pitch = currentPersonaMeta.value.voicePitch || 1.0
 
     utterance.onstart = () => {
       isInterviewerSpeaking.value = true
@@ -2598,6 +2672,14 @@ const loadSession = async () => {
     }
 
     selectedPersonaStyle.value = sessionData.value.interviewerStyle || 'taffy'
+    const loadedMeta = getPersonaByValue(selectedPersonaStyle.value)
+    if (loadedMeta.isPhotorealistic) {
+      preloadOneSprite(loadedMeta.stagePrimary)
+      preloadOneSprite(loadedMeta.stageActive)
+    }
+    if (taffyChatMessages.value.length <= 1) {
+      taffyChatMessages.value = [{ role: 'taffy', content: loadedMeta.chatGreeting }]
+    }
 
     if (sessionData.value.status === 2 || sessionData.value.status === 3) {
       if (timerInterval) clearInterval(timerInterval)
@@ -2975,35 +3057,127 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
+.tile-top-left-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .tile-persona-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
+  gap: 8px;
+  padding: 4px 12px 4px 5px;
   border-radius: 999px;
   border: 1px solid #D9D3C7;
-  background: rgba(252, 252, 250, 0.92);
-  backdrop-filter: blur(8px);
+  background: rgba(252, 252, 250, 0.94);
+  backdrop-filter: blur(10px);
   color: #1B2026;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  box-shadow: 0 4px 14px rgba(27, 32, 38, 0.08);
+}
+
+.tile-persona-pill.photoreal {
+  background: rgba(20, 25, 31, 0.72);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #F6F7F9;
+}
+
+.tile-persona-pill.photoreal .caret {
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .tile-persona-pill:hover {
   border-color: #1F5A62;
-  color: #1F5A62;
 }
 
-.tile-dot {
-  width: 8px;
-  height: 8px;
+.pill-mini-avatar {
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: #98A0A8;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  flex-shrink: 0;
 }
 
-.tile-dot.speaking {
-  background: #2E7D5B;
+.office-scene-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(20, 25, 31, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(10px);
+  color: #EAECEF;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.hd-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ADE80;
+}
+
+.dropdown-persona-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.dropdown-mini-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: center 20%;
+  flex-shrink: 0;
+}
+
+.dropdown-persona-info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.dp-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1B2026;
+}
+
+.dp-role {
+  font-size: 11px;
+  color: #707882;
+}
+
+.tile-state-pill.photoreal {
+  background: rgba(20, 25, 31, 0.72);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #F4F6F8;
+}
+
+.tile-state-pill.photoreal.speaking {
+  background: rgba(31, 90, 98, 0.88);
+  border-color: rgba(155, 211, 216, 0.55);
+  color: #FFFFFF;
+}
+
+.tile-state-pill.photoreal.speaking .eq-bars span {
+  background: #9EE8C5;
+}
+
+.tile-state-pill.photoreal.listening {
+  background: rgba(33, 108, 76, 0.88);
+  border-color: rgba(143, 229, 188, 0.5);
+  color: #FFFFFF;
 }
 
 .caret {
@@ -3056,9 +3230,100 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.interviewer-canvas.is-photoreal {
+  padding: 0;
+  background: #14191E;
+}
+
 .meeting-stage.coding-split .interviewer-canvas {
   padding-top: 48px;
   padding-bottom: 248px;
+}
+
+.meeting-stage.coding-split .interviewer-canvas.is-photoreal {
+  padding: 0;
+}
+
+/* 4 位真人级 AI 数字人实景视频舞台 */
+.human-live-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #14191E;
+}
+
+.human-camera-rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.human-feed-img {
+  position: absolute;
+  inset: -10px;
+  width: calc(100% + 20px);
+  height: calc(100% + 20px);
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+  user-select: none;
+  animation: humanBreath 6.5s ease-in-out infinite;
+}
+
+.human-feed-img.active-layer {
+  opacity: 0;
+  transition: opacity 0.65s ease;
+}
+
+.human-feed-img.active-layer.visible {
+  opacity: 1;
+}
+
+.human-live-stage.is-speaking .human-feed-img {
+  animation: humanSpeakingCadence 2.4s ease-in-out infinite;
+}
+
+@keyframes humanBreath {
+  0%, 100% {
+    transform: scale(1.012) translateY(0px);
+  }
+  50% {
+    transform: scale(1.024) translateY(-2.5px);
+  }
+}
+
+@keyframes humanSpeakingCadence {
+  0%, 100% {
+    transform: scale(1.02) translateY(0px);
+  }
+  30% {
+    transform: scale(1.032) translateY(-3px);
+  }
+  65% {
+    transform: scale(1.025) translateY(-1px);
+  }
+}
+
+.human-bottom-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44%;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(16, 20, 25, 0.52) 0%, rgba(16, 20, 25, 0.16) 55%, rgba(16, 20, 25, 0) 100%);
+  z-index: 2;
+}
+
+.human-voice-halo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px rgba(74, 222, 128, 0.35), inset 0 0 42px rgba(31, 90, 98, 0.25);
+  z-index: 3;
 }
 
 .taffy-live-stage {
@@ -3995,7 +4260,9 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .eq-bars.active span,
   .rec-live-dot,
-  .pulse-ring {
+  .pulse-ring,
+  .human-feed-img,
+  .human-live-stage.is-speaking .human-feed-img {
     animation: none;
   }
 }

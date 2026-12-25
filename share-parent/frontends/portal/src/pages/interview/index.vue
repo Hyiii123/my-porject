@@ -116,8 +116,14 @@
               >
                 <div class="persona-top">
                   <div class="persona-ident">
-                    <span class="persona-monogram">{{ item.monogram }}</span>
-                    <span class="persona-name">{{ item.name }}</span>
+                    <span class="persona-avatar-wrap" :class="{ photoreal: item.isPhotorealistic }">
+                      <img :src="item.avatar" :alt="item.name" class="persona-avatar-img" loading="lazy" />
+                      <span class="persona-online-dot"></span>
+                    </span>
+                    <div class="persona-title-col">
+                      <span class="persona-name">{{ item.name }}</span>
+                      <span class="persona-sub-ident">{{ item.isPhotorealistic ? item.shortName : '二次元实时口型' }}</span>
+                    </div>
                   </div>
                   <span class="persona-role">{{ item.role }}</span>
                 </div>
@@ -472,6 +478,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { startInterview, getMyInterviews, getMyResume, deleteInterviewSession } from '@/api/interview.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
+import { INTERVIEW_PERSONAS } from '@/utils/interviewPersonas.js'
 import {
   acquireCandidateMedia,
   attachStreamToVideo,
@@ -581,48 +588,7 @@ const turnOptions = [
   { value: 20, title: '20 题 · 大厂全真', sub: '约 60 分钟' }
 ]
 
-const styleOptions = [
-  {
-    value: 'taffy',
-    monogram: '永',
-    role: 'AI 互动主考官',
-    name: '永雏塔菲',
-    desc: '全双工插话打断与灵动口型同步，温柔引导但技术深挖不放水。',
-    quote: '不要紧张喵，把你的真实架构实力展现出来吧！'
-  },
-  {
-    value: 'p7_architect',
-    monogram: '阿',
-    role: '高并发深挖',
-    name: '阿里 P7 架构师',
-    desc: '直击 JVM 底层、并发锁状态升级、分库分表与千万级大促线上排障。',
-    quote: '在 10 万 QPS 峰值下，你的方案哪里会先雪崩？'
-  },
-  {
-    value: 'bytedance_tech',
-    monogram: '字',
-    role: '工程与算法',
-    name: '字节跳动技术专家',
-    desc: '务实深究，看重系统架构设计、数据结构与极端异常防御边界。',
-    quote: '请推导该方案的性能瓶颈，并阐明边界异常防御策略。'
-  },
-  {
-    value: 'gentle_hr',
-    monogram: 'HR',
-    role: '行为与复盘',
-    name: '资深大厂 HRBP',
-    desc: '基于 STAR 原则考察自驱力、高压团队协作、技术权衡与职涯规划。',
-    quote: '请复盘一次你主导的最棘手跨部门冲突与业务攻坚。'
-  },
-  {
-    value: 'standard',
-    monogram: '评',
-    role: '全面均衡',
-    name: '大厂评审委员会',
-    desc: '全面严谨，客观考核计算机核心网络、操作系统与分布式高可用设计。',
-    quote: '请系统性对比两种架构选型的优劣势与长远运维成本。'
-  }
-]
+const styleOptions = INTERVIEW_PERSONAS
 
 const getStatusTag = (status) => {
   if (status === 2) return { type: 'success', text: '已完成' }
@@ -1367,35 +1333,67 @@ onBeforeUnmount(() => {
 .persona-ident {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
-.persona-monogram {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #FCFCFA;
-  border: 1px solid #DDD8CD;
-  color: #1B2026;
-  font-size: 11px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.persona-avatar-wrap {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  overflow: visible;
+  background: #ECE8DF;
+  border: 1.5px solid #D8D2C5;
   flex-shrink: 0;
+  transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
-.persona-card.active .persona-monogram {
-  background: #1F5A62;
+.persona-card.active .persona-avatar-wrap {
   border-color: #1F5A62;
-  color: #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(31, 90, 98, 0.14);
+}
+
+.persona-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+
+.persona-online-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #2E7D5B;
+  border: 2px solid #FCFCFA;
+}
+
+.persona-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
 .persona-name {
   font-size: 14px;
   font-weight: 600;
   color: #1B2026;
+  line-height: 1.25;
+}
+
+.persona-sub-ident {
+  font-size: 11px;
+  color: #6B747E;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .persona-role {
