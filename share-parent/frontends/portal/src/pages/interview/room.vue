@@ -169,18 +169,23 @@
                 playsinline
                 muted
                 class="candidate-video-elem"
-                :class="{ 'stream-hidden': !cameraActive }"
+                :class="{ 'stream-hidden': !cameraActive, 'is-mirror': !isVirtualVideo }"
               ></video>
               <div v-if="!cameraActive" class="camera-off-mask">已关</div>
             </div>
 
             <div class="candidate-info">
               <div class="candidate-title-row">
-                <span class="candidate-title">候选人通道</span>
+                <span class="candidate-title">
+                  候选人通道
+                  <span class="cam-source-tag" :class="{ virtual: isVirtualVideo }">
+                    {{ isVirtualVideo ? '虚拟' : '实景' }}
+                  </span>
+                </span>
                 <span v-if="isRecording && candidateWpm > 0" class="wpm-badge mono-num">{{ candidateWpm }} 字/分</span>
               </div>
               <div class="candidate-sub">
-                {{ isBargeInActive ? '已触发插话打断' : (isRecording ? '正在实时收音转写...' : (micActive ? '麦克风就绪 · 支持语音打断' : '麦克风已静音')) }}
+                {{ isBargeInActive ? '已触发插话打断' : (isRecording ? '正在实时收音转写...' : (micActive ? (isVirtualAudio ? '虚拟音频通道 · 支持口述/输入' : '物理麦就绪 · 支持语音打断') : '麦克风已静音')) }}
               </div>
               <div class="candidate-controls">
                 <button type="button" class="mini-toggle" :class="{ off: !cameraActive }" @click="toggleCamera">
@@ -188,6 +193,15 @@
                 </button>
                 <button type="button" class="mini-toggle" :class="{ off: !micActive }" @click="toggleMic">
                   {{ micActive ? '静音' : '开麦' }}
+                </button>
+                <button
+                  v-if="isVirtualVideo"
+                  type="button"
+                  class="mini-toggle reconnect"
+                  :disabled="reconnectingMedia"
+                  @click="reconnectPhysicalCamera"
+                >
+                  {{ reconnectingMedia ? '连接中...' : '连真实镜头' }}
                 </button>
                 <div class="mini-vu-bars">
                   <span
@@ -704,6 +718,12 @@ import {
   finishInterview
 } from '@/api/interview.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
+import {
+  acquireCandidateMedia,
+  attachStreamToVideo,
+  stopMediaStream,
+  STORAGE_KEYS
+} from '@/utils/mediaDevices.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -729,7 +749,11 @@ let virtualAudioInterval = null
 const candidateVideoRef = ref(null)
 const cameraActive = ref(true)
 const micActive = ref(true)
+const isVirtualVideo = ref(false)
+const isVirtualAudio = ref(false)
+const reconnectingMedia = ref(false)
 let candidateStream = null
+let virtualVideoStream = null
 let candidateAudioCtx = null
 let candidateAnalyser = null
 let animFrameId = null
@@ -1718,105 +1742,193 @@ const getDynamicBarHeight = (index) => {
   return Math.round(base)
 }
 
-// 初始化候选人音视频流与能量监听
-const initCandidateMedia = async () => {
-  const isSimulation = sessionStorage.getItem('interview_camera_simulation') === '1'
+const cleanupCandidateMedia = () => {
+  if (virtualAudioInterval) {
+    clearInterval(virtualAudioInterval)
+    virtualAudioInterval = null
+  }
+  if (animFrameId) {
+    cancelAnimationFrame(animFrameId)
+    animFrameId = null
+  }
+  if (candidateAudioCtx && candidateAudioCtx.state !== 'closed') {
+    try {
+      candidateAudioCtx.close()
+    } catch (e) {}
+  }
+  candidateAudioCtx = null
+  candidateAnalyser = null
+  if (candidateStream) {
+    stopMediaStream(candidateStream)
+    candidateStream = null
+  }
+  if (virtualVideoStream) {
+    stopMediaStream(virtualVideoStream)
+    virtualVideoStream = null
+  }
+  if (candidateVideoRef.value) {
+    candidateVideoRef.value.srcObject = null
+  }
+}
+
+const startVirtualAudioLoop = () => {
+  if (virtualAudioInterval) {
+    clearInterval(virtualAudioInterval)
+  }
+  let tick = 0
+  virtualAudioInterval = setInterval(() => {
+    tick++
+    audioEnergy.value = Math.round(18 + Math.sin(tick * 0.2) * 14 + Math.random() * 9)
+  }, 100)
+}
+
+const bindCandidateAudioAnalyser = (audioTrack) => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    candidateAudioCtx = new AudioCtx()
+    if (candidateAudioCtx.state === 'suspended') {
+      candidateAudioCtx.resume().catch(() => {})
+    }
+    const audioOnlyStream = new MediaStream([audioTrack])
+    const source = candidateAudioCtx.createMediaStreamSource(audioOnlyStream)
+    candidateAnalyser = candidateAudioCtx.createAnalyser()
+    candidateAnalyser.fftSize = 128
+    source.connect(candidateAnalyser)
+
+    const bufferLength = candidateAnalyser.frequencyBinCount
+    const dataArray = new Uint8Array(bufferLength)
+
+    const trackVolume = () => {
+      if (!candidateAnalyser) return
+      candidateAnalyser.getByteFrequencyData(dataArray)
+      let sum = 0
+      for (let i = 0; i < bufferLength; i++) {
+        sum += dataArray[i]
+      }
+      const avg = sum / bufferLength
+      audioEnergy.value = Math.min(100, Math.round((avg / 128) * 100))
+
+      const step = Math.max(1, Math.floor(bufferLength / 8))
+      for (let idx = 0; idx < 8; idx++) {
+        fftFrequencyBars.value[idx] = Math.max(4, Math.min(24, Math.round((dataArray[idx * step] / 255) * 24)))
+      }
+
+      // 全双工智能打断检测
+      if (isInterviewerSpeaking.value && audioEnergy.value > 16) {
+        consecutiveSpeechFrames++
+        if (consecutiveSpeechFrames >= 3) {
+          handleBargeInInterrupt()
+        }
+      } else {
+        consecutiveSpeechFrames = 0
+      }
+
+      animFrameId = requestAnimationFrame(trackVolume)
+    }
+    trackVolume()
+  } catch (e) {
+    console.warn('候选人音频分析器初始化忽略:', e)
+  }
+}
+
+// 初始化候选人音视频流与能量监听（支持视频/音频独立容错与考场内重连真实镜头）
+const initCandidateMedia = async ({ forceHardware = false } = {}) => {
+  const simMode = sessionStorage.getItem(STORAGE_KEYS.SIMULATION)
+  const isExplicitSimulation = !forceHardware && simMode === 'explicit'
   const hasHardwareApi = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
 
-  const startVirtualStream = () => {
+  cleanupCandidateMedia()
+
+  const attachVirtualVideo = async () => {
     try {
-      const stream = createVirtualCameraStream('候选人（我）')
-      candidateStream = stream
+      virtualVideoStream = createVirtualCameraStream('候选人（我）')
+      isVirtualVideo.value = true
       cameraActive.value = true
-      micActive.value = true
-      if (candidateVideoRef.value) {
-        candidateVideoRef.value.srcObject = stream
-      }
-      let tick = 0
-      if (virtualAudioInterval) {
-        clearInterval(virtualAudioInterval)
-      }
-      virtualAudioInterval = setInterval(() => {
-        tick++
-        audioEnergy.value = Math.round(20 + Math.sin(tick * 0.2) * 15 + Math.random() * 10)
-      }, 100)
+      await attachStreamToVideo(candidateVideoRef, virtualVideoStream)
     } catch (e) {
       console.warn('启动虚拟摄像头流异常:', e)
       cameraActive.value = false
     }
   }
 
-  if (isSimulation || !hasHardwareApi) {
-    startVirtualStream()
+  if (isExplicitSimulation || !hasHardwareApi) {
+    await attachVirtualVideo()
+    isVirtualAudio.value = true
+    micActive.value = true
+    startVirtualAudioLoop()
+    if (forceHardware && !hasHardwareApi) {
+      ElMessage.warning('当前非 HTTPS 安全环境，浏览器禁止调用物理摄像头')
+    }
     return
   }
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: true
+    const savedVideoId = sessionStorage.getItem(STORAGE_KEYS.VIDEO_DEVICE_ID) || ''
+    const savedAudioId = sessionStorage.getItem(STORAGE_KEYS.AUDIO_DEVICE_ID) || ''
+    const result = await acquireCandidateMedia({
+      videoDeviceId: savedVideoId,
+      audioDeviceId: savedAudioId,
+      // 从大厅检定弹窗切换进考场时，预留 220ms 让 Windows 摄像头句柄彻底释放，防止误报 NotReadableError
+      releaseDelayMs: forceHardware ? 0 : 220
     })
-    candidateStream = stream
-    cameraActive.value = true
 
-    if (candidateVideoRef.value) {
-      candidateVideoRef.value.srcObject = stream
+    candidateStream = result.stream
+
+    if (result.hasRealVideo && result.videoTrack) {
+      isVirtualVideo.value = false
+      cameraActive.value = true
+      sessionStorage.removeItem(STORAGE_KEYS.SIMULATION)
+      const videoOnlyStream = new MediaStream([result.videoTrack])
+      await attachStreamToVideo(candidateVideoRef, videoOnlyStream)
+    } else {
+      await attachVirtualVideo()
     }
 
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext
-      candidateAudioCtx = new AudioCtx()
-      const source = candidateAudioCtx.createMediaStreamSource(stream)
-      candidateAnalyser = candidateAudioCtx.createAnalyser()
-      candidateAnalyser.fftSize = 128
-      source.connect(candidateAnalyser)
+    if (result.hasRealAudio && result.audioTrack) {
+      isVirtualAudio.value = false
+      micActive.value = true
+      bindCandidateAudioAnalyser(result.audioTrack)
+    } else {
+      isVirtualAudio.value = true
+      micActive.value = true
+      startVirtualAudioLoop()
+    }
 
-      const bufferLength = candidateAnalyser.frequencyBinCount
-      const dataArray = new Uint8Array(bufferLength)
-
-      const trackVolume = () => {
-        if (!candidateAnalyser) return
-        candidateAnalyser.getByteFrequencyData(dataArray)
-        let sum = 0
-        for (let i = 0; i < bufferLength; i++) {
-          sum += dataArray[i]
-        }
-        const avg = sum / bufferLength
-        audioEnergy.value = Math.min(100, Math.round((avg / 128) * 100))
-
-        const step = Math.max(1, Math.floor(bufferLength / 8))
-        for (let idx = 0; idx < 8; idx++) {
-          fftFrequencyBars.value[idx] = Math.max(4, Math.min(24, Math.round((dataArray[idx * step] / 255) * 24)))
-        }
-
-        // 全双工智能打断检测
-        if (isInterviewerSpeaking.value && audioEnergy.value > 16) {
-          consecutiveSpeechFrames++
-          if (consecutiveSpeechFrames >= 3) {
-            handleBargeInInterrupt()
-          }
-        } else {
-          consecutiveSpeechFrames = 0
-        }
-
-        animFrameId = requestAnimationFrame(trackVolume)
+    if (forceHardware) {
+      if (result.hasRealVideo) {
+        ElMessage.success('物理摄像头已成功接入考场！')
+      } else {
+        const err = result.videoError
+        ElMessage.warning(err ? `${err.title}（${err.code}）：${err.detail}` : '物理摄像头连接失败，继续使用虚拟画面')
       }
-      trackVolume()
-    } catch (e) {
-      console.warn('候选人音频分析器初始化忽略:', e)
     }
   } catch (err) {
     console.warn('获取候选人真实摄像头失败，降级为虚拟全息摄像头:', err)
-    startVirtualStream()
+    await attachVirtualVideo()
+    isVirtualAudio.value = true
+    micActive.value = true
+    startVirtualAudioLoop()
+  }
+}
+
+const reconnectPhysicalCamera = async () => {
+  if (reconnectingMedia.value) return
+  try {
+    reconnectingMedia.value = true
+    sessionStorage.removeItem(STORAGE_KEYS.SIMULATION)
+    await initCandidateMedia({ forceHardware: true })
+  } finally {
+    reconnectingMedia.value = false
   }
 }
 
 const toggleCamera = () => {
-  if (!candidateStream) {
+  const activeStream = isVirtualVideo.value ? virtualVideoStream : candidateStream
+  if (!activeStream) {
     ElMessage.info('当前为无摄像头模拟连线模式')
     return
   }
-  const videoTracks = candidateStream.getVideoTracks()
+  const videoTracks = activeStream.getVideoTracks()
   if (videoTracks.length > 0) {
     videoTracks[0].enabled = !videoTracks[0].enabled
     cameraActive.value = videoTracks[0].enabled
@@ -1829,12 +1941,16 @@ const toggleCamera = () => {
 const toggleMic = () => {
   if (!candidateStream) {
     micActive.value = !micActive.value
+    showNotice(micActive.value ? '麦克风已开启' : '🔇 麦克风已静音', 'info')
     return
   }
   const audioTracks = candidateStream.getAudioTracks()
   if (audioTracks.length > 0) {
     audioTracks[0].enabled = !audioTracks[0].enabled
     micActive.value = audioTracks[0].enabled
+    showNotice(micActive.value ? '麦克风已开启' : '🔇 麦克风已静音', 'info')
+  } else {
+    micActive.value = !micActive.value
     showNotice(micActive.value ? '麦克风已开启' : '🔇 麦克风已静音', 'info')
   }
 }
@@ -2421,20 +2537,10 @@ onBeforeUnmount(() => {
   stopTaffyLipSync()
   if (idleBlinkTimer) clearInterval(idleBlinkTimer)
   if (timerInterval) clearInterval(timerInterval)
-  if (virtualAudioInterval) clearInterval(virtualAudioInterval)
-  if (animFrameId) cancelAnimationFrame(animFrameId)
   if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
   if (bargeInResetTimeout) clearTimeout(bargeInResetTimeout)
 
-  if (candidateAudioCtx) {
-    try {
-      candidateAudioCtx.close()
-    } catch (e) {}
-  }
-
-  if (candidateStream) {
-    candidateStream.getTracks().forEach(track => track.stop())
-  }
+  cleanupCandidateMedia()
 
   stopAllTts()
 
@@ -2908,11 +3014,43 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.candidate-video-elem.is-mirror {
   transform: scaleX(-1);
 }
 
 .candidate-video-elem.stream-hidden {
   opacity: 0;
+}
+
+.cam-source-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: #E5F2EC;
+  color: #2E7D5B;
+  vertical-align: middle;
+}
+
+.cam-source-tag.virtual {
+  background: #F4EFE6;
+  color: #8A6D3B;
+}
+
+.mini-toggle.reconnect {
+  background: #E3EFEF;
+  border-color: #BBD4D6;
+  color: #1F5A62;
+  font-weight: 600;
+}
+
+.mini-toggle.reconnect:hover {
+  background: #D5E8E9;
+  border-color: #1F5A62;
 }
 
 .camera-off-mask {

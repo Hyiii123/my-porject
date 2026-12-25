@@ -244,10 +244,11 @@
     <el-dialog
       v-model="deviceDialogVisible"
       title="考前音视频设备检定"
-      width="620px"
+      width="640px"
       class="device-check-dialog"
       :close-on-click-modal="false"
       :before-close="handleCloseDeviceDialog"
+      @opened="handleDialogOpened"
     >
       <div class="device-modal-body">
         <div class="device-instruction">
@@ -264,37 +265,104 @@
           </div>
         </div>
 
-        <!-- 虚拟通道提示与物理摄像头指引 -->
-        <div v-if="isVirtualCamera" class="http-alert-card">
+        <!-- 真实诊断与物理摄像头重连提示（不再静默吞错） -->
+        <div v-if="isVirtualCamera || isVirtualMic" class="http-alert-card" :class="{ 'is-warn': isVirtualCamera }">
           <div class="alert-top">
-            <span class="badge-star">已自动接入虚拟视频通道（免配置即可进入）</span>
-            <el-button link type="primary" size="small" @click="showChromeFlagHelp = !showChromeFlagHelp">
-              {{ showChromeFlagHelp ? '收起说明' : '切换物理摄像头指引' }}
+            <div class="alert-title-wrap">
+              <span class="badge-star">
+                {{ isVirtualCamera
+                  ? '物理摄像头暂未接通 · 已自动启用虚拟画面'
+                  : '物理摄像头已接通 · 麦克风暂未就绪' }}
+              </span>
+              <span v-if="primaryMediaError?.code" class="error-code-pill mono-num">
+                {{ primaryMediaError.code }}
+              </span>
+            </div>
+            <el-button
+              v-if="!isHttpsOrigin"
+              link
+              type="primary"
+              size="small"
+              @click="showChromeFlagHelp = !showChromeFlagHelp"
+            >
+              {{ showChromeFlagHelp ? '收起 HTTP 指引' : 'HTTP 白名单指引' }}
             </el-button>
           </div>
-          <div v-if="showChromeFlagHelp" class="chrome-flag-guide">
-            <template v-if="isHttpsOrigin">
-              <div class="guide-title">HTTPS 环境下开启物理摄像头权限：</div>
-              <ol class="guide-steps">
-                <li>当前已使用安全 HTTPS 信道（<code>{{ currentOrigin }}</code>），无需额外配置白名单。</li>
-                <li>点击浏览器地址栏左侧的 <b>站点设置 / 权限图标</b>，将「摄像头」和「麦克风」设为 <b>允许</b>。</li>
-                <li>点击下方按钮即可接入真实物理摄像头。</li>
-              </ol>
-            </template>
-            <template v-else>
-              <div class="guide-title">Chrome / Edge 浏览器开启物理摄像头权限：</div>
-              <ol class="guide-steps">
-                <li>地址栏输入并回车：<code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
-                <li>填入当前地址：<code>{{ currentOrigin }}</code></li>
-                <li>选择 <b>Enabled</b> 后点击 <b>Relaunch</b> 重启浏览器。</li>
-              </ol>
-            </template>
-            <div class="guide-action">
-              <el-button size="small" type="primary" plain @click="requestMediaPermissions">
-                重新连接真实摄像头
-              </el-button>
-            </div>
+
+          <div v-if="primaryMediaError" class="diag-reason-box">
+            <div class="diag-reason-title">{{ primaryMediaError.title }}</div>
+            <div class="diag-reason-detail">{{ primaryMediaError.detail }}</div>
           </div>
+
+          <div v-if="!isHttpsOrigin && showChromeFlagHelp" class="chrome-flag-guide">
+            <div class="guide-title">Chrome / Edge 浏览器开启物理摄像头权限：</div>
+            <ol class="guide-steps">
+              <li>地址栏输入并回车：<code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code></li>
+              <li>填入当前地址：<code>{{ currentOrigin }}</code></li>
+              <li>选择 <b>Enabled</b> 后点击 <b>Relaunch</b> 重启浏览器。</li>
+            </ol>
+          </div>
+
+          <div class="diag-action-row">
+            <el-button
+              v-if="primaryMediaError?.needReloadHint"
+              size="small"
+              @click="reloadPageForPermission"
+            >
+              刷新页面使权限生效
+            </el-button>
+            <el-button
+              size="small"
+              type="primary"
+              :loading="detectingDevice"
+              @click="requestMediaPermissions"
+            >
+              {{ detectingDevice ? '正在检测设备...' : '重新连接真实摄像头' }}
+            </el-button>
+          </div>
+        </div>
+
+        <!-- 可用硬件设备选择器（支持切换多摄像头 / 多麦克风） -->
+        <div v-if="selectableVideoDevices.length > 0 || selectableAudioDevices.length > 0" class="device-picker-row">
+          <div class="device-picker-col">
+            <label class="picker-label">摄像头设备 ({{ selectableVideoDevices.length }})</label>
+            <el-select
+              v-model="selectedVideoId"
+              size="small"
+              placeholder="系统默认摄像头"
+              class="w-100"
+              :disabled="detectingDevice || selectableVideoDevices.length === 0"
+              @change="requestMediaPermissions"
+            >
+              <el-option
+                v-for="dev in selectableVideoDevices"
+                :key="dev.deviceId"
+                :label="dev.label"
+                :value="dev.deviceId"
+              />
+            </el-select>
+          </div>
+          <div class="device-picker-col">
+            <label class="picker-label">麦克风设备 ({{ selectableAudioDevices.length }})</label>
+            <el-select
+              v-model="selectedAudioId"
+              size="small"
+              placeholder="系统默认麦克风"
+              class="w-100"
+              :disabled="detectingDevice || selectableAudioDevices.length === 0"
+              @change="requestMediaPermissions"
+            >
+              <el-option
+                v-for="dev in selectableAudioDevices"
+                :key="dev.deviceId"
+                :label="dev.label"
+                :value="dev.deviceId"
+              />
+            </el-select>
+          </div>
+        </div>
+        <div v-else-if="videoDevices.length > 0 || audioDevices.length > 0" class="device-detect-summary">
+          浏览器检测到 {{ videoDevices.length }} 个视频输入设备、{{ audioDevices.length }} 个音频输入设备（完成授权后即可显示设备型号并自由切换）
         </div>
 
         <!-- 摄像头预览与声压监测 -->
@@ -306,13 +374,21 @@
               playsinline
               muted
               class="preview-video video-active"
+              :class="{ 'is-mirror': !isVirtualCamera }"
             ></video>
+            <div v-if="detectingDevice" class="video-detecting-mask">
+              <span class="detect-spinner"></span>
+              <span>正在连接物理摄像头与麦克风...</span>
+            </div>
             <div class="video-hud-overlay">
-              <span v-if="isVirtualCamera" class="hud-live-tag virtual">
-                虚拟通道就绪 · 720P
+              <span v-if="detectingDevice" class="hud-live-tag virtual">
+                硬件检测中...
+              </span>
+              <span v-else-if="isVirtualCamera" class="hud-live-tag virtual">
+                虚拟通道就绪 · 640×480
               </span>
               <span v-else class="hud-live-tag">
-                物理摄像头已连接 · 720P
+                物理摄像头已连接 · {{ activeVideoResolution || 'HD' }}
               </span>
             </div>
           </div>
@@ -321,7 +397,7 @@
             <div class="mic-label">
               <span>麦克风收音</span>
               <span class="mic-pill" :class="{ ready: micGranted }">
-                {{ micGranted ? (isVirtualCamera ? '虚拟音频就绪' : '硬件就绪') : '未授权' }}
+                {{ micGranted ? (isVirtualMic ? '虚拟音频就绪' : '物理麦就绪') : '未授权' }}
               </span>
             </div>
             <div class="vu-meter-container">
@@ -334,15 +410,19 @@
         <!-- 检定清单 -->
         <div class="check-list-card">
           <div class="check-item ok">
-            <span class="chk-dot"></span>
+            <span class="chk-dot" :class="{ warn: isVirtualCamera }"></span>
             <span class="chk-text">
-              视频画面：{{ isVirtualCamera ? '虚拟数字人通道就绪' : '物理摄像头高清画面已接入' }}
+              视频画面：{{ isVirtualCamera
+                ? '虚拟数字人通道就绪（可继续进入，或排除占用后点击重连）'
+                : ('物理摄像头已接入' + (activeVideoLabel ? `（${activeVideoLabel}）` : '')) }}
             </span>
           </div>
           <div class="check-item ok">
-            <span class="chk-dot"></span>
+            <span class="chk-dot" :class="{ warn: isVirtualMic }"></span>
             <span class="chk-text">
-              音频信道：{{ isVirtualCamera ? '语音转写与模拟声浪就绪' : '麦克风声压信号正常' }}
+              音频信道：{{ isVirtualMic
+                ? '虚拟声浪与键盘作答就绪'
+                : ('物理麦克风已接入' + (activeAudioLabel ? `（${activeAudioLabel}）` : '')) }}
             </span>
           </div>
           <div class="check-item ok voice-check-item">
@@ -373,7 +453,7 @@
             <el-button
               type="primary"
               class="confirm-enter-btn"
-              :disabled="!cameraGranted && !micGranted"
+              :disabled="detectingDevice || (!cameraGranted && !micGranted)"
               :loading="starting"
               @click="handleConfirmAndStart"
             >
@@ -387,11 +467,18 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { startInterview, getMyInterviews, getMyResume, deleteInterviewSession } from '@/api/interview.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
+import {
+  acquireCandidateMedia,
+  attachStreamToVideo,
+  listMediaInputDevices,
+  stopMediaStream,
+  STORAGE_KEYS
+} from '@/utils/mediaDevices.js'
 
 const router = useRouter()
 const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://zhiwenedu.online'
@@ -570,14 +657,30 @@ const detectingDevice = ref(false)
 const cameraGranted = ref(false)
 const micGranted = ref(false)
 const isVirtualCamera = ref(false)
+const isVirtualMic = ref(false)
 const showChromeFlagHelp = ref(false)
 const audioVolumeLevel = ref(0)
 const previewVideoRef = ref(null)
+const videoDevices = ref([])
+const audioDevices = ref([])
+const selectableVideoDevices = computed(() => videoDevices.value.filter(d => Boolean(d.deviceId)))
+const selectableAudioDevices = computed(() => audioDevices.value.filter(d => Boolean(d.deviceId)))
+const selectedVideoId = ref(sessionStorage.getItem(STORAGE_KEYS.VIDEO_DEVICE_ID) || '')
+const selectedAudioId = ref(sessionStorage.getItem(STORAGE_KEYS.AUDIO_DEVICE_ID) || '')
+const activeVideoLabel = ref('')
+const activeVideoResolution = ref('')
+const activeAudioLabel = ref('')
+const videoErrorInfo = ref(null)
+const audioErrorInfo = ref(null)
+const primaryMediaError = computed(() => videoErrorInfo.value || audioErrorInfo.value)
+
 let mediaStreamInstance = null
+let virtualVideoStreamInstance = null
 let audioContextInstance = null
 let analyserInstance = null
 let animFrameId = null
 let simAudioInterval = null
+let mediaRequestSeq = 0
 
 const cleanupMediaStream = () => {
   if (animFrameId) {
@@ -598,15 +701,12 @@ const cleanupMediaStream = () => {
     analyserInstance = null
   }
   if (mediaStreamInstance) {
-    try {
-      if (typeof mediaStreamInstance._stopVirtualAnimation === 'function') {
-        mediaStreamInstance._stopVirtualAnimation()
-      }
-      mediaStreamInstance.getTracks().forEach(track => track.stop())
-    } catch (e) {
-      console.warn('MediaStream stop error:', e)
-    }
+    stopMediaStream(mediaStreamInstance)
     mediaStreamInstance = null
+  }
+  if (virtualVideoStreamInstance) {
+    stopMediaStream(virtualVideoStreamInstance)
+    virtualVideoStreamInstance = null
   }
   if (previewVideoRef.value) {
     previewVideoRef.value.srcObject = null
@@ -614,112 +714,172 @@ const cleanupMediaStream = () => {
   audioVolumeLevel.value = 0
 }
 
+const handleDeviceChange = async () => {
+  if (!deviceDialogVisible.value) return
+  const list = await listMediaInputDevices()
+  videoDevices.value = list.videoDevices
+  audioDevices.value = list.audioDevices
+}
+
 const openDeviceCheckDialog = () => {
   deviceDialogVisible.value = true
   showChromeFlagHelp.value = false
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange)
+  }
+}
+
+const handleDialogOpened = () => {
   requestMediaPermissions()
 }
 
 const handleCloseDeviceDialog = () => {
+  mediaRequestSeq++
+  if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
+    navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange)
+  }
   cleanupMediaStream()
   deviceDialogVisible.value = false
 }
 
-// 启用虚拟全息摄像头与虚拟音频信号
-const activateVirtualCamera = () => {
-  cleanupMediaStream()
-  isVirtualCamera.value = true
-  cameraGranted.value = true
-  micGranted.value = true
-  sessionStorage.setItem('interview_camera_simulation', '1')
+const reloadPageForPermission = () => {
+  window.location.reload()
+}
 
-  const stream = createVirtualCameraStream('候选人')
-  mediaStreamInstance = stream
-
-  if (previewVideoRef.value) {
-    previewVideoRef.value.srcObject = stream
+const startSimulatedMicMeter = () => {
+  if (simAudioInterval) {
+    clearInterval(simAudioInterval)
+    simAudioInterval = null
   }
-
-  // 动态模拟麦克风活跃音压波形
   let tick = 0
   simAudioInterval = setInterval(() => {
-    if (!deviceDialogVisible.value || !isVirtualCamera.value) {
+    if (!deviceDialogVisible.value || !isVirtualMic.value) {
       clearInterval(simAudioInterval)
+      simAudioInterval = null
       return
     }
     tick++
-    audioVolumeLevel.value = Math.round(28 + Math.sin(tick * 0.25) * 18 + Math.random() * 12)
-  }, 80)
+    audioVolumeLevel.value = Math.round(24 + Math.sin(tick * 0.25) * 16 + Math.random() * 10)
+  }, 85)
+}
 
-  ElMessage.info('当前环境已无缝启用【虚拟全息摄像头】视频信道，可直接接入考场！')
+const startRealMicMeter = (audioTrack) => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    audioContextInstance = new AudioCtx()
+    if (audioContextInstance.state === 'suspended') {
+      audioContextInstance.resume().catch(() => {})
+    }
+    const audioOnlyStream = new MediaStream([audioTrack])
+    const source = audioContextInstance.createMediaStreamSource(audioOnlyStream)
+    analyserInstance = audioContextInstance.createAnalyser()
+    analyserInstance.fftSize = 256
+    source.connect(analyserInstance)
+
+    const bufferLength = analyserInstance.frequencyBinCount
+    const dataArray = new Uint8Array(bufferLength)
+
+    const updateMeter = () => {
+      if (!analyserInstance) return
+      analyserInstance.getByteFrequencyData(dataArray)
+      let sum = 0
+      for (let i = 0; i < bufferLength; i++) {
+        sum += dataArray[i]
+      }
+      const average = sum / bufferLength
+      audioVolumeLevel.value = Math.min(100, Math.round((average / 128) * 100))
+      animFrameId = requestAnimationFrame(updateMeter)
+    }
+    updateMeter()
+  } catch (err) {
+    console.warn('初始化麦克风音频分析器失败:', err)
+  }
 }
 
 const requestMediaPermissions = async () => {
-  // 如果浏览器未处于安全上下文（如纯 HTTP 访问且未配白名单），浏览器底层隐藏了 navigator.mediaDevices
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    console.info('HTTP 环境无 navigator.mediaDevices，平滑开启虚拟全息摄像头')
-    activateVirtualCamera()
-    return
-  }
+  const reqId = ++mediaRequestSeq
+  detectingDevice.value = true
+  videoErrorInfo.value = null
+  audioErrorInfo.value = null
+  cleanupMediaStream()
+
   try {
-    detectingDevice.value = true
-    cleanupMediaStream()
-    isVirtualCamera.value = false
-
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: true
+    const result = await acquireCandidateMedia({
+      videoDeviceId: selectedVideoId.value,
+      audioDeviceId: selectedAudioId.value
     })
-    mediaStreamInstance = stream
-    sessionStorage.removeItem('interview_camera_simulation')
 
-    // 检查视频与音频轨道
-    const videoTracks = stream.getVideoTracks()
-    const audioTracks = stream.getAudioTracks()
-    cameraGranted.value = videoTracks.length > 0 && videoTracks[0].readyState === 'live'
-    micGranted.value = audioTracks.length > 0 && audioTracks[0].readyState === 'live'
-
-    if (previewVideoRef.value) {
-      previewVideoRef.value.srcObject = stream
+    // 若弹窗已关闭或发起更新的检测请求，立刻释放刚拿到的硬件句柄
+    if (reqId !== mediaRequestSeq || !deviceDialogVisible.value) {
+      stopMediaStream(result.stream)
+      return
     }
 
-    // 绑定 Web Audio API 分析麦克风音量能量 (VU-Meter)
-    if (micGranted.value) {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext
-        audioContextInstance = new AudioCtx()
-        const source = audioContextInstance.createMediaStreamSource(stream)
-        analyserInstance = audioContextInstance.createAnalyser()
-        analyserInstance.fftSize = 256
-        source.connect(analyserInstance)
+    mediaStreamInstance = result.stream
+    videoDevices.value = result.videoDevices
+    audioDevices.value = result.audioDevices
+    videoErrorInfo.value = result.videoError
+    audioErrorInfo.value = result.audioError
+    activeVideoLabel.value = result.videoLabel
+    activeVideoResolution.value = result.videoResolution
+    activeAudioLabel.value = result.audioLabel
 
-        const bufferLength = analyserInstance.frequencyBinCount
-        const dataArray = new Uint8Array(bufferLength)
-
-        const updateMeter = () => {
-          if (!analyserInstance) return
-          analyserInstance.getByteFrequencyData(dataArray)
-          let sum = 0
-          for (let i = 0; i < bufferLength; i++) {
-            sum += dataArray[i]
-          }
-          const average = sum / bufferLength
-          // 映射到 0~100 百分比
-          audioVolumeLevel.value = Math.min(100, Math.round((average / 128) * 100))
-          animFrameId = requestAnimationFrame(updateMeter)
-        }
-        updateMeter()
-      } catch (err) {
-        console.warn('初始化麦克风音频分析器失败:', err)
-      }
+    if (result.activeVideoDeviceId) {
+      selectedVideoId.value = result.activeVideoDeviceId
+      sessionStorage.setItem(STORAGE_KEYS.VIDEO_DEVICE_ID, result.activeVideoDeviceId)
+    }
+    if (result.activeAudioDeviceId) {
+      selectedAudioId.value = result.activeAudioDeviceId
+      sessionStorage.setItem(STORAGE_KEYS.AUDIO_DEVICE_ID, result.activeAudioDeviceId)
     }
 
-    ElMessage.success('真实摄像头与麦克风设备连接成功！')
+    // 1. 视频通道独立挂载：真实镜头优先，失败才降级虚拟画面
+    if (result.hasRealVideo && result.videoTrack) {
+      isVirtualCamera.value = false
+      cameraGranted.value = true
+      sessionStorage.removeItem(STORAGE_KEYS.SIMULATION)
+      const videoOnlyStream = new MediaStream([result.videoTrack])
+      await attachStreamToVideo(previewVideoRef, videoOnlyStream)
+    } else {
+      isVirtualCamera.value = true
+      cameraGranted.value = true
+      virtualVideoStreamInstance = createVirtualCameraStream('候选人')
+      await attachStreamToVideo(previewVideoRef, virtualVideoStreamInstance)
+    }
+
+    // 2. 音频通道独立挂载：不因摄像头异常拖垮真实麦克风，反之亦然
+    if (result.hasRealAudio && result.audioTrack) {
+      isVirtualMic.value = false
+      micGranted.value = true
+      startRealMicMeter(result.audioTrack)
+    } else {
+      isVirtualMic.value = true
+      micGranted.value = true
+      startSimulatedMicMeter()
+    }
+
+    if (result.hasRealVideo && result.hasRealAudio) {
+      ElMessage.success('物理摄像头与麦克风连接成功！')
+    } else if (result.hasRealVideo && !result.hasRealAudio) {
+      ElMessage.warning(`物理摄像头已连接，但麦克风暂未接通（${result.audioError?.code || '异常'}）`)
+    } else if (!result.hasRealVideo && result.hasRealAudio) {
+      ElMessage.warning(`物理麦克风已连接，摄像头未接通（${result.videoError?.code || '异常'}），已切换虚拟画面`)
+    } else {
+      ElMessage.warning(`物理摄像头未接通（${result.videoError?.code || '异常'}），已启用虚拟通道，可查看诊断原因或直接进入`)
+    }
   } catch (err) {
-    console.warn('获取真实音视频权限失败，降级为虚拟全息摄像头:', err)
-    activateVirtualCamera()
+    console.warn('检测音视频设备异常:', err)
+    isVirtualCamera.value = true
+    isVirtualMic.value = true
+    cameraGranted.value = true
+    micGranted.value = true
+    virtualVideoStreamInstance = createVirtualCameraStream('候选人')
+    await attachStreamToVideo(previewVideoRef, virtualVideoStreamInstance)
+    startSimulatedMicMeter()
   } finally {
-    detectingDevice.value = false
+    if (reqId === mediaRequestSeq) {
+      detectingDevice.value = false
+    }
   }
 }
 
@@ -727,15 +887,26 @@ const requestMediaPermissions = async () => {
 const handleEnterWithSimulation = () => {
   cleanupMediaStream()
   deviceDialogVisible.value = false
-  sessionStorage.setItem('interview_camera_simulation', '1')
+  sessionStorage.setItem(STORAGE_KEYS.SIMULATION, 'explicit')
   handleStartInterview()
 }
 
 // 确认设备正常并接入面试考场
 const handleConfirmAndStart = () => {
-  // BUG-38: 若当前环境为虚拟全息摄像头或物理摄像头不可用，必须向 sessionStorage 写入 simulation 标记以确保考场免重复报错
-  if (isVirtualCamera.value || !cameraGranted.value) {
-    sessionStorage.setItem('interview_camera_simulation', '1')
+  if (!isVirtualCamera.value && cameraGranted.value) {
+    sessionStorage.removeItem(STORAGE_KEYS.SIMULATION)
+  } else {
+    // 仅自动降级时标记 auto，进入考场后仍允许用户一键尝试重连物理镜头
+    sessionStorage.setItem(STORAGE_KEYS.SIMULATION, 'auto')
+  }
+  if (selectedVideoId.value) {
+    sessionStorage.setItem(STORAGE_KEYS.VIDEO_DEVICE_ID, selectedVideoId.value)
+  }
+  if (selectedAudioId.value) {
+    sessionStorage.setItem(STORAGE_KEYS.AUDIO_DEVICE_ID, selectedAudioId.value)
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
+    navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange)
   }
   cleanupMediaStream()
   deviceDialogVisible.value = false
@@ -886,6 +1057,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel()
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
+    navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange)
   }
   cleanupMediaStream()
 })
@@ -1642,13 +1816,42 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: scaleX(-1);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
 
+.preview-video.is-mirror {
+  transform: scaleX(-1);
+}
+
 .preview-video.video-active {
   opacity: 1;
+}
+
+.video-detecting-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgba(16, 20, 25, 0.72);
+  color: #E8ECEF;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.detect-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #7AD6AC;
+  animation: spinDetect 0.75s linear infinite;
+}
+
+@keyframes spinDetect {
+  to { transform: rotate(360deg); }
 }
 
 .video-hud-overlay {
@@ -1677,8 +1880,13 @@ onBeforeUnmount(() => {
   background: #F6F4EE;
   border: 1px solid #DDD8CD;
   border-radius: 10px;
-  padding: 11px 14px;
-  margin-bottom: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.http-alert-card.is-warn {
+  background: #FBF7F0;
+  border-color: #E3D3B8;
 }
 
 .alert-top {
@@ -1688,10 +1896,81 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
+.alert-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .badge-star {
   font-size: 12px;
   font-weight: 600;
   color: #1F5A62;
+}
+
+.error-code-pill {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #F3E4DF;
+  color: #9A3B36;
+  border: 1px solid #E5C7BE;
+}
+
+.diag-reason-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #DFD6C5;
+}
+
+.diag-reason-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1B2026;
+  margin-bottom: 3px;
+}
+
+.diag-reason-detail {
+  font-size: 12px;
+  color: #545C65;
+  line-height: 1.55;
+}
+
+.diag-action-row {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.device-picker-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.device-picker-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.picker-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #646C75;
+}
+
+.device-detect-summary {
+  font-size: 12px;
+  color: #5B6470;
+  background: #F6F4EE;
+  border: 1px solid #E2DDD2;
+  border-radius: 8px;
+  padding: 7px 11px;
+  margin-bottom: 12px;
 }
 
 .chrome-flag-guide {
@@ -1709,7 +1988,7 @@ onBeforeUnmount(() => {
 }
 
 .guide-steps {
-  margin: 0 0 10px 18px;
+  margin: 0 0 8px 18px;
   padding: 0;
   line-height: 1.65;
 }
@@ -1720,10 +1999,6 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   font-family: ui-monospace, monospace;
   color: #1F5A62;
-}
-
-.guide-action {
-  text-align: right;
 }
 
 .mic-status-row {
@@ -1806,6 +2081,10 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: #2E7D5B;
   flex-shrink: 0;
+}
+
+.chk-dot.warn {
+  background: #C48A3A;
 }
 
 .voice-check-item .preview-btn {
