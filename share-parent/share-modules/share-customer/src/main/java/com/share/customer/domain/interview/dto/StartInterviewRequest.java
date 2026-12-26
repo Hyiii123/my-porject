@@ -21,4 +21,13 @@ public class StartInterviewRequest implements Serializable {
     private Long resumeId;
 
     private Boolean enableResumeCustomization = true;
+
+    /** 来源面试经验ID（一键复刻某公司 2026 真题场次） */
+    private Long sourceExperienceId;
+
+    /** 专项薄弱分类（从复习曲线/题库直达） */
+    private String focusCategory;
+
+    /** 定向注入的真题或自定义问题列表 */
+    private java.util.List<String> customQuestions;
 }

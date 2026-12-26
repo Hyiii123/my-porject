@@ -14,6 +14,26 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-26 15:38:00 - 全栈用户端与机构端功能矩阵全景落地交付（V38/V39/V40 三库增量升级、编程训练场 OJ、求职看板/JD匹配/STAR润色、错题闪卡、证书核验、学习小组、电子发票、多租户机构督学、内容审核/AI配额/隐私合规与商业化 BI）
+
+* **演进主题**：围绕“用户学→练→测→面→投”与“机构教研→督学→审核→变现→合规”全闭环，完成覆盖 `share-customer`、`share-education`、`share-trade`、Nacos 网关、`portal` 与 `business-admin` 的全量真实数据库落地（零 mock 假数据、零新增重型容器），严格遵循串行部署、永久镜像固化、定向烟测与浏览器实机验收。
+* **核心成果**：
+  1. **三库增量表结构上线（`V38` / `V38_1` / `V39` / `V40`）**：
+     - `zhiwen_customer`：`cs_mistake_item`、`cs_user_notification`、`cs_oj_problem`（8 道算法/SQL/前端题）、`cs_oj_submission`、`cs_job_application`、`cs_ai_quota_config`（5 类日配额）、`cs_ai_usage_daily`、`cs_user_consent_log`、`cs_knowledge_gap_ticket`；
+     - `zhiwen_education`：`edu_course_review`、`edu_certificate`、`edu_study_plan_goal`、`edu_study_group`（4 个赛道营）、`edu_study_group_member`、`edu_study_checkin`、`edu_organization`、`edu_cohort`、`edu_cohort_member`、`edu_cohort_nudge`、`edu_sensitive_word`（7 词）、`edu_exam_proctor_event`；
+     - `zhiwen_trade`：`tr_invoice_apply`、`tr_membership_plan`（3 档套餐）、`tr_user_membership`、`tr_instructor_settlement`、`tr_group_buy_campaign`。
+  2. **用户端（Portal）全闭环升级**：
+     - **学习闭环与提醒**：新增 `mistakeBook.vue`（统一错题本 + 翻转闪卡联动艾宾浩斯历史）、升级 `myMessage.vue` 替换原占位页为真实通知/复习提醒中心；
+     - **联动与实战**：`interviewExp` 详情抽屉接入「复刻本场模拟面试」直达 `interview/index.vue`（注入真实公司/岗位/面经上下文）；新增公开「编程训练场 OJ」（`/oj/index`，JS 浏览器隔离 Web Worker 2s 强杀实跑，其他 6 语言诚实标注 AI 用例干跑评审）；
+     - **求职工具链**：新增 `careerHub.vue`（7 阶段投递 Kanban、对接真实简历与大模型的 JD 人岗匹配、STAR 润色 Diff 视图）；
+     - **成长与商业信任**：新增 `studyPlan.vue`（Offer 倒排计划、真实 7 天周报、可公开防伪核验电子证书 `/verify/:certNo`）、`studyGroups.vue`（学习小组打卡）、`membership.vue`（AI 每日配额与演示订阅）；升级 `classSearch`（跨课程/题库/面经/问答统一搜索）、`classDetails`（`CourseReviews.vue` 真实评价）、`myOrder`（电子发票申请 + 评价入库）、`mySet`（简历/录音敏感数据永久销毁审计）、`notes`（导出 Markdown）及 PWA（`manifest.webmanifest` + `sw.js`）。
+  3. **机构端（Business Admin）四大治理与 BI 中心上线**：
+     - **面试与题库运营台（`/interview-ops`）**：`9,920` 技术题 / `802` 真实面经 / 模拟面试审计 / OJ 题库管理 / 一键清洗表情（实测清洗 35 条）/ 教研知识盲区扫描（实测产出 4 条待办）/ CSV 导出；
+     - **机构与督学（`/institution`）**：多租户机构空间与 SSO/CAS/Webhook 配置、建班/入班/流失风险预警、一键站内督学提醒与 CSV 导出；
+     - **审核与合规（`/governance`）**：评价/问答审核队列、敏感词库配置、AI 每日配额动态调节、隐私授权与销毁审计、考试防作弊监考记录与人工复核、教研 AI 大纲助手；
+     - **商业化与 BI（`/commerce-bi`）**：真实订单转化/复购/GMV/课程 ROI 排行（实测 `68` 单 / `63` 已支付 / GMV `¥13,024.00`）、电子发票审核开具、讲师分润结算、拼团活动管理与 CSV 导出。
+  4. **线上定向验证全绿**：热更新 Nacos 网关 7 条公开只读路由，串行更新并永久固化 `zhiwen-customer` / `zhiwen-education` / `zhiwen-trade` 镜像及双端静态包；**34/34** 后端 API 验证通过（含 `401` 拦截、`jd_match`、`scan_gaps`、`CERT_VERIFY`），1440×900 浏览器验收零控制台报错、零 4xx/5xx。
+
 ### 2026-12-26 12:28:00 - 掌握度三档标记与艾宾浩斯遗忘曲线分析上线 + 2026 全方向多平台面经扩充至 802 份（修复 L1 读缓存跨用户串读）
 
 * **演进主题**：为「面试题」与「面试经验」新增三档掌握度标签（`完全掌握` / `比较熟悉` / `不熟悉`）、不可变标记时间历史记录与个人中心艾宾浩斯遗忘曲线分析；同时将 2026 年真实面经由单一牛客网双方向扩充为**牛客网 + CSDN + 掘金 3 平台、12 大技术与产品方向、共 802 份**。

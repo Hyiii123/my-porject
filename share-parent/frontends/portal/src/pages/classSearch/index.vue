@@ -103,6 +103,25 @@
         <el-empty description="暂无搜索结果" />
       </div>
 
+      <!-- 全站跨模块统一命中（题库 / 2026面经 / 问答 / 笔记） -->
+      <div v-if="keyword && (crossHits.questions.length || crossHits.experiences.length || crossHits.qas.length)" class="cross-hits" style="margin-top:24px;padding:18px;background:#fcfcfa;border:1px solid #e4e2dc;border-radius:14px;">
+        <h3 style="margin:0 0 12px;font-size:15px;color:#1d232a;">全站跨模块关联结果（"{{ keyword }}"）</h3>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;">
+          <div style="background:#f4f3ef;padding:12px;border-radius:10px;">
+            <div style="font-size:12px;font-weight:700;color:#245b63;margin-bottom:8px;">技术面试题 ({{ crossHits.questions.length }})</div>
+            <div v-for="q in crossHits.questions" :key="q.id" @click="router.push('/questionBank/index')" style="font-size:12px;color:#2e3740;padding:4px 0;cursor:pointer;border-bottom:1px dashed #e1dfd8;">{{ q.question }}</div>
+          </div>
+          <div style="background:#f4f3ef;padding:12px;border-radius:10px;">
+            <div style="font-size:12px;font-weight:700;color:#245b63;margin-bottom:8px;">2026 真实面经 ({{ crossHits.experiences.length }})</div>
+            <div v-for="e in crossHits.experiences" :key="e.id" @click="router.push('/interviewExp/index')" style="font-size:12px;color:#2e3740;padding:4px 0;cursor:pointer;border-bottom:1px dashed #e1dfd8;">[{{ e.company }}] {{ e.title }}</div>
+          </div>
+          <div style="background:#f4f3ef;padding:12px;border-radius:10px;">
+            <div style="font-size:12px;font-weight:700;color:#245b63;margin-bottom:8px;">社区问答 ({{ crossHits.qas.length }})</div>
+            <div v-for="qa in crossHits.qas" :key="qa.id" @click="router.push({ path: '/askDetails/index', query: { id: qa.id } })" style="font-size:12px;color:#2e3740;padding:4px 0;cursor:pointer;border-bottom:1px dashed #e1dfd8;">{{ qa.title }}</div>
+          </div>
+        </div>
+      </div>
+
       <!-- 分页 -->
       <div class="pagination" v-if="total > 0">
         <el-pagination
@@ -122,7 +141,24 @@ import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { classSeach, getClassCategorys } from '@/api/class.js'
+import { unifiedEduSearch } from '@/api/growth.js'
+import { getQuestionBankList, getInterviewExperienceList } from '@/api/interviewBank.js'
 import defaultCover from '@/assets/images/courses/default-cover.svg?url'
+
+const crossHits = ref({ questions: [], experiences: [], qas: [] })
+const loadCrossHits = async (q) => {
+  if (!q || !q.trim()) { crossHits.value = { questions: [], experiences: [], qas: [] }; return }
+  const [edu, qb, exp] = await Promise.allSettled([
+    unifiedEduSearch(q.trim()),
+    getQuestionBankList({ keyword: q.trim(), pageNum: 1, pageSize: 5 }),
+    getInterviewExperienceList({ keyword: q.trim(), pageNum: 1, pageSize: 5 })
+  ])
+  crossHits.value = {
+    qas: edu.status === 'fulfilled' ? (edu.value?.data?.questions || []).slice(0, 5) : [],
+    questions: qb.status === 'fulfilled' ? (qb.value?.rows || []).slice(0, 5) : [],
+    experiences: exp.status === 'fulfilled' ? (exp.value?.rows || []).slice(0, 5) : []
+  }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -162,6 +198,9 @@ const total = ref(0)
 // 课程列表
 const courseList = ref([])
 const loading = ref(false)
+
+watch(() => keyword.value, (val) => { if (val) loadCrossHits(val) })
+watch(() => route.query.keyword, (val) => { if (val) { keyword.value = String(val); loadCrossHits(String(val)) } }, { immediate: true })
 
 const handleImgError = (e) => {
   if (e?.target && e.target.src !== defaultCover) {

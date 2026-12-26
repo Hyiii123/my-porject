@@ -307,7 +307,17 @@
         <section class="drawer-section">
           <div class="sec-head">
             <h4>提取面试题清单（{{ (activeItem.questions || []).length }} 题）</h4>
-            <button type="button" class="copy-btn" @click="copyQuestions(activeItem)">复制全部题目</button>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button
+                type="button"
+                class="copy-btn"
+                style="background:#245b63;color:#fff;border-color:#245b63"
+                @click="router.push({ path: '/interview/index', query: { expId: activeItem.id, company: activeItem.company, position: activeItem.position } })"
+              >
+                复刻本场模拟面试
+              </button>
+              <button type="button" class="copy-btn" @click="copyQuestions(activeItem)">复制全部题目</button>
+            </div>
           </div>
           <ol class="drawer-q-list">
             <li v-for="(q, i) in activeItem.questions || []" :key="i">{{ q }}</li>

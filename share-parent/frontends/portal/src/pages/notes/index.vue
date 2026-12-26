@@ -2,6 +2,9 @@
   <div class="notes-container">
     <div class="container">
       <h2 class="page-title">我的笔记</h2>
+      <div style="margin-bottom: 12px; display: flex; justify-content: flex-end;">
+        <el-button size="small" @click="exportNotesMd" :disabled="filteredNotes.length === 0">导出 Markdown (.md)</el-button>
+      </div>
 
       <!-- 笔记列表 -->
       <div class="notes-content">
@@ -109,6 +112,18 @@ const filteredNotes = computed(() => {
 // Tab 切换
 const handleTabChange = () => {
   // 触发计算属性更新
+}
+
+const exportNotesMd = () => {
+  const md = filteredNotes.value.map(n => `## ${n.courseName} · ${n.sectionName}\n> ${n.createTime} · ${n.isPublic ? '公开' : '私密'}\n\n${n.content}\n`).join('\n---\n\n');
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `zhiwen-notes-${new Date().toISOString().slice(0, 10)}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+  ElMessage.success('已导出 Markdown 笔记文件');
 }
 
 // 编辑弹窗

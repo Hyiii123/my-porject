@@ -269,6 +269,36 @@ export default [
             meta: { title: '复习曲线', active: 'myMastery', icon: '&#xe610;' },
           },
           {
+            path: 'mistakeBook',
+            name: 'mistakeBook',
+            component: () => import('@/pages/personal/mistakeBook.vue'),
+            meta: { title: '错题与闪卡', active: 'mistakeBook', icon: '&#xe615;' },
+          },
+          {
+            path: 'careerHub',
+            name: 'careerHub',
+            component: () => import('@/pages/personal/careerHub.vue'),
+            meta: { title: '求职看板', active: 'careerHub', icon: '&#xe60f;' },
+          },
+          {
+            path: 'studyPlan',
+            name: 'studyPlan',
+            component: () => import('@/pages/personal/studyPlan.vue'),
+            meta: { title: '计划与证书', active: 'studyPlan', icon: '&#xe611;' },
+          },
+          {
+            path: 'studyGroups',
+            name: 'studyGroups',
+            component: () => import('@/pages/personal/studyGroups.vue'),
+            meta: { title: '学习小组', active: 'studyGroups', icon: '&#xe612;' },
+          },
+          {
+            path: 'membership',
+            name: 'membership',
+            component: () => import('@/pages/personal/membership.vue'),
+            meta: { title: '会员与配额', active: 'membership', icon: '&#xe616;' },
+          },
+          {
             path: 'mySet',
             name: 'mySet',
             component: () => import('@/pages/personal/mySet.vue'),

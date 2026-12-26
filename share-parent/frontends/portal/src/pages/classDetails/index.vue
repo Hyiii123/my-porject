@@ -111,6 +111,10 @@
               </div>
             </div>
           </el-tab-pane>
+
+          <el-tab-pane label="学员评价" name="reviews">
+            <CourseReviews :course-id="route.query.id" />
+          </el-tab-pane>
         </el-tabs>
       </div>
 
@@ -178,6 +182,7 @@ import { getCourseLearning, getRecommendClassList, signUp, likeCourse } from '@/
 import { putCarts, seckillCourse } from '@/api/order.js'
 import { getServiceFaqs } from '@/api/customerService.js'
 import defaultCover from '@/assets/images/courses/default-cover.svg?url'
+import CourseReviews from './components/CourseReviews.vue'
 
 const route = useRoute()
 const router = useRouter()

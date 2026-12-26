@@ -42,7 +42,10 @@ public class CustomerL1HttpCacheConfig implements WebMvcConfigurer {
             return null;
         }
         String uri = request.getRequestURI();
-        if (uri == null || uri.contains("/stream") || uri.contains("/mastery") || uri.contains("/recordings")) {
+        if (uri == null || uri.contains("/stream") || uri.contains("/mastery")
+                || uri.contains("/recordings") || uri.contains("/study-hub")
+                || uri.contains("/career") || uri.contains("/oj/submissions")
+                || uri.contains("/oj/stats") || uri.contains("/admin/interview-ops")) {
             return null;
         }
         String query = request.getQueryString();
@@ -50,7 +53,8 @@ public class CustomerL1HttpCacheConfig implements WebMvcConfigurer {
         // 仅公开无态接口共享缓存；其余请求默认按登录用户隔离缓存键，杜绝跨用户数据泄漏
         boolean isPublicShared = uri.startsWith("/faq/public")
                 || uri.startsWith("/question-bank/")
-                || uri.startsWith("/interview-experience/");
+                || uri.startsWith("/interview-experience/")
+                || uri.startsWith("/oj/problems");
         if (!isPublicShared) {
             String uid = request.getHeader("user_id");
             String auth = request.getHeader("Authorization");

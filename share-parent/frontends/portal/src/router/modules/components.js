@@ -104,6 +104,34 @@ export default [
     ],
   },
   {
+    path: '/oj',
+    name: 'oj',
+    component: Layout,
+    redirect: '/oj/index',
+    meta: { title: '编程训练场' },
+    children: [
+      {
+        path: 'index',
+        name: 'OjIndex',
+        component: () => import('@/pages/oj/index.vue'),
+        meta: { title: '编程训练场' },
+      },
+    ],
+  },
+  {
+    path: '/verify/:certNo',
+    name: 'verifyCertificate',
+    component: Layout,
+    children: [
+      {
+        path: '',
+        name: 'VerifyCertInner',
+        component: () => import('@/pages/verify/index.vue'),
+        meta: { title: '电子证书防伪核验' },
+      },
+    ],
+  },
+  {
     path: '/result',
     name: 'result',
     component: Layout,

@@ -167,6 +167,13 @@ security:
       - /customer/faq/public
       - /customer/question-bank/**
       - /customer/interview-experience/**
+      - /customer/oj/problems
+      - /customer/oj/problems/**
+      - /cs/growth/reviews/**
+      - /cs/growth/certificates/verify/**
+      - /cs/growth/groups
+      - /cs/growth/search
+      - /ts/trade-growth/plans
       - /code
       - /error
       - /favicon.ico

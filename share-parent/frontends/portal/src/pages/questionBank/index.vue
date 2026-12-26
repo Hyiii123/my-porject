@@ -122,6 +122,12 @@
               <template v-if="loading">加载中…</template>
               <template v-else>共匹配 <strong>{{ formatNum(total) }}</strong> 题</template>
             </span>
+            <button type="button" class="expand-all-btn" @click="router.push('/oj/index')">
+              编程训练场
+            </button>
+            <button type="button" class="expand-all-btn" @click="router.push('/personal/main/mistakeBook')">
+              错题闪卡
+            </button>
             <button type="button" class="expand-all-btn" @click="router.push('/personal/main/myMastery')">
               复习曲线
             </button>

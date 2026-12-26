@@ -1,0 +1,9 @@
+{
+  "name": "智问学伴 · AI 学习与面试训练平台",
+  "short_name": "智问学伴",
+  "start_url": "/#/main/index",
+  "display": "standalone",
+  "background_color": "#F4F3EF",
+  "theme_color": "#245B63",
+  "description": "课程学习、9,920道技术题库、802份2026真题面经、编程训练场与AI模拟面试一站式备考平台。"
+}

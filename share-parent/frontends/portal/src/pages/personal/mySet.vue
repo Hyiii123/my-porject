@@ -70,6 +70,15 @@
         <div><span>绑定邮箱</span> 已绑定邮箱：{{ userInfo.email || '未绑定邮箱' }}</div>
         <span class="font-bt" @click="openEmailModal">修改</span>
       </div>
+      <div class="line fx-sb">
+        <div>
+          <span>隐私与数据合规</span> 简历与面试录音属于敏感个人数据，可一键永久销毁（留存审计记录）
+        </div>
+        <div style="display:flex;gap:12px;">
+          <span class="font-bt" @click="handlePrivacyErase('recordings')">销毁全部录音</span>
+          <span class="font-bt" @click="handlePrivacyErase('resume')">销毁简历数据</span>
+        </div>
+      </div>
       <div class="line fx-sb line-danger">
         <div>
           <span class="danger-title">注销账号</span>
@@ -177,8 +186,9 @@
 /** 数据导入 **/
 import { ref, reactive, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { updateUserInfo, updateStudentPassword, getUserInfo, cancelStudentAccount } from "@/api/user.js";
+import { erasePrivacyData } from "@/api/growth.js";
 import { useUserStore } from "@/store";
 import defaultAvatar from "@/assets/icon_touxiang.png";
 
@@ -413,6 +423,15 @@ const cancelForm = reactive({
   password: '',
   confirmText: ''
 });
+
+const handlePrivacyErase = async (scope) => {
+  const label = scope === 'resume' ? '全部已上传简历' : '全部面试永久录音文件';
+  try {
+    await ElMessageBox.confirm(`确认永久销毁${label}？此操作不可逆，系统将记录销毁审计日志。`, '隐私数据销毁确认', { type: 'warning', confirmButtonText: '确认销毁', cancelButtonText: '取消' });
+    const res = await erasePrivacyData(scope);
+    if (res?.code === 200) ElMessage.success(res.msg || '已完成永久销毁');
+  } catch {}
+};
 
 const openCancelAccountModal = () => {
   const currentName = userInfo.value.username || userInfo.value.userName;

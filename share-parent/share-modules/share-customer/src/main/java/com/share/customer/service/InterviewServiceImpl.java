@@ -52,6 +52,12 @@ public class InterviewServiceImpl implements IInterviewService {
     private final InterviewEvaluator evaluator;
     private final IInterviewRecordingService recordingService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.share.customer.service.support.CustomerAiHelper aiHelper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     public InterviewServiceImpl(
             InterviewSessionMapper sessionMapper,
             InterviewTurnMapper turnMapper,
@@ -77,6 +83,43 @@ public class InterviewServiceImpl implements IInterviewService {
         Long userId = currentUserId();
         String userName = currentUserName();
         LocalDateTime now = LocalDateTime.now();
+
+        if (aiHelper != null) {
+            aiHelper.checkAndConsumeQuota(userId, "interview_start");
+        }
+
+        // 若从「2026 面试经验」一键复刻或「复习曲线」专项突击进入，读取真实面经公司/岗位/真题注入会话上下文
+        String customFocusContext = null;
+        String firstCustomQuestion = null;
+        if (request.getSourceExperienceId() != null && jdbcTemplate != null) {
+            List<Map<String, Object>> expRows = jdbcTemplate.queryForList(
+                    "SELECT company, position, direction, title, summary, questions_json FROM cs_interview_experience WHERE id = ? LIMIT 1",
+                    request.getSourceExperienceId());
+            if (!expRows.isEmpty()) {
+                Map<String, Object> exp = expRows.get(0);
+                if (!StringUtils.hasText(request.getCompanyTarget()) || "大厂通用".equals(request.getCompanyTarget())) {
+                    request.setCompanyTarget(String.valueOf(exp.get("company") != null ? exp.get("company") : "大厂真题"));
+                }
+                if (!StringUtils.hasText(request.getTargetJob()) || "Java高级开发工程师".equals(request.getTargetJob())) {
+                    String pos = String.valueOf(exp.get("position") != null ? exp.get("position") : exp.get("direction"));
+                    if (StringUtils.hasText(pos)) request.setTargetJob(pos);
+                }
+                customFocusContext = "复刻2026真实面经：《" + exp.get("title") + "》"
+                        + "；原摘要=" + InterviewQuestionEngine.safeTruncate(String.valueOf(exp.get("summary")), 300)
+                        + "；参考真题=" + InterviewQuestionEngine.safeTruncate(String.valueOf(exp.get("questions_json")), 500);
+            }
+        }
+        if (StringUtils.hasText(request.getFocusCategory())) {
+            String fc = request.getFocusCategory().trim();
+            customFocusContext = (customFocusContext != null ? customFocusContext + "；" : "")
+                    + "重点专项考察薄弱分类=" + fc;
+            firstCustomQuestion = "本次为「" + fc + "」专项突击模拟面试。请先简要自我介绍，然后直接阐述你在「" + fc + "」方向最熟悉的一个底层原理与线上实践案例。";
+        }
+        if (request.getCustomQuestions() != null && !request.getCustomQuestions().isEmpty()) {
+            String joined = String.join(" | ", request.getCustomQuestions());
+            customFocusContext = (customFocusContext != null ? customFocusContext + "；" : "")
+                    + "指定必问真题=" + InterviewQuestionEngine.safeTruncate(joined, 600);
+        }
 
         InterviewSession session = new InterviewSession();
         session.setUserId(userId);
@@ -115,10 +158,17 @@ public class InterviewServiceImpl implements IInterviewService {
             }
         }
 
+        if (StringUtils.hasText(customFocusContext)) {
+            String prev = StringUtils.hasText(session.getResumeSummary()) ? session.getResumeSummary() + "；" : "";
+            session.setResumeSummary(prev + customFocusContext);
+        }
+
         sessionMapper.insert(session);
 
-        // 生成第 1 轮开篇题目：严格为【环节一·自我介绍】
-        String question = questionEngine.generateSelfIntroQuestion(session);
+        // 生成第 1 轮开篇题目：若指定专项突击则点题开场，否则严格为【环节一·自我介绍】
+        String question = StringUtils.hasText(firstCustomQuestion)
+                ? firstCustomQuestion
+                : questionEngine.generateSelfIntroQuestion(session);
 
         InterviewTurn turn1 = new InterviewTurn();
         turn1.setSessionId(session.getId());
@@ -636,6 +686,14 @@ public class InterviewServiceImpl implements IInterviewService {
 
     @Override
     public Map<String, Object> chatWithTaffy(TaffyChatRequest request) {
+        if (aiHelper != null) {
+            try {
+                Long uid = SecurityUtils.getUserId();
+                if (uid != null && uid > 0) aiHelper.checkAndConsumeQuota(uid, "ai_chat");
+            } catch (ServiceException se) {
+                throw se;
+            } catch (Exception ignored) {}
+        }
         if (request.getSessionId() != null) {
             InterviewSession session = sessionMapper.selectById(request.getSessionId());
             if (session != null) {

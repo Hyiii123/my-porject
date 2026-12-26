@@ -20,6 +20,7 @@
             <span class="btCont">
               <span class="bt bt-grey1" v-if="isOrderPay(item) && isOrderEvaluated(item.id)">已评价</span>
               <span class="bt" v-else-if="isOrderPay(item)" @click="openEvaluateDialog(item)">评价课程</span>
+              <span class="bt bt-grey1" v-if="isOrderPay(item)" @click="openInvoiceDialog(item)">申请发票</span>
               <span @click="() => $router.push({path: 'myOrderDetails',query: {id:item.id}})" class="bt bt-grey1">查看订单</span>
               <span v-if="item.status == 1 " @click="cancelOrderHandle(item)" class="bt bt-grey">取消订单</span>
               <span v-if="item.status == 1 " @click="() => $router.push({path: '/pay/payment',query: {orderId:item.id}})" class="bt">去支付</span>
@@ -85,6 +86,31 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 电子发票申请弹窗 -->
+    <el-dialog v-model="invoiceDialogVisible" title="申请电子发票" width="460px" destroy-on-close>
+      <el-form label-width="90px">
+        <el-form-item label="抬头类型">
+          <el-radio-group v-model="invoiceForm.titleType">
+            <el-radio label="personal">个人</el-radio>
+            <el-radio label="company">企业</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="发票抬头" required>
+          <el-input v-model="invoiceForm.invoiceTitle" placeholder="个人姓名或企业全称" />
+        </el-form-item>
+        <el-form-item v-if="invoiceForm.titleType === 'company'" label="纳税人识别号">
+          <el-input v-model="invoiceForm.taxNo" placeholder="18位统一社会信用代码" />
+        </el-form-item>
+        <el-form-item label="接收邮箱" required>
+          <el-input v-model="invoiceForm.email" placeholder="开具后推送至此邮箱" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="invoiceDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="invoiceSubmitting" @click="submitInvoiceApply">提交开票申请</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 <script setup>
@@ -94,6 +120,7 @@ import { onMounted, ref, reactive } from "vue";
 import { ElMessage } from "element-plus";
 import { getOrderListes, cancelOrder, delOrder } from "@/api/order.js";
 import { addNotes } from "@/api/notes.js";
+import { submitCourseReview, applyInvoice } from "@/api/growth.js";
 import { useRoute } from "vue-router";
 import { dataCacheStore } from "@/store"
 import {amountConversion} from "@/utils/tool.js"
@@ -155,6 +182,31 @@ const isOrderPay = (item) => {
 
 const evaluateDialogVisible = ref(false);
 const submittingEval = ref(false);
+const invoiceDialogVisible = ref(false);
+const invoiceSubmitting = ref(false);
+const invoiceForm = reactive({ orderId: null, titleType: 'personal', invoiceTitle: '', taxNo: '', email: '' });
+
+const openInvoiceDialog = (item) => {
+  invoiceForm.orderId = item.id;
+  invoiceForm.titleType = 'personal';
+  invoiceForm.invoiceTitle = '';
+  invoiceForm.taxNo = '';
+  invoiceForm.email = '';
+  invoiceDialogVisible.value = true;
+};
+
+const submitInvoiceApply = async () => {
+  invoiceSubmitting.value = true;
+  try {
+    const res = await applyInvoice({ ...invoiceForm });
+    if (res?.code === 200) {
+      ElMessage.success(res.msg || '开票申请已提交');
+      invoiceDialogVisible.value = false;
+    }
+  } finally {
+    invoiceSubmitting.value = false;
+  }
+};
 const currentOrderItem = ref(null);
 const evaluatingCourse = ref(null);
 
@@ -193,13 +245,18 @@ const submitCourseEvaluation = async () => {
     const tagText = evaluateForm.selectedTags.length > 0 ? ` [${evaluateForm.selectedTags.join(' / ')}]` : '';
     const noteContent = `【评分：${evaluateForm.score}星】${tagText}\n${evaluateForm.content ? evaluateForm.content.trim() : '课程内容丰富，干货满满，收获很大！'}`;
 
-    // 真实持久化到后台课程评价与学习心得数据库 (edu_note)
+    // 真实持久化到后台课程评价与学习心得数据库 (edu_note + edu_course_review)
     if (cId) {
       await addNotes({
         courseId: cId,
         title: `【课程评价】${cName}`,
         content: noteContent
       }).catch((e) => console.debug('评价持久化到笔记同步记录:', e));
+      await submitCourseReview({
+        courseId: cId,
+        rating: evaluateForm.score,
+        content: evaluateForm.content ? evaluateForm.content.trim() : '课程内容丰富，干货满满，收获很大！'
+      }).catch(() => {});
     }
 
     if (currentOrderItem.value?.id) {

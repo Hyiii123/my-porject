@@ -10,6 +10,7 @@
         </p>
       </div>
       <div class="head-actions">
+        <button type="button" class="ghost-btn" @click="router.push('/personal/main/mistakeBook')">错题与闪卡</button>
         <button type="button" class="ghost-btn" @click="router.push('/questionBank/index')">去刷面试题</button>
         <button type="button" class="ghost-btn" @click="router.push('/interviewExp/index')">去看面经</button>
         <button type="button" class="primary-btn" :disabled="loadingAll" @click="refreshAll">
