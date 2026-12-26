@@ -32,6 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/question-bank")
 public class QuestionBankController extends BaseController {
 
+    private static final Set<String> EXCLUDED_CATEGORIES = Set.of(
+            "课程学习", "账号与登录", "订单支付", "优惠活动", "在线实训与实验",
+            "客服服务", "订单售后", "技术答疑与导师", "就业与认证", "发票与财税"
+    );
+
     private static final List<GroupDef> GROUPS = List.of(
             new GroupDef("java", "Java 与 JVM", "核心基础、并发集合、JUC、JVM 原理与调优", List.of(
                     "Java核心与并发", "JVM虚拟机与调优", "Java与后端开发"
@@ -62,10 +67,6 @@ public class QuestionBankController extends BaseController {
             )),
             new GroupDef("qa", "测试与质量保障", "自动化测试、性能压测与质量体系", List.of(
                     "自动化测试与质量"
-            )),
-            new GroupDef("platform", "平台与学习指南", "账号、课程、订单、实训与认证 FAQ", List.of(
-                    "课程学习", "账号与登录", "订单支付", "优惠活动", "在线实训与实验",
-                    "客服服务", "订单售后", "技术答疑与导师", "就业与认证", "发票与财税"
             ))
     );
 
@@ -122,6 +123,9 @@ public class QuestionBankController extends BaseController {
                 continue;
             }
             String cat = String.valueOf(catObj).trim();
+            if (EXCLUDED_CATEGORIES.contains(cat)) {
+                continue;
+            }
             long cnt = ((Number) cntObj).longValue();
             countByCategory.put(cat, cnt);
             total += cnt;
@@ -219,9 +223,15 @@ public class QuestionBankController extends BaseController {
                 CustomerKnowledge::getUpdateTime
         );
         wrapper.eq(CustomerKnowledge::getStatus, 1)
-                .eq(CustomerKnowledge::getDelFlag, 0);
+                .eq(CustomerKnowledge::getDelFlag, 0)
+                .notIn(CustomerKnowledge::getCategory, EXCLUDED_CATEGORIES);
 
         if (!cat.isEmpty()) {
+            if (EXCLUDED_CATEGORIES.contains(cat)) {
+                Page<CustomerKnowledge> empty = new Page<>(safePage, safeSize, 0);
+                empty.setRecords(Collections.emptyList());
+                return toTableDataInfo(empty);
+            }
             wrapper.eq(CustomerKnowledge::getCategory, cat);
         } else if (!gKey.isEmpty() && !"all".equalsIgnoreCase(gKey)) {
             if ("other".equalsIgnoreCase(gKey)) {
@@ -265,7 +275,8 @@ public class QuestionBankController extends BaseController {
                 CustomerKnowledge::getUpdateTime
         ).eq(CustomerKnowledge::getId, id)
                 .eq(CustomerKnowledge::getStatus, 1)
-                .eq(CustomerKnowledge::getDelFlag, 0);
+                .eq(CustomerKnowledge::getDelFlag, 0)
+                .notIn(CustomerKnowledge::getCategory, EXCLUDED_CATEGORIES);
         CustomerKnowledge item = knowledgeMapper.selectOne(wrapper);
         if (item == null) {
             return AjaxResult.error("题目不存在或已下架");

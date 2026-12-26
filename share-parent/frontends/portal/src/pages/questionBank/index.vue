@@ -12,7 +12,7 @@
           <div class="qb-hero-copy">
             <h1 class="qb-title">面试题库 · <span class="accent">全量分类精析</span></h1>
             <p class="qb-desc">
-              完整收录平台知识库全部 {{ formatNum(meta.total) }} 道技术问答与平台指南，按 {{ meta.groups.length }} 大技术域、{{ meta.categoryCount }} 个细分分类归档，支持关键词直达答案与一键模拟实战。
+              完整收录平台知识库全部 {{ formatNum(meta.total) }} 道技术面试题，按 {{ meta.groups.length }} 大技术域、{{ meta.categoryCount }} 个细分分类归档，支持关键词直达答案与一键模拟实战。
             </p>
             <div class="qb-search-bar">
               <el-input
