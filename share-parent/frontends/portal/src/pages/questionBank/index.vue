@@ -122,6 +122,9 @@
               <template v-if="loading">加载中…</template>
               <template v-else>共匹配 <strong>{{ formatNum(total) }}</strong> 题</template>
             </span>
+            <button type="button" class="expand-all-btn" @click="router.push('/personal/main/myMastery')">
+              复习曲线
+            </button>
             <button type="button" class="expand-all-btn" @click="toggleExpandPage">
               {{ allPageExpanded ? '收起本页答案' : '展开本页答案' }}
             </button>
@@ -159,6 +162,18 @@
                 <span class="q-toggle-label">{{ expandedIds.has(item.id) ? '收起' : '看解析' }}</span>
               </div>
             </button>
+
+            <div class="q-card-tag-strip">
+              <MasteryTagBar
+                target-type="question"
+                :target-id="item.id"
+                :title="item.question"
+                :category="item.category"
+                :record="masteryMap[String(item.id)]"
+                compact
+                @updated="onMasteryUpdated"
+              />
+            </div>
 
             <div v-if="expandedIds.has(item.id)" class="q-answer-panel">
               <div class="answer-label">参考解析</div>
@@ -199,6 +214,8 @@ import { useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getQuestionBankCategories, getQuestionBankList } from '@/api/interviewBank.js'
+import { getMasteryMap } from '@/api/studyMastery.js'
+import MasteryTagBar from '@/components/MasteryTagBar.vue'
 
 const router = useRouter()
 
@@ -218,6 +235,22 @@ const total = ref(0)
 const list = ref([])
 const loading = ref(false)
 const expandedIds = ref(new Set())
+const masteryMap = reactive({})
+
+const loadMasteryForPage = async (rows) => {
+  const token = sessionStorage.getItem('token')
+  if (!token || !Array.isArray(rows) || !rows.length) return
+  try {
+    const res = await getMasteryMap('question', rows.map(r => r.id))
+    if (res && res.code === 200 && res.data) {
+      Object.assign(masteryMap, res.data)
+    }
+  } catch (e) {}
+}
+
+const onMasteryUpdated = ({ targetId, record }) => {
+  masteryMap[String(targetId)] = record
+}
 
 const formatNum = (n) => Number(n || 0).toLocaleString('zh-CN')
 
@@ -276,6 +309,7 @@ const loadList = async () => {
       const next = new Set()
       if (list.value.length > 0) next.add(list.value[0].id)
       expandedIds.value = next
+      loadMasteryForPage(list.value)
     } else {
       list.value = []
       total.value = 0
@@ -843,6 +877,10 @@ onMounted(() => {
     flex-shrink: 0;
     margin-top: 2px;
   }
+}
+
+.q-card-tag-strip {
+  padding: 0 20px 12px;
 }
 
 .q-answer-panel {

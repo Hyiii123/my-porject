@@ -128,14 +128,19 @@
       <!-- 结果统计 -->
       <div class="exp-toolbar">
         <span>共匹配 <strong>{{ total }}</strong> 位真实候选人的 2026 年面经（按发布时间倒序）</span>
-        <button
-          v-if="activeSubTrack || activeCompany || appliedKeyword"
-          type="button"
-          class="clear-btn"
-          @click="resetAll"
-        >
-          清除筛选
-        </button>
+        <div class="toolbar-actions">
+          <button
+            v-if="activeSubTrack || activeCompany || appliedKeyword"
+            type="button"
+            class="clear-btn"
+            @click="resetAll"
+          >
+            清除筛选
+          </button>
+          <button type="button" class="curve-link-btn" @click="router.push('/personal/main/myMastery')">
+            查看我的艾宾浩斯曲线 →
+          </button>
+        </div>
       </div>
 
       <!-- 卡片网格 -->
@@ -180,6 +185,18 @@
 
           <div v-if="(item.questions || []).length > 4" class="more-q-hint">
             还有 {{ item.questions.length - 4 }} 道追问，点击查看全部 →
+          </div>
+
+          <div class="card-mastery-row">
+            <MasteryTagBar
+              target-type="experience"
+              :target-id="item.id"
+              :title="item.title"
+              :category="formatExpCategory(item)"
+              :record="masteryMap[String(item.id)]"
+              compact
+              @updated="onMasteryUpdated"
+            />
           </div>
 
           <footer class="card-foot">
@@ -254,6 +271,17 @@
               {{ activeItem.sourcePlatform }}原帖直达 ↗
             </a>
           </div>
+          <div class="drawer-mastery-box">
+            <div class="dm-label">掌握度标记与历史时间</div>
+            <MasteryTagBar
+              target-type="experience"
+              :target-id="activeItem.id"
+              :title="activeItem.title"
+              :category="formatExpCategory(activeItem)"
+              :record="masteryMap[String(activeItem.id)]"
+              @updated="onMasteryUpdated"
+            />
+          </div>
         </div>
 
         <section class="drawer-section">
@@ -280,9 +308,14 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getInterviewExperienceStats, getInterviewExperienceList } from '@/api/interviewBank.js'
+import { getMasteryMap } from '@/api/studyMastery.js'
+import MasteryTagBar from '@/components/MasteryTagBar.vue'
+
+const router = useRouter()
 
 const stats = reactive({
   total: 0,
@@ -306,6 +339,29 @@ const loading = ref(false)
 
 const drawerVisible = ref(false)
 const activeItem = ref(null)
+const masteryMap = reactive({})
+
+const formatExpCategory = (item) => {
+  if (!item) return ''
+  const dirLabel = item.direction === 'csharp' ? 'C#' : 'Java'
+  const base = `${dirLabel}${item.subTrack ? ' · ' + item.subTrack : ''}`
+  return item.company && item.company !== '未标注公司' ? `${item.company} · ${base}` : base
+}
+
+const loadMasteryForPage = async (rows) => {
+  const token = sessionStorage.getItem('token')
+  if (!token || !Array.isArray(rows) || !rows.length) return
+  try {
+    const res = await getMasteryMap('experience', rows.map(r => r.id))
+    if (res && res.code === 200 && res.data) {
+      Object.assign(masteryMap, res.data)
+    }
+  } catch (e) {}
+}
+
+const onMasteryUpdated = ({ targetId, record }) => {
+  masteryMap[String(targetId)] = record
+}
 
 const loadStats = async () => {
   try {
@@ -340,6 +396,7 @@ const loadList = async () => {
     if (res && res.code === 200) {
       list.value = Array.isArray(res.rows) ? res.rows : []
       total.value = Number(res.total || 0)
+      loadMasteryForPage(list.value)
     } else {
       list.value = []
       total.value = 0
@@ -670,6 +727,45 @@ onMounted(() => {
     font-size: 12.5px;
     cursor: pointer;
     font-weight: 600;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .curve-link-btn {
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(36, 91, 99, 0.25);
+    background: rgba(36, 91, 99, 0.08);
+    color: var(--accent, #245B63);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(36, 91, 99, 0.14);
+    }
+  }
+}
+
+.card-mastery-row {
+  padding-top: 8px;
+  padding-bottom: 10px;
+}
+
+.drawer-mastery-box {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(29, 35, 42, 0.12);
+
+  .dm-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #525E69;
+    margin-bottom: 8px;
   }
 }
 

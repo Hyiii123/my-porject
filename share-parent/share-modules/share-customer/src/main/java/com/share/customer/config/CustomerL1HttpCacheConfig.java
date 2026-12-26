@@ -42,18 +42,24 @@ public class CustomerL1HttpCacheConfig implements WebMvcConfigurer {
             return null;
         }
         String uri = request.getRequestURI();
-        if (uri == null || uri.contains("/stream")) {
+        if (uri == null || uri.contains("/stream") || uri.contains("/mastery") || uri.contains("/recordings")) {
             return null;
         }
         String query = request.getQueryString();
         String key = uri + (query != null ? "?" + query : "");
-        if (uri.contains("/my") || uri.contains("/me") || uri.contains("/resume")) {
+        // 仅公开无态接口共享缓存；其余请求默认按登录用户隔离缓存键，杜绝跨用户数据泄漏
+        boolean isPublicShared = uri.startsWith("/faq/public")
+                || uri.startsWith("/question-bank/")
+                || uri.startsWith("/interview-experience/");
+        if (!isPublicShared) {
             String uid = request.getHeader("user_id");
             String auth = request.getHeader("Authorization");
-            if (uid != null) {
+            if (uid != null && !uid.isBlank()) {
                 key += ":u=" + uid;
-            } else if (auth != null) {
-                key += ":auth=" + (auth.length() > 20 ? auth.substring(auth.length() - 20) : auth);
+            } else if (auth != null && !auth.isBlank()) {
+                key += ":auth=" + (auth.length() > 24 ? auth.substring(auth.length() - 24) : auth);
+            } else {
+                return null;
             }
         }
         return key;

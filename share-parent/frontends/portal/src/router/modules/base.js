@@ -263,6 +263,12 @@ export default [
             meta: { title: '我的面试', active: 'myInterview', icon: '&#xe615;' },
           },
           {
+            path: 'myMastery',
+            name: 'myMastery',
+            component: () => import('@/pages/personal/myMastery.vue'),
+            meta: { title: '复习曲线', active: 'myMastery', icon: '&#xe610;' },
+          },
+          {
             path: 'mySet',
             name: 'mySet',
             component: () => import('@/pages/personal/mySet.vue'),
