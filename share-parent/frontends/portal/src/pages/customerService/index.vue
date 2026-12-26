@@ -1680,10 +1680,10 @@ onBeforeUnmount(() => {
 
 /* 1. 左侧长方形框架可折叠菜单栏 */
 .history-sidebar {
-  background: #fff;
-  border: 1px solid #edf0f6;
-  border-radius: 12px;
-  box-shadow: 0 5px 20px rgba(45, 58, 93, 0.04);
+  background: #FCFCFA;
+  border: 1px solid #E4E2DC;
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(29, 35, 42, 0.04);
   overflow: hidden;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -1763,8 +1763,8 @@ onBeforeUnmount(() => {
 
     &.active {
       color: #245B63;
-      background: #fff;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+      background: #FCFCFA;
+      box-shadow: 0 2px 6px rgba(29, 35, 42, 0.05);
       font-weight: 600;
     }
   }
@@ -2216,10 +2216,10 @@ onBeforeUnmount(() => {
 
 .sidebar-card {
   padding: 20px;
-  background: #fff;
-  border: 1px solid #edf0f6;
-  border-radius: 8px;
-  box-shadow: 0 5px 20px rgba(45, 58, 93, 0.04);
+  background: #FCFCFA;
+  border: 1px solid #E4E2DC;
+  border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(29, 35, 42, 0.04);
 }
 
 .service-intro-card {
@@ -2242,7 +2242,7 @@ onBeforeUnmount(() => {
 }
 
 .service-intro-card h2 {
-  color: #27304a;
+  color: #1D232A;
   font-size: 16px;
 }
 
@@ -2262,7 +2262,7 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 1px;
   margin: 4px 0 2px;
-  background: #f0f2f7;
+  background: #E7E4DC;
 }
 
 .service-feature {
@@ -2332,17 +2332,18 @@ onBeforeUnmount(() => {
 .faq-categories button {
   flex: 0 0 auto;
   padding: 5px 10px;
-  color: #8b94aa;
+  color: #5B6470;
   font-size: 12px;
-  background: #f6f7fb;
-  border: 0;
+  background: #ECEAE3;
+  border: 1px solid #E2DFD7;
   border-radius: 8px;
   cursor: pointer;
 }
 
 .faq-categories button.active {
   color: #245B63;
-  background: #E6EFEF;
+  background: #E2ECEA;
+  border-color: #B8CCCE;
 }
 
 .faq-list {
@@ -2357,11 +2358,11 @@ onBeforeUnmount(() => {
   gap: 8px;
   width: 100%;
   padding: 11px 0;
-  color: #556079;
+  color: #3A444F;
   text-align: left;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid #f1f3f7;
+  border-bottom: 1px solid #EAE7DF;
   cursor: pointer;
 }
 
@@ -2401,7 +2402,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 12px;
   background: linear-gradient(135deg, #F4F3EF, #FCFCFA);
-  border-color: #e8eaff;
+  border-color: #DCE3E1;
 }
 
 .help-icon {
@@ -2412,7 +2413,7 @@ onBeforeUnmount(() => {
   width: 34px;
   height: 34px;
   color: #245B63;
-  background: #e7e9ff;
+  background: #E2ECEA;
   border-radius: 10px;
 }
 
@@ -2428,10 +2429,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 720px;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #edf0f6;
-  border-radius: 8px;
-  box-shadow: 0 7px 26px rgba(45, 58, 93, 0.06);
+  background: #FCFCFA;
+  border: 1px solid #E4E2DC;
+  border-radius: 14px;
+  box-shadow: 0 8px 26px rgba(29, 35, 42, 0.05);
 }
 
 .chat-panel-header {
@@ -2439,7 +2440,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 19px 24px;
-  border-bottom: 1px solid #eff1f5;
+  background: #FCFCFA;
+  border-bottom: 1px solid #E7E4DC;
 }
 
 .chat-title {
@@ -2460,7 +2462,7 @@ onBeforeUnmount(() => {
 }
 
 .chat-title h2 {
-  color: #27304a;
+  color: #1D232A;
   font-size: 17px;
 }
 
@@ -2485,7 +2487,7 @@ onBeforeUnmount(() => {
 
 .new-session-button:hover {
   color: #245B63;
-  background: #f3f4ff;
+  background: #E6EFEF;
 }
 
 .chat-messages {
@@ -2494,16 +2496,16 @@ onBeforeUnmount(() => {
   max-height: 470px;
   overflow-y: auto;
   padding: 20px 24px 12px;
-  background: #fafbfe;
+  background: #F4F3EF;
 }
 
 .conversation-date {
   width: fit-content;
   margin: 0 auto 20px;
   padding: 4px 11px;
-  color: #a2a9ba;
+  color: #6C7582;
   font-size: 11px;
-  background: #f0f2f7;
+  background: #E8E5DC;
   border-radius: 12px;
 }
 
@@ -2561,15 +2563,15 @@ onBeforeUnmount(() => {
 
 .message-bubble {
   padding: 12px 16px;
-  color: #3A444F;
+  color: #2B343C;
   font-size: 14px;
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
-  background: #fff;
-  border: 1px solid #edf0f5;
+  background: #FCFCFA;
+  border: 1px solid #E2DFD7;
   border-radius: 4px 13px 13px 13px;
-  box-shadow: 0 2px 7px rgba(45, 58, 93, 0.03);
+  box-shadow: 0 2px 8px rgba(29, 35, 42, 0.035);
 }
 
 .bubble-text {
@@ -3028,7 +3030,8 @@ onBeforeUnmount(() => {
 
 .quick-questions {
   padding: 13px 24px 15px;
-  border-top: 1px solid #eff1f5;
+  background: #FCFCFA;
+  border-top: 1px solid #E7E4DC;
 }
 
 .quick-title {
@@ -3054,8 +3057,8 @@ onBeforeUnmount(() => {
   padding: 6px 11px;
   color: #245B63;
   font-size: 12px;
-  background: #f2f3ff;
-  border: 1px solid #e8eaff;
+  background: #ECEAE3;
+  border: 1px solid #DFDCD3;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -3073,7 +3076,8 @@ onBeforeUnmount(() => {
   gap: 16px;
   min-height: 62px;
   padding: 10px 24px;
-  border-top: 1px solid #eff1f5;
+  background: #FCFCFA;
+  border-top: 1px solid #E7E4DC;
 }
 
 .action-state {
@@ -3142,12 +3146,14 @@ onBeforeUnmount(() => {
 .chat-input-area {
   position: relative;
   padding: 16px 24px 20px;
-  border-top: 1px solid #eff1f5;
+  background: #FCFCFA;
+  border-top: 1px solid #E7E4DC;
 }
 
 .message-input :deep(.el-input__wrapper) {
   min-height: 42px;
-  box-shadow: 0 0 0 1px #e3e7ef inset;
+  background: #F4F3EF;
+  box-shadow: 0 0 0 1px #DDD9CE inset;
 }
 
 .message-input :deep(.el-input-group__append) {
