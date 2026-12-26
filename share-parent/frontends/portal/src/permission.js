@@ -14,7 +14,7 @@ NProgress.configure({ showSpinner: false });
 
 const { whiteListRouters } = permissionStore;
 
-const PUBLIC_PATHS = ['/', '/login', '/main', '/search', '/classList', '/details', '/customer-service', '/points', '/result', '/askDetails', '/interview', '/questionBank', '/interviewExp', '/oj', '/verify'];
+const PUBLIC_PATHS = ['/', '/login', '/main', '/search', '/classList', '/details', '/customer-service', '/points', '/result', '/ask', '/askDetails', '/interview', '/questionBank', '/interviewExp', '/oj', '/verify'];
 const isPublicRoute = (path) => PUBLIC_PATHS.some((p) => path === p || path.startsWith(p === '/' ? '///' : p + '/'));
 
 // 登录状态效验

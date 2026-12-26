@@ -61,7 +61,7 @@
           </div>
 
           <!-- 排行列表 -->
-          <div class="rank-list">
+          <div class="rank-list" v-if="rankList.length > 0">
             <div v-for="(user, index) in rankList" :key="user.userId" class="rank-item">
               <div class="rank-number" :class="{ 'top-3': index < 3 }">{{ index + 4 }}</div>
               <div class="user-avatar">
@@ -73,6 +73,7 @@
               <div class="user-points">{{ user.totalPoints }}</div>
             </div>
           </div>
+          <el-empty v-if="topThree.length === 0 && rankList.length === 0" description="暂无排行榜数据，登录后每日签到即可上榜" :image-size="72" />
         </el-card>
       </div>
 
@@ -164,6 +165,10 @@ const normalizeRank = (item = {}) => ({
 })
 
 const loadRanking = async () => {
+  if (!sessionStorage.getItem('token')) {
+    rankData.value = []
+    return
+  }
   try {
     const response = await getSeasons({ season: rankType.value === 'total' ? 0 : rankType.value, pageNo: 1, pageSize: 50 })
     if (response?.code !== 200) throw new Error(response?.msg || '积分排行加载失败')
@@ -176,6 +181,13 @@ const loadRanking = async () => {
 }
 
 const loadPoints = async () => {
+  if (!sessionStorage.getItem('token')) {
+    myPoints.value = 0
+    todayPoints.value = 0
+    todaySigned.value = false
+    continuousDays.value = 0
+    return
+  }
   try {
     const [todayResponse, signResponse] = await Promise.all([getTodayPoints(), getSignRecords()])
     if (todayResponse?.code === 200) {

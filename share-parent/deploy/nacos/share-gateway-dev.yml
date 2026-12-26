@@ -146,6 +146,7 @@ security:
       - /cs/courses/statistics
       - /cs/courses/stats
       - /cs/courses/portal
+      - /ss/courses/portal
       - /cs/courses/ranking/**
       - /cs/courses/recommendations/**
       - /cs/courses/recommend/**

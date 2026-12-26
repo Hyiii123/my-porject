@@ -325,7 +325,7 @@ const loadCourse = async () => {
       getAskList({ courseId, pageNo: 1, pageSize: 20 }),
       getAllNotes({ courseId, pageNo: 1, pageSize: 20 }),
       getServiceFaqs({ pageNo: 1, pageSize: 6 }),
-      getRecommendClassList('home'),
+      sessionStorage.getItem('token') ? getRecommendClassList('home') : Promise.resolve(null),
       sessionStorage.getItem('token') ? getCourseLearning(courseId) : Promise.resolve(null)
     ])
 
@@ -388,7 +388,7 @@ const loadCourse = async () => {
     if (noteResponse.status === 'fulfilled' && noteResponse.value?.code === 200) {
       const data = noteResponse.value.data || {}
       const rows = Array.isArray(data) ? data : (data.list || data.rows || [])
-      replaceReactive(notes, rows.map(note => ({ section: note.sectionName || note.title || '学习笔记', content: note.content || '', time: note.createTime || '' })))
+      replaceReactive(notes, rows.map(note => ({ section: note.sectionName || note.title || '学习笔记', content: note.content || '', time: String(note.createTime || '').replace('T', ' ').slice(0, 19) })))
     }
 
     if (faqResponse.status === 'fulfilled' && faqResponse.value?.code === 200) {
@@ -467,7 +467,7 @@ onMounted(loadCourse)
   display: flex;
   gap: 20px;
   margin-bottom: 16px;
-  color: #6C7582;
+  color: rgba(255, 255, 255, 0.88);
   font-size: 13px;
 }
 
@@ -514,7 +514,7 @@ onMounted(loadCourse)
 
 .original-price {
   font-size: 15px;
-  color: #5B6470;
+  color: rgba(255, 255, 255, 0.68);
   text-decoration: line-through;
 }
 
