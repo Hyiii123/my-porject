@@ -14,6 +14,21 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-26 12:03:00 - 上线「面试题库」（全量 10,000 题分类精析）与「2026 面试经验」（牛客网 Java 98 人 / C# 98 人真题档案）双公开模块
+
+* **演进主题**：在学员端顶部悬浮胶囊导航栏新增免登录公开模块 **「面试题」**（全量透出 `cs_knowledge` 知识库 `10,000` 题并按 `10` 大技术域 / `45` 细分分类归档）与 **「面试经验」**（采集牛客网 `2026` 年公开面经，按方向与作者严格去重，标明公司、岗位、轮次、日期与原帖直达出处）。
+* **核心成果**：
+  1. **数据表与真实面经入库（`V36__create_interview_experience_table.sql`）**：
+     - 新增 `zhiwen_customer.cs_interview_experience` 表（`uk_dir_author` 唯一索引严格按 `(direction, author_id)` 去重）；
+     - 严格遵循合规原则仅使用牛客网公开搜索 JSON 接口（跳过需验证页面、过滤推广/非技术/吐槽贴、清理误识别公司标签），入库 **Java 98 位独立作者**（`2026-06-26..2026-12-25`）与 **C# / .NET / Unity 98 位独立作者**（`2026-01-06..2026-12-11`），合计 **196 份 2026 年真实面经**。
+  2. **免登录公开接口与网关热放行（`share-customer` + Nacos）**：
+     - 新增 `QuestionBankController`（`/question-bank/categories`、`/list`、`/{id}`）覆盖全部 `10,000` 题与 `45` 个原分类（未知分类动态归入「其他分类」），配 Caffeine L1 缓存；
+     - 新增 `InterviewExperienceController`（`/interview-experience/stats`、`/list`、`/{id}`），支持方向、细分赛道、热门公司与关键词多维筛选；
+     - 在线上 Nacos `share-gateway-dev.yml` 与本地基线同步新增 `/customer/question-bank/**` 与 `/customer/interview-experience/**` 免登录白名单，热生效无需重启网关。
+  3. **学员端「宣纸柔白 × 深松石青」新页面与导航升级（`portal`）**：
+     - 升级 `Header.vue` 支持 7 项单行无换行悬浮胶囊导航，更新 `permission.js` `PUBLIC_PATHS` 放行 `/questionBank` 与 `/interviewExp`；
+     - 新增 `questionBank/index.vue` 与 `interviewExp/index.vue`（含置顶 `el-drawer` 抽屉、一键复制与牛客网原帖外链），1440×900 浏览器实机验收零报错、零 4xx/5xx、抽屉关闭按钮无遮挡（`index.06920e7a.js`）。
+
 ### 2026-12-26 11:22:00 - 面试永久录音归档系统与个人中心「我的面试」全链路交付（含 HTTP 206 流式回放、宿主机持久化卷与 IDOR 鉴权）
 
 * **演进主题**：为智问学伴 AI 模拟面试模块补齐服务器级**永久录音归档**与个人中心**「我的面试」档案库**，同时修复考场外放回声误触打断（`audioEnergy > 16`）与 `speechSynthesis` 同 tick 吞音导致的考官无声缺陷。

@@ -1,0 +1,26 @@
+-- V36: 面试经验真题档案表（收录牛客网等公开来源 2026 年 Java / C# 真实面经，按方向+作者去重）
+CREATE TABLE IF NOT EXISTS `cs_interview_experience` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `direction` VARCHAR(16) NOT NULL COMMENT '技术方向：java / csharp',
+  `sub_track` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '细分方向（如 Java后端 / C#/.NET后端 / Unity客户端 / 上位机WPF）',
+  `title` VARCHAR(255) NOT NULL COMMENT '面经标题',
+  `company` VARCHAR(128) NOT NULL DEFAULT '未标注公司' COMMENT '面试公司',
+  `position` VARCHAR(128) NOT NULL DEFAULT '研发工程师' COMMENT '面试岗位',
+  `round_stage` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '面试轮次/性质（一面/二面/实习/校招/社招）',
+  `author_name` VARCHAR(128) NOT NULL DEFAULT '匿名同学' COMMENT '原作者昵称',
+  `author_id` VARCHAR(64) NOT NULL COMMENT '来源平台作者唯一ID（用于按人去重）',
+  `publish_date` DATE NOT NULL COMMENT '原帖发布日期',
+  `source_platform` VARCHAR(32) NOT NULL DEFAULT '牛客网' COMMENT '出处平台',
+  `source_url` VARCHAR(512) NOT NULL COMMENT '原帖直达链接',
+  `source_id` VARCHAR(64) NOT NULL COMMENT '原帖唯一ID',
+  `questions_json` TEXT NOT NULL COMMENT '提取出的面试题 JSON 数组',
+  `summary` TEXT COMMENT '原帖摘要（纯文本，去 HTML）',
+  `view_count` INT NOT NULL DEFAULT 0 COMMENT '原帖浏览数',
+  `like_count` INT NOT NULL DEFAULT 0 COMMENT '原帖点赞数',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_dir_author` (`direction`, `author_id`),
+  KEY `idx_dir_date` (`direction`, `publish_date`),
+  KEY `idx_company` (`company`),
+  KEY `idx_sub_track` (`sub_track`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公开真实面试经验档案表';

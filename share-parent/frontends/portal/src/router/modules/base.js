@@ -130,6 +130,36 @@ export default [
     ],
   },
   {
+    path: '/questionBank',
+    component: Layout,
+    name: 'questionBank',
+    redirect: '/questionBank/index',
+    meta: { title: '面试题' },
+    children: [
+      {
+        path: 'index',
+        name: 'questionBankIndex',
+        component: () => import('@/pages/questionBank/index.vue'),
+        meta: { title: '面试题库' },
+      }
+    ],
+  },
+  {
+    path: '/interviewExp',
+    component: Layout,
+    name: 'interviewExp',
+    redirect: '/interviewExp/index',
+    meta: { title: '面试经验' },
+    children: [
+      {
+        path: 'index',
+        name: 'interviewExpIndex',
+        component: () => import('@/pages/interviewExp/index.vue'),
+        meta: { title: '面试经验' },
+      }
+    ],
+  },
+  {
     path: '/personal',
     component: Layout,
     name: 'personal',

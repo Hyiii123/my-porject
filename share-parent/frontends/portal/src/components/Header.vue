@@ -26,7 +26,13 @@
         <router-link to="/ask/index" :class="{ active: route.path.startsWith('/ask') }">
           问答社区
         </router-link>
-        <router-link :to="{ name: 'interviewIndex' }" :class="{ active: route.path.startsWith('/interview') }">
+        <router-link to="/questionBank/index" :class="{ active: route.path.startsWith('/questionBank') }">
+          面试题
+        </router-link>
+        <router-link to="/interviewExp/index" :class="{ active: route.path.startsWith('/interviewExp') }">
+          面试经验
+        </router-link>
+        <router-link :to="{ name: 'interviewIndex' }" :class="{ active: route.path.startsWith('/interview') && !route.path.startsWith('/interviewExp') }">
           全真考场
         </router-link>
         <router-link :to="{ name: 'customerServiceIndex' }" :class="{ active: route.path.startsWith('/customer-service') }">
@@ -314,7 +320,7 @@ onUnmounted(() => {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
   height: 56px;
   border-radius: 999px;
   background: rgba(252, 252, 250, 0.96);
@@ -384,11 +390,11 @@ onUnmounted(() => {
   a {
     position: relative;
     z-index: 1;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--ink-muted);
     text-decoration: none;
-    padding: 7px 14px;
+    padding: 6px 11px;
     border-radius: 999px;
     transition: color 0.2s ease;
     white-space: nowrap;
@@ -405,7 +411,8 @@ onUnmounted(() => {
 }
 
 .home-nav-search {
-  width: 196px;
+  width: 170px;
+  flex-shrink: 0;
   .nav-search-input {
     :deep(.el-input__wrapper) {
       background: var(--bg);
@@ -597,12 +604,27 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 1024px) {
-  .home-menu {
-    gap: 14px;
+@media (max-width: 1200px) {
+  .home-menu a {
+    padding: 6px 8px;
+    font-size: 12.5px;
   }
   .home-nav-search {
-    width: 150px;
+    width: 136px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .home-menu {
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .home-menu::-webkit-scrollbar {
+    display: none;
+  }
+  .home-nav-search {
+    display: none;
   }
 }
 </style>

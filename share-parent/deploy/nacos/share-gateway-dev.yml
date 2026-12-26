@@ -165,6 +165,8 @@ security:
       - /ls/notes/*
       - /ls/replies/page
       - /customer/faq/public
+      - /customer/question-bank/**
+      - /customer/interview-experience/**
       - /code
       - /error
       - /favicon.ico
