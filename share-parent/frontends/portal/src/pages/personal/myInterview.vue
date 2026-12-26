@@ -137,6 +137,21 @@
             </button>
           </div>
           <div class="foot-right">
+            <el-dropdown
+              v-if="item.status === 2"
+              trigger="click"
+              @command="(cmd) => handleExportSessionReport(item, cmd)"
+            >
+              <button type="button" class="mi-btn-ghost mini" :disabled="exportingSessionId === String(item.id)">
+                {{ exportingSessionId === String(item.id) ? '导出中…' : '导出报告 ▾' }}
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="html">离线 HTML 报告（含雷达图）</el-dropdown-item>
+                  <el-dropdown-item command="md">Markdown 文档（.md）</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <button type="button" class="mi-btn-del" @click="handleDeleteSession(item)">删除</button>
             <button
               type="button"
@@ -221,12 +236,14 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getMyInterviews,
+  getInterviewDetail,
   deleteInterviewSession,
   getInterviewRecordings,
   deleteInterviewRecording,
   fetchInterviewRecordingBlob
 } from '@/api/interview.js'
 import { getPersonaByValue } from '@/utils/interviewPersonas.js'
+import { exportReportMarkdown, exportReportHtml } from '@/utils/interviewReportExport.js'
 
 const router = useRouter()
 const loading = ref(false)
@@ -238,6 +255,7 @@ const statusFilter = ref('all')
 const onlyWithRecordings = ref(false)
 
 const expandedSessionId = ref('')
+const exportingSessionId = ref('')
 const loadingRecMap = reactive({})
 const recListMap = reactive({})
 const audioUrlMap = reactive({})
@@ -418,6 +436,23 @@ const handleDeleteSession = async (session) => {
   } catch (e) {}
 }
 
+const handleExportSessionReport = async (item, cmd) => {
+  exportingSessionId.value = String(item.id)
+  try {
+    const res = await getInterviewDetail(item.id)
+    if (!res || res.code !== 200 || !res.data || !res.data.report) {
+      ElMessage.warning(res?.msg || '该场次暂无可导出的诊断报告')
+      return
+    }
+    const fn = cmd === 'md' ? exportReportMarkdown(res.data) : exportReportHtml(res.data)
+    ElMessage.success(`已导出报告：${fn}`)
+  } catch (err) {
+    ElMessage.error(err.message || '导出报告失败')
+  } finally {
+    exportingSessionId.value = ''
+  }
+}
+
 const handleOpenSession = (item) => {
   if (item.status === 2) {
     router.push({ name: 'interviewReport', params: { id: item.id } })
@@ -527,6 +562,11 @@ onBeforeUnmount(() => {
   font-weight: 500;
   cursor: pointer;
   &:hover { border-color: #245B63; color: #245B63; }
+  &.mini {
+    padding: 6px 11px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
 }
 
 .mi-kpi-grid {

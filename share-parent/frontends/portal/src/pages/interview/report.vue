@@ -6,9 +6,18 @@
         &larr; 返回模拟面试大厅
       </button>
       <div class="report-actions">
-        <button type="button" class="outline-btn" @click="handlePrint">
-          导出诊断报告
-        </button>
+        <el-dropdown trigger="click" @command="handleExportCommand">
+          <button type="button" class="outline-btn">
+            <span>导出报告 ▾</span>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="pdf">导出 PDF（打印级排版）</el-dropdown-item>
+              <el-dropdown-item command="html">导出离线 HTML 报告（含雷达图）</el-dropdown-item>
+              <el-dropdown-item command="md">导出 Markdown 文档（.md）</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <button type="button" class="primary-btn" @click="handleRestart">
           再来一场挑战
         </button>
@@ -274,6 +283,10 @@ import {
   deleteInterviewRecording,
   fetchInterviewRecordingBlob
 } from '@/api/interview.js'
+import {
+  exportReportMarkdown,
+  exportReportHtml
+} from '@/utils/interviewReportExport.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -601,8 +614,36 @@ const loadData = async () => {
   }
 }
 
-const handlePrint = () => {
+const handlePrint = async () => {
+  const allTurnNums = (sessionData.value?.turns || []).map(t => t.turnNum).filter(n => n != null)
+  const prev = [...activeTurns.value]
+  activeTurns.value = allTurnNums
+  await new Promise(r => setTimeout(r, 180))
   window.print()
+  setTimeout(() => {
+    activeTurns.value = prev
+  }, 500)
+}
+
+const handleExportCommand = (cmd) => {
+  if (!reportData.value) {
+    ElMessage.warning('报告尚未生成，暂无法导出')
+    return
+  }
+  const payload = { ...sessionData.value, report: reportData.value, recordings: savedRecordings.value }
+  if (cmd === 'pdf') {
+    handlePrint()
+    return
+  }
+  if (cmd === 'html') {
+    const fn = exportReportHtml(payload)
+    ElMessage.success(`已导出离线报告：${fn}`)
+    return
+  }
+  if (cmd === 'md') {
+    const fn = exportReportMarkdown(payload)
+    ElMessage.success(`已导出 Markdown 报告：${fn}`)
+  }
 }
 
 const handleRestart = () => {
@@ -1358,6 +1399,34 @@ onUnmounted(() => {
   .decision-card {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* 打印 / 另存为 PDF 专属 A4 排版样式 */
+@media print {
+  :global(header),
+  :global(footer),
+  :global(.ambient-layer),
+  :global(.scroll-progress-bar) {
+    display: none !important;
+  }
+  .report-top-bar,
+  .voice-btn,
+  .rec-archive-actions,
+  .rec-archive-audio {
+    display: none !important;
+  }
+  .interview-report-container {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .decision-card,
+  .taffy-note-strip,
+  .arch-card,
+  .turn-detail-box {
+    break-inside: avoid;
+    box-shadow: none !important;
   }
 }
 </style>
