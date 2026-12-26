@@ -64,12 +64,15 @@ const logout = () => {
 <style lang="scss" scoped>
 .LeftNav{
   width: 190px;
+  min-width: 190px;
+  flex-shrink: 0;
   height:fit-content;
   background: #FFFFFF;
   border-radius: 8px;
   margin-right: 20px;
   a{
     width: 100%;
+    white-space: nowrap;
     padding: 13px 15px 13px 20px;
     border-bottom: 1px solid #EEEEEE;
     font-size: 14px;

@@ -206,12 +206,12 @@ onMounted(loadApps);
 </script>
 
 <style scoped lang="scss">
-.hub-page { padding: 24px; background: #fcfcfa; border-radius: 16px; border: 1px solid #e4e2dc; }
+.hub-page { padding: 24px; background: #fcfcfa; border-radius: 16px; border: 1px solid #e4e2dc; min-width: 0; width: 100%; max-width: 100%; overflow: hidden; box-sizing: border-box; }
 .hub-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px;
   h2 { margin: 0 0 6px; font-size: 20px; color: #1d232a; }
   p { margin: 0; font-size: 13px; color: #64707c; }
 }
-.kanban-scroll { display: grid; grid-template-columns: repeat(7, minmax(175px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+.kanban-scroll { display: grid; grid-template-columns: repeat(7, minmax(156px, 1fr)); gap: 10px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; padding-bottom: 10px; }
 .kanban-col { background: #f4f3ef; border: 1px solid #e5e2d9; border-radius: 12px; padding: 10px; min-height: 260px; }
 .col-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: #1d232a; margin-bottom: 10px;
   .col-count { background: #fff; padding: 1px 8px; border-radius: 99px; font-size: 12px; color: #245b63; border: 1px solid #dce3e1; }
