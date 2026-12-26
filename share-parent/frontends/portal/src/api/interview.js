@@ -58,3 +58,40 @@ export const uploadResumeFile = (formData) =>
 
 export const clearResume = () =>
   request({ url: '/customer/interview/resume/clear', method: 'delete' })
+
+// 面试永久录音归档 API（走原生 fetch 确保 multipart boundary 与二进制流无损）
+const getAuthHeaders = () => {
+  const token = sessionStorage.getItem('token')
+  if (token && token !== 'null' && token !== 'undefined') {
+    return { authorization: token }
+  }
+  return {}
+}
+
+export const uploadInterviewRecording = async (sessionId, formData, { keepalive = false } = {}) => {
+  const resp = await fetch(`/customer/interview/${sessionId}/recordings`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData,
+    keepalive
+  })
+  return resp.json()
+}
+
+export const getInterviewRecordings = (sessionId) =>
+  request({ url: `/customer/interview/${sessionId}/recordings`, method: 'get' })
+
+export const deleteInterviewRecording = (recordingId) =>
+  request({ url: `/customer/interview/recordings/${recordingId}`, method: 'delete' })
+
+export const fetchInterviewRecordingBlob = async (recordingId, { download = false } = {}) => {
+  const url = `/customer/interview/recordings/${recordingId}/audio${download ? '?download=1' : ''}`
+  const resp = await fetch(url, {
+    method: 'GET',
+    headers: getAuthHeaders()
+  })
+  if (!resp.ok) {
+    throw new Error(`加载录音失败（HTTP ${resp.status}）`)
+  }
+  return resp.blob()
+}

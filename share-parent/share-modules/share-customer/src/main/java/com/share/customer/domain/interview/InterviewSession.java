@@ -50,4 +50,13 @@ public class InterviewSession implements Serializable {
 
     @TableField(exist = false)
     private List<InterviewCodeSubmission> codeSubmissions;
+
+    @TableField(exist = false)
+    private Integer recordingCount;
+
+    @TableField(exist = false)
+    private Integer totalRecordingSeconds;
+
+    @TableField(exist = false)
+    private List<InterviewRecording> recordings;
 }

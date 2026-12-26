@@ -475,6 +475,8 @@ services:
       JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
       - "127.0.0.1:${TJ_CUSTOMER_PORT:-19206}:9206"
+    volumes:
+      - /opt/tianji/data/interview-recordings:/app/recordings
     depends_on:
       mysql:
         condition: service_healthy

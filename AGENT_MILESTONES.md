@@ -14,6 +14,20 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-26 11:22:00 - 面试永久录音归档系统与个人中心「我的面试」全链路交付（含 HTTP 206 流式回放、宿主机持久化卷与 IDOR 鉴权）
+
+* **演进主题**：为智问学伴 AI 模拟面试模块补齐服务器级**永久录音归档**与个人中心**「我的面试」档案库**，同时修复考场外放回声误触打断（`audioEnergy > 16`）与 `speechSynthesis` 同 tick 吞音导致的考官无声缺陷。
+* **核心成果**：
+  1. **持久化存储与增量表结构（`V35__create_interview_recording_table.sql` + `docker-compose.yml`）**：
+     - 新增 `cs_interview_recording` 表记录录音元数据（场次、归属用户、时长、字节数、MIME、来源）；
+     - 为 `zhiwen-customer` 新增宿主机持久化绑定挂载 `/opt/tianji/data/interview-recordings:/app/recordings`（保留线上已有环境变量），并实测验证容器重建后音频文件完好留存；含录音场次自动豁免 2 小时停滞清理。
+  2. **鉴权录音微服务与 HTTP 206 流式回放（`share-customer`）**：
+     - 新增 `InterviewRecordingServiceImpl` 与 `InterviewController` 四组接口（上传 / 列表 / `StreamingResponseBody` 零拷贝流式音频支持 `Range` 206 分段拖动与 `?download=1` 附件下载 / 删除），严格校验登录态与场次归属权防 IDOR 越权，并在 `getSessionDetail` 与 `listMySessions` 批量回填 `recordingCount` / `totalRecordingSeconds`（零 N+1）；
+     - 端到端烟测验证：未登录拦截 `code=401`、完整回放 `200`、分段请求 `206 bytes 0-15/8044`、`attachment` 下载头、容器重建持久留存与删除连带清理磁盘全部通过。
+  3. **个人中心「我的面试」与考场/报告页联动（`portal`）**：
+     - 新增 [myInterview.vue](file:///d:/education%20system/my-porject/share-parent/frontends/portal/src/pages/personal/myInterview.vue) 并注册至 `personalMain` 子路由（自动出现在个人中心左侧导航），支持四格 KPI 统计、状态与「仅看含录音」筛选、内联展开播放/下载/删除录音、跳转报告或续考；
+     - 考场 `room.vue` 底部控制坞新增 `MediaRecorder` 永久录音开关（`audio/webm;codecs=opus` 32kbps，克隆音轨不干扰语音转写，结束面试自动保存）与「考情纪要」抽屉录音管理；报告页 `report.vue` 新增「本场面试永久录音」回放卡片；同步上线 `index.72ff5cee.js` / `myInterview.0d1ad0df.js`。
+
 ### 2026-12-24 23:20:00 - 双端 UI 全面升级为「B · 宣纸柔白 × 深松石青」视觉体系与光学动效引擎（Portal + Business Admin 全链路热更与 1440×900 验收）
 
 * **演进主题**：对齐个人作品集设计规范（宣纸柔白 `#F4F3EF`、陶瓷白 `#FCFCFA`、墨黑 `#1D232A`、深松石青 `#245B63`、状态松绿 `#2E7D5B`、琥珀赭石 `#A96E24`），在**零重绘卡顿（去除粘性顶栏/弹窗 `backdrop-filter: blur` 堆叠，纯 GPU `transform`/`opacity` 合成层）**前提下，完成学员端 `portal` 与业务管理端 `business-admin` 的设计令牌、Element Plus 组件覆盖、双曲线仪表面板 Hero 与全套光学微交互动效升级（严格遵循 Rule 1、Rule 2、Rule 6、Rule 8）。

@@ -6,6 +6,7 @@ import com.share.common.core.web.domain.AjaxResult;
 import com.share.common.core.web.page.TableDataInfo;
 import com.share.common.security.annotation.RequiresLogin;
 import com.share.customer.domain.interview.InterviewCodeSubmission;
+import com.share.customer.domain.interview.InterviewRecording;
 import com.share.customer.domain.interview.InterviewReport;
 import com.share.customer.domain.interview.InterviewSession;
 import com.share.customer.domain.interview.InterviewTurn;
@@ -16,16 +17,28 @@ import com.share.customer.domain.interview.dto.SubmitAnswerRequest;
 import com.share.customer.domain.interview.dto.SubmitCodeRequest;
 import com.share.customer.domain.interview.dto.TaffyChatRequest;
 import com.share.customer.domain.interview.vo.ResumeAnalysisVO;
+import com.share.customer.service.IInterviewRecordingService;
 import com.share.customer.service.IInterviewService;
 import com.share.customer.service.IUserResumeService;
 import jakarta.validation.Valid;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -46,10 +59,15 @@ public class InterviewController extends BaseController {
 
     private final IInterviewService interviewService;
     private final IUserResumeService resumeService;
+    private final IInterviewRecordingService recordingService;
 
-    public InterviewController(IInterviewService interviewService, IUserResumeService resumeService) {
+    public InterviewController(
+            IInterviewService interviewService,
+            IUserResumeService resumeService,
+            IInterviewRecordingService recordingService) {
         this.interviewService = interviewService;
         this.resumeService = resumeService;
+        this.recordingService = recordingService;
     }
 
     /**
@@ -176,6 +194,137 @@ public class InterviewController extends BaseController {
     @PostMapping("/terminate/{sessionId}")
     public AjaxResult terminate(@PathVariable Long sessionId) {
         interviewService.terminateSession(sessionId);
+        evictMyInterviewListCache();
+        return success();
+    }
+
+    /**
+     * 上传并永久保存面试录音片段（持久化至宿主机挂载目录与 MySQL）。
+     */
+    @RequiresLogin
+    @PostMapping("/{sessionId}/recordings")
+    public AjaxResult uploadRecording(
+            @PathVariable Long sessionId,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) Integer durationSeconds,
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) String sourceType) {
+        InterviewRecording record = recordingService.saveRecording(sessionId, file, durationSeconds, title, sourceType);
+        evictMyInterviewListCache();
+        return success(record);
+    }
+
+    /**
+     * 查询某场面试的所有永久录音记录。
+     */
+    @RequiresLogin
+    @GetMapping("/{sessionId}/recordings")
+    public AjaxResult listRecordings(@PathVariable Long sessionId) {
+        List<InterviewRecording> list = recordingService.listBySession(sessionId);
+        return success(list);
+    }
+
+    /**
+     * 鉴权流式回放或下载面试录音（支持 HTTP 206 Range 分段拖动进度）。
+     */
+    @RequiresLogin
+    @GetMapping("/recordings/{recordingId}/audio")
+    public ResponseEntity<StreamingResponseBody> streamRecordingAudio(
+            @PathVariable Long recordingId,
+            @RequestParam(defaultValue = "0") int download,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader) throws IOException {
+        IInterviewRecordingService.RecordingResource rr = recordingService.loadRecordingForOwner(recordingId);
+        InterviewRecording meta = rr.meta();
+        long fileLength = Files.size(rr.filePath());
+        MediaType mediaType = MediaType.parseMediaType(
+                meta.getMimeType() != null && !meta.getMimeType().isBlank() ? meta.getMimeType() : "audio/webm");
+
+        long start = 0;
+        long end = fileLength - 1;
+        boolean partial = false;
+        if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+            String rangeSpec = rangeHeader.substring("bytes=".length()).split(",")[0].trim();
+            String[] parts = rangeSpec.split("-", 2);
+            try {
+                if (!parts[0].isEmpty()) {
+                    start = Long.parseLong(parts[0]);
+                }
+                if (parts.length > 1 && !parts[1].isEmpty()) {
+                    end = Math.min(Long.parseLong(parts[1]), fileLength - 1);
+                }
+                if (parts[0].isEmpty() && parts.length > 1 && !parts[1].isEmpty()) {
+                    long suffix = Long.parseLong(parts[1]);
+                    start = Math.max(0, fileLength - suffix);
+                    end = fileLength - 1;
+                }
+                if (start >= 0 && start <= end && start < fileLength) {
+                    partial = true;
+                } else {
+                    return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                            .header(HttpHeaders.CONTENT_RANGE, "bytes */" + fileLength)
+                            .build();
+                }
+            } catch (NumberFormatException ignored) {
+                start = 0;
+                end = fileLength - 1;
+            }
+        }
+
+        final long rangeStart = start;
+        final long contentLength = end - start + 1;
+        final java.io.File targetFile = rr.filePath().toFile();
+
+        StreamingResponseBody body = outputStream -> {
+            byte[] buf = new byte[8192];
+            long remaining = contentLength;
+            try (RandomAccessFile raf = new RandomAccessFile(targetFile, "r")) {
+                raf.seek(rangeStart);
+                while (remaining > 0) {
+                    int toRead = (int) Math.min(buf.length, remaining);
+                    int n = raf.read(buf, 0, toRead);
+                    if (n == -1) break;
+                    outputStream.write(buf, 0, n);
+                    remaining -= n;
+                }
+                outputStream.flush();
+            }
+        };
+
+        String downloadName = (meta.getTitle() != null && !meta.getTitle().isBlank() ? meta.getTitle() : "interview_recording")
+                .replaceAll("[\\\\/:*?\"<>|]+", "_");
+        String ext = ".webm";
+        if (meta.getFileName() != null && meta.getFileName().lastIndexOf('.') >= 0) {
+            ext = meta.getFileName().substring(meta.getFileName().lastIndexOf('.'));
+        }
+        if (!downloadName.toLowerCase().endsWith(ext)) {
+            downloadName += ext;
+        }
+        ContentDisposition disposition = (download == 1
+                ? ContentDisposition.attachment()
+                : ContentDisposition.inline())
+                .filename(downloadName, StandardCharsets.UTF_8)
+                .build();
+
+        ResponseEntity.BodyBuilder builder = ResponseEntity
+                .status(partial ? HttpStatus.PARTIAL_CONTENT : HttpStatus.OK)
+                .contentType(mediaType)
+                .contentLength(contentLength)
+                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString());
+        if (partial) {
+            builder.header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + fileLength);
+        }
+        return builder.body(body);
+    }
+
+    /**
+     * 删除指定面试录音记录与对应音频文件。
+     */
+    @RequiresLogin
+    @DeleteMapping("/recordings/{recordingId}")
+    public AjaxResult deleteRecording(@PathVariable Long recordingId) {
+        recordingService.deleteRecording(recordingId);
         evictMyInterviewListCache();
         return success();
     }

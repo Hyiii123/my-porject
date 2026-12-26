@@ -62,6 +62,52 @@
         </div>
       </section>
 
+      <!-- 本场面试永久录音回放 -->
+      <section class="arch-card section-spacer rec-archive-card">
+        <header class="card-head">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <h2 class="head-title">本场面试永久录音</h2>
+            <span class="head-badge mono-num">{{ savedRecordings.length }} 段存档</span>
+          </div>
+          <span class="head-sub">音频永久归档至服务器存储卷，支持在线拖动回放与本地下载</span>
+        </header>
+
+        <div v-if="savedRecordings.length === 0" class="rec-archive-empty">
+          本场面试未录制音频。下次进入考场时，点击底部「录音」即可自动永久存档。
+        </div>
+        <div v-else class="rec-archive-list">
+          <div v-for="rec in savedRecordings" :key="rec.id" class="rec-archive-item">
+            <div class="rec-archive-row">
+              <div class="rec-archive-meta">
+                <span class="rec-title">{{ rec.title || '面试录音' }}</span>
+                <span class="rec-tag">{{ rec.sourceType === 'mixed' ? '混音' : '麦克风' }}</span>
+                <span class="mono-num rec-sub">
+                  {{ formatRecDuration(rec.durationSeconds) }} · {{ formatFileSize(rec.fileSize) }} · {{ formatRecTime(rec.createTime) }}
+                </span>
+              </div>
+              <div class="rec-archive-actions">
+                <button
+                  type="button"
+                  class="outline-btn mini"
+                  :disabled="loadingAudioId === String(rec.id)"
+                  @click="playRecording(rec)"
+                >
+                  {{ loadingAudioId === String(rec.id) ? '载入中…' : (audioUrlMap[String(rec.id)] ? '重新载入' : '播放录音') }}
+                </button>
+                <button type="button" class="outline-btn mini" @click="downloadRecording(rec)">下载</button>
+                <button type="button" class="outline-btn mini danger" @click="handleDeleteRecording(rec)">删除</button>
+              </div>
+            </div>
+            <audio
+              v-if="audioUrlMap[String(rec.id)]"
+              :src="audioUrlMap[String(rec.id)]"
+              controls
+              class="rec-archive-audio"
+            ></audio>
+          </div>
+        </div>
+      </section>
+
       <!-- 主体双栏：左六维胜任力雷达 + 右亮点短板与 STAR 重塑 -->
       <div class="report-grid">
         <section class="arch-card radar-card">
@@ -220,10 +266,14 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { getInterviewDetail } from '@/api/interview.js'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  getInterviewDetail,
+  deleteInterviewRecording,
+  fetchInterviewRecordingBlob
+} from '@/api/interview.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -234,6 +284,79 @@ const sessionData = ref({})
 const reportData = ref(null)
 const activeTurns = ref([1])
 const isPlayingTaffyVoice = ref(false)
+const savedRecordings = ref([])
+const audioUrlMap = reactive({})
+const loadingAudioId = ref('')
+
+const formatRecDuration = (sec) => {
+  const s = Math.max(0, Math.round(Number(sec) || 0))
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+const formatFileSize = (bytes) => {
+  const b = Number(bytes) || 0
+  if (b < 1024) return `${b} B`
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`
+}
+
+const formatRecTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '--')
+
+const playRecording = async (rec) => {
+  const rid = String(rec.id)
+  loadingAudioId.value = rid
+  try {
+    if (audioUrlMap[rid]) {
+      URL.revokeObjectURL(audioUrlMap[rid])
+      delete audioUrlMap[rid]
+    }
+    const blob = await fetchInterviewRecordingBlob(rec.id)
+    audioUrlMap[rid] = URL.createObjectURL(blob)
+  } catch (err) {
+    ElMessage.error(err.message || '加载录音失败')
+  } finally {
+    loadingAudioId.value = ''
+  }
+}
+
+const downloadRecording = async (rec) => {
+  try {
+    const blob = await fetchInterviewRecordingBlob(rec.id, { download: true })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const ext = rec.fileName && rec.fileName.includes('.') ? rec.fileName.slice(rec.fileName.lastIndexOf('.')) : '.webm'
+    a.href = url
+    a.download = `${(rec.title || '面试录音').replace(/[\\/:*?"<>|]+/g, '_')}${ext}`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (err) {
+    ElMessage.error(err.message || '下载录音失败')
+  }
+}
+
+const handleDeleteRecording = async (rec) => {
+  try {
+    await ElMessageBox.confirm(`确定删除录音「${rec.title || '面试录音'}」吗？删除后无法恢复。`, '删除录音', {
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    const res = await deleteInterviewRecording(rec.id)
+    if (res && res.code === 200) {
+      const rid = String(rec.id)
+      if (audioUrlMap[rid]) {
+        URL.revokeObjectURL(audioUrlMap[rid])
+        delete audioUrlMap[rid]
+      }
+      savedRecordings.value = savedRecordings.value.filter(r => String(r.id) !== rid)
+      ElMessage.success('录音已删除')
+    } else {
+      ElMessage.error(res?.msg || '删除录音失败')
+    }
+  } catch (e) {}
+}
 
 const taffyQuoteText = computed(() => {
   const score = sessionData.value?.score ?? 0
@@ -464,6 +587,7 @@ const loadData = async () => {
     if (res && res.code === 200 && res.data) {
       sessionData.value = res.data
       reportData.value = res.data.report
+      savedRecordings.value = Array.isArray(res.data.recordings) ? res.data.recordings : []
       if (!res.data.report && res.data.status === 2) {
         ElMessage.info('大厂委员会正在终局核验报告，请稍候刷新...')
       }
@@ -510,6 +634,9 @@ onUnmounted(() => {
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel()
   }
+  Object.values(audioUrlMap).forEach(url => {
+    try { URL.revokeObjectURL(url) } catch (e) {}
+  })
 })
 </script>
 
@@ -1143,6 +1270,83 @@ onUnmounted(() => {
   font-size: 13px;
   line-height: 1.65;
   color: #1D4D38;
+}
+
+.rec-archive-empty {
+  font-size: 13px;
+  color: #646C75;
+  padding: 6px 0 2px;
+}
+
+.rec-archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rec-archive-item {
+  background: #F6F4EE;
+  border: 1px solid #E2DDD2;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.rec-archive-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rec-archive-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rec-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1B2026;
+}
+
+.rec-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: #E3EFEF;
+  color: #1F5A62;
+}
+
+.rec-sub {
+  font-size: 12px;
+  color: #646C75;
+}
+
+.rec-archive-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.outline-btn.mini {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+
+.outline-btn.mini.danger:hover {
+  border-color: #B4413C;
+  color: #B4413C;
+  background: #FBECEB;
+}
+
+.rec-archive-audio {
+  width: 100%;
+  height: 36px;
+  margin-top: 10px;
 }
 
 @media (max-width: 960px) {

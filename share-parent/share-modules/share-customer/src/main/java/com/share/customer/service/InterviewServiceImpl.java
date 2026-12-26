@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.share.common.core.exception.ServiceException;
 import com.share.common.security.utils.SecurityUtils;
 import com.share.customer.domain.interview.InterviewCodeSubmission;
+import com.share.customer.domain.interview.InterviewRecording;
 import com.share.customer.domain.interview.InterviewReport;
 import com.share.customer.domain.interview.InterviewSession;
 import com.share.customer.domain.interview.InterviewTurn;
@@ -49,6 +50,7 @@ public class InterviewServiceImpl implements IInterviewService {
     private final IUserResumeService userResumeService;
     private final InterviewQuestionEngine questionEngine;
     private final InterviewEvaluator evaluator;
+    private final IInterviewRecordingService recordingService;
 
     public InterviewServiceImpl(
             InterviewSessionMapper sessionMapper,
@@ -57,7 +59,8 @@ public class InterviewServiceImpl implements IInterviewService {
             InterviewReportMapper reportMapper,
             IUserResumeService userResumeService,
             InterviewQuestionEngine questionEngine,
-            InterviewEvaluator evaluator) {
+            InterviewEvaluator evaluator,
+            IInterviewRecordingService recordingService) {
         this.sessionMapper = sessionMapper;
         this.turnMapper = turnMapper;
         this.codeMapper = codeMapper;
@@ -65,6 +68,7 @@ public class InterviewServiceImpl implements IInterviewService {
         this.userResumeService = userResumeService;
         this.questionEngine = questionEngine;
         this.evaluator = evaluator;
+        this.recordingService = recordingService;
     }
 
     @Override
@@ -456,6 +460,17 @@ public class InterviewServiceImpl implements IInterviewService {
                 .eq(InterviewReport::getSessionId, session.getId()));
         session.setReport(report);
 
+        List<InterviewRecording> recordings = recordingService.listBySession(session.getId());
+        session.setRecordings(recordings);
+        session.setRecordingCount(recordings != null ? recordings.size() : 0);
+        int totalRecSec = 0;
+        if (recordings != null) {
+            for (InterviewRecording r : recordings) {
+                totalRecSec += r.getDurationSeconds() != null ? r.getDurationSeconds() : 0;
+            }
+        }
+        session.setTotalRecordingSeconds(totalRecSec);
+
         return session;
     }
 
@@ -485,8 +500,12 @@ public class InterviewServiceImpl implements IInterviewService {
                         .in(InterviewReport::getSessionId, sessionIds));
                 Map<Long, InterviewReport> reportMap = reports.stream()
                         .collect(Collectors.toMap(InterviewReport::getSessionId, Function.identity(), (a, b) -> a));
+                Map<Long, IInterviewRecordingService.RecordingStats> recStatsMap = recordingService.getStatsBySessionIds(sessionIds);
                 for (InterviewSession s : records) {
                     s.setReport(reportMap.get(s.getId()));
+                    IInterviewRecordingService.RecordingStats rs = recStatsMap.get(s.getId());
+                    s.setRecordingCount(rs != null ? rs.count() : 0);
+                    s.setTotalRecordingSeconds(rs != null ? rs.totalDurationSeconds() : 0);
                 }
             }
         }
@@ -521,6 +540,7 @@ public class InterviewServiceImpl implements IInterviewService {
             return;
         }
         assertOwner(session);
+        recordingService.deleteBySessionIds(Collections.singletonList(sessionId));
         deleteSessionCascade(Collections.singletonList(sessionId));
         log.info("【AI模拟面试治理】学员主动删除面试场次成功: id={}", sessionId);
     }
@@ -537,7 +557,13 @@ public class InterviewServiceImpl implements IInterviewService {
         if (stagnantSessions == null || stagnantSessions.isEmpty()) {
             return 0;
         }
-        List<Long> expiredIds = stagnantSessions.stream().map(InterviewSession::getId).filter(Objects::nonNull).toList();
+        List<Long> candidateIds = stagnantSessions.stream().map(InterviewSession::getId).filter(Objects::nonNull).toList();
+        if (candidateIds.isEmpty()) {
+            return 0;
+        }
+        // 含永久录音归档的场次豁免自动超时清理，确保候选人录音永久留存
+        Set<Long> protectedIds = recordingService.findSessionIdsWithRecordings(candidateIds);
+        List<Long> expiredIds = candidateIds.stream().filter(id -> !protectedIds.contains(id)).toList();
         if (!expiredIds.isEmpty()) {
             deleteSessionCascade(expiredIds);
             log.info("【AI模拟面试超时治理】成功自动清理 {} 个停滞超过 {} 小时的进行中场次: {}", expiredIds.size(), hours, expiredIds);

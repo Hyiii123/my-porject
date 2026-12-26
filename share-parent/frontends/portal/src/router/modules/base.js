@@ -227,6 +227,12 @@ export default [
             meta: { title: '我的简历', active: 'myResume', icon: '&#xe60f;' },
           },
           {
+            path: 'myInterview',
+            name: 'myInterview',
+            component: () => import('@/pages/personal/myInterview.vue'),
+            meta: { title: '我的面试', active: 'myInterview', icon: '&#xe615;' },
+          },
+          {
             path: 'mySet',
             name: 'mySet',
             component: () => import('@/pages/personal/mySet.vue'),
