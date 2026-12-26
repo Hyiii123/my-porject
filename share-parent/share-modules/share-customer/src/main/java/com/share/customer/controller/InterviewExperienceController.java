@@ -35,16 +35,35 @@ public class InterviewExperienceController extends BaseController {
 
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {};
 
+    private static final Map<String, String> DIRECTION_LABELS = buildDirectionLabels();
+
+    private static Map<String, String> buildDirectionLabels() {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("java", "Java 后端");
+        map.put("csharp", "C# / .NET / Unity");
+        map.put("frontend", "前端工程");
+        map.put("cpp", "C++ 系统与研发");
+        map.put("go", "Go / 云原生");
+        map.put("ai", "AI / 大模型 / 算法");
+        map.put("qa", "测试开发 / QA");
+        map.put("embedded", "嵌入式 / 硬件");
+        map.put("data", "大数据 / 数据研发");
+        map.put("ops", "运维 / SRE / 安全");
+        map.put("mobile", "移动端 / 客户端");
+        map.put("product", "产品 / 运营 / 设计");
+        return map;
+    }
+
     private final InterviewExperienceMapper experienceMapper;
     private final ObjectMapper objectMapper;
 
     private final Cache<String, Map<String, Object>> statsCache = Caffeine.newBuilder()
-            .maximumSize(4)
+            .maximumSize(32)
             .expireAfterWrite(5, TimeUnit.MINUTES)
             .build();
 
     private final Cache<String, TableDataInfo> listCache = Caffeine.newBuilder()
-            .maximumSize(300)
+            .maximumSize(500)
             .expireAfterWrite(60, TimeUnit.SECONDS)
             .build();
 
@@ -54,25 +73,32 @@ public class InterviewExperienceController extends BaseController {
     }
 
     @GetMapping("/stats")
-    public AjaxResult stats(@RequestParam(required = false) String direction) {
-        String key = StringUtils.hasText(direction) ? direction.trim().toLowerCase() : "all";
-        Map<String, Object> cached = statsCache.getIfPresent(key);
+    public AjaxResult stats(
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String platform) {
+        String dirKey = StringUtils.hasText(direction) ? direction.trim().toLowerCase() : "all";
+        String platKey = StringUtils.hasText(platform) ? platform.trim() : "all";
+        String cacheKey = dirKey + "|" + platKey;
+        Map<String, Object> cached = statsCache.getIfPresent(cacheKey);
         if (cached != null) {
             return AjaxResult.success(cached);
         }
 
-        // 各方向人数统计
+        // 各方向人数统计（受平台筛选联动可选? 保持全局方向总览便于切换）
         QueryWrapper<InterviewExperience> dirQw = new QueryWrapper<>();
-        dirQw.select("direction", "COUNT(*) AS cnt", "MAX(publish_date) AS latest_date", "MIN(publish_date) AS earliest_date")
+        dirQw.select("direction", "COUNT(*) AS cnt", "MAX(publish_date) AS latest_date")
                 .groupBy("direction");
+        if (!"all".equals(platKey)) {
+            dirQw.eq("source_platform", platKey);
+        }
         List<Map<String, Object>> dirRows = experienceMapper.selectMaps(dirQw);
-        Map<String, Long> directionCounts = new LinkedHashMap<>();
+        Map<String, Long> directionMap = new LinkedHashMap<>();
         long total = 0L;
         String latestDate = null;
         for (Map<String, Object> r : dirRows) {
             String dir = String.valueOf(r.get("direction"));
             long cnt = ((Number) r.get("cnt")).longValue();
-            directionCounts.put(dir, cnt);
+            directionMap.put(dir, cnt);
             total += cnt;
             Object ld = r.get("latest_date");
             if (ld != null) {
@@ -83,13 +109,55 @@ public class InterviewExperienceController extends BaseController {
             }
         }
 
-        // 细分方向统计（按 direction 过滤）
+        List<Map<String, Object>> directionCounts = new ArrayList<>();
+        for (Map.Entry<String, String> e : DIRECTION_LABELS.entrySet()) {
+            long cnt = directionMap.getOrDefault(e.getKey(), 0L);
+            if (cnt > 0) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("key", e.getKey());
+                item.put("label", e.getValue());
+                item.put("count", cnt);
+                directionCounts.add(item);
+            }
+        }
+        for (Map.Entry<String, Long> e : directionMap.entrySet()) {
+            if (!DIRECTION_LABELS.containsKey(e.getKey()) && e.getValue() > 0) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("key", e.getKey());
+                item.put("label", e.getKey());
+                item.put("count", e.getValue());
+                directionCounts.add(item);
+            }
+        }
+        directionCounts.sort((a, b) -> Long.compare((Long) b.get("count"), (Long) a.get("count")));
+
+        // 来源平台统计（受当前 direction 筛选）
+        QueryWrapper<InterviewExperience> platQw = new QueryWrapper<>();
+        platQw.select("source_platform", "COUNT(*) AS cnt");
+        if (!"all".equals(dirKey)) {
+            platQw.eq("direction", dirKey);
+        }
+        platQw.groupBy("source_platform").orderByDesc("cnt");
+        List<Map<String, Object>> platformCounts = new ArrayList<>();
+        for (Map<String, Object> r : experienceMapper.selectMaps(platQw)) {
+            Object p = r.get("source_platform");
+            if (p == null) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", String.valueOf(p));
+            m.put("count", ((Number) r.get("cnt")).longValue());
+            platformCounts.add(m);
+        }
+
+        // 细分方向统计（按 direction + platform 过滤）
         QueryWrapper<InterviewExperience> subQw = new QueryWrapper<>();
         subQw.select("sub_track", "COUNT(*) AS cnt");
-        if (!"all".equals(key)) {
-            subQw.eq("direction", key);
+        if (!"all".equals(dirKey)) {
+            subQw.eq("direction", dirKey);
         }
-        subQw.groupBy("sub_track").orderByDesc("cnt");
+        if (!"all".equals(platKey)) {
+            subQw.eq("source_platform", platKey);
+        }
+        subQw.groupBy("sub_track").orderByDesc("cnt").last("LIMIT 16");
         List<Map<String, Object>> subTracks = new ArrayList<>();
         for (Map<String, Object> r : experienceMapper.selectMaps(subQw)) {
             Object st = r.get("sub_track");
@@ -100,15 +168,18 @@ public class InterviewExperienceController extends BaseController {
             subTracks.add(m);
         }
 
-        // 高频公司统计 Top 18（排除“未标注公司”）
+        // 高频公司统计 Top 20（排除“未标注公司”）
         QueryWrapper<InterviewExperience> compQw = new QueryWrapper<>();
         compQw.select("company", "COUNT(*) AS cnt")
                 .ne("company", "未标注公司")
                 .ne("company", "");
-        if (!"all".equals(key)) {
-            compQw.eq("direction", key);
+        if (!"all".equals(dirKey)) {
+            compQw.eq("direction", dirKey);
         }
-        compQw.groupBy("company").orderByDesc("cnt").last("LIMIT 18");
+        if (!"all".equals(platKey)) {
+            compQw.eq("source_platform", platKey);
+        }
+        compQw.groupBy("company").orderByDesc("cnt").last("LIMIT 20");
         List<Map<String, Object>> companies = new ArrayList<>();
         for (Map<String, Object> r : experienceMapper.selectMaps(compQw)) {
             Object c = r.get("company");
@@ -121,18 +192,23 @@ public class InterviewExperienceController extends BaseController {
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("total", total);
-        res.put("javaCount", directionCounts.getOrDefault("java", 0L));
-        res.put("csharpCount", directionCounts.getOrDefault("csharp", 0L));
+        res.put("javaCount", directionMap.getOrDefault("java", 0L));
+        res.put("csharpCount", directionMap.getOrDefault("csharp", 0L));
+        res.put("directionCount", directionCounts.size());
+        res.put("platformCount", platformCounts.size());
         res.put("latestDate", latestDate);
+        res.put("directionCounts", directionCounts);
+        res.put("platformCounts", platformCounts);
         res.put("subTracks", subTracks);
         res.put("companies", companies);
-        statsCache.put(key, res);
+        statsCache.put(cacheKey, res);
         return AjaxResult.success(res);
     }
 
     @GetMapping("/list")
     public TableDataInfo list(
             @RequestParam(required = false) String direction,
+            @RequestParam(required = false) String platform,
             @RequestParam(required = false) String subTrack,
             @RequestParam(required = false) String company,
             @RequestParam(required = false) String keyword,
@@ -141,12 +217,13 @@ public class InterviewExperienceController extends BaseController {
         long safePage = Math.max(1L, pageNum);
         long safeSize = Math.min(50L, Math.max(1L, pageSize));
         String dir = StringUtils.hasText(direction) ? direction.trim().toLowerCase() : "";
+        String plat = StringUtils.hasText(platform) ? platform.trim() : "";
         String st = StringUtils.hasText(subTrack) ? subTrack.trim() : "";
         String comp = StringUtils.hasText(company) ? company.trim() : "";
         String kw = StringUtils.hasText(keyword) ? keyword.trim() : "";
 
         boolean cacheable = kw.isEmpty();
-        String cacheKey = dir + "|" + st + "|" + comp + "|" + safePage + "|" + safeSize;
+        String cacheKey = dir + "|" + plat + "|" + st + "|" + comp + "|" + safePage + "|" + safeSize;
         if (cacheable) {
             TableDataInfo cached = listCache.getIfPresent(cacheKey);
             if (cached != null) {
@@ -157,6 +234,9 @@ public class InterviewExperienceController extends BaseController {
         LambdaQueryWrapper<InterviewExperience> wrapper = new LambdaQueryWrapper<>();
         if (!dir.isEmpty() && !"all".equals(dir)) {
             wrapper.eq(InterviewExperience::getDirection, dir);
+        }
+        if (!plat.isEmpty() && !"all".equals(plat)) {
+            wrapper.eq(InterviewExperience::getSourcePlatform, plat);
         }
         if (!st.isEmpty()) {
             wrapper.eq(InterviewExperience::getSubTrack, st);

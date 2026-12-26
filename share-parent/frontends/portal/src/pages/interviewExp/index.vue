@@ -10,14 +10,14 @@
         </div>
         <div class="exp-hero-grid">
           <div class="exp-hero-copy">
-            <h1 class="exp-title">2026 面试经验 · <span class="accent">牛客网真题档案</span></h1>
+            <h1 class="exp-title">2026 面试经验 · <span class="accent">全方向真题档案</span></h1>
             <p class="exp-desc">
-              精选牛客网 2026 年公开面经，按技术方向与原作者严格去重，完整标注面试公司、岗位、轮次、发布时间与原帖直达出处链接。
+              跨平台聚合牛客网、掘金、CSDN 2026 年公开面经，覆盖 {{ stats.directionCount || 12 }} 大技术与产品方向，按方向与原作者严格去重，完整标注公司、岗位、日期与原帖出处链接。
             </p>
             <div class="exp-search-bar">
               <el-input
                 v-model="keyword"
-                placeholder="搜索公司、岗位、题目或知识点（如：字节、米哈游、中科飞测、HashMap、UGUI）..."
+                placeholder="搜索公司、岗位、方向或题目（如：字节、米哈游、React、K8s、大模型、嵌入式）..."
                 size="large"
                 clearable
                 class="exp-search-input"
@@ -32,18 +32,22 @@
             </div>
           </div>
 
-          <div class="exp-kpi-grid">
+          <div class="exp-kpi-grid four">
             <div class="exp-kpi-card">
-              <span class="kpi-num">{{ stats.javaCount }}</span>
-              <span class="kpi-label">Java 真实候选人</span>
+              <span class="kpi-num">{{ stats.total }}</span>
+              <span class="kpi-label">2026 真实面经</span>
             </div>
             <div class="exp-kpi-card">
-              <span class="kpi-num">{{ stats.csharpCount }}</span>
-              <span class="kpi-label">C# 真实候选人</span>
+              <span class="kpi-num">{{ stats.directionCount }}</span>
+              <span class="kpi-label">覆盖技术方向</span>
+            </div>
+            <div class="exp-kpi-card">
+              <span class="kpi-num">{{ stats.platformCount }}</span>
+              <span class="kpi-label">来源平台</span>
             </div>
             <div class="exp-kpi-card">
               <span class="kpi-num mono">{{ stats.latestDate || '2026' }}</span>
-              <span class="kpi-label">最新收录日期</span>
+              <span class="kpi-label">最新收录</span>
             </div>
           </div>
         </div>
@@ -63,20 +67,36 @@
             全部方向 <span class="tab-cnt">{{ stats.total }}</span>
           </button>
           <button
+            v-for="d in stats.directionCounts"
+            :key="d.key"
             type="button"
             class="dir-tab"
-            :class="{ active: activeDirection === 'java' }"
-            @click="switchDirection('java')"
+            :class="{ active: activeDirection === d.key }"
+            @click="switchDirection(d.key)"
           >
-            Java 方向 <span class="tab-cnt">{{ stats.javaCount }}</span>
+            {{ d.label }} <span class="tab-cnt">{{ d.count }}</span>
           </button>
+        </div>
+
+        <div v-if="stats.platformCounts.length" class="chip-row">
+          <span class="chip-label">来源平台：</span>
           <button
             type="button"
-            class="dir-tab"
-            :class="{ active: activeDirection === 'csharp' }"
-            @click="switchDirection('csharp')"
+            class="filter-chip"
+            :class="{ active: !activePlatform }"
+            @click="selectPlatform('')"
           >
-            C# / .NET / Unity <span class="tab-cnt">{{ stats.csharpCount }}</span>
+            全部平台
+          </button>
+          <button
+            v-for="p in stats.platformCounts"
+            :key="p.name"
+            type="button"
+            class="filter-chip"
+            :class="{ active: activePlatform === p.name }"
+            @click="selectPlatform(p.name)"
+          >
+            {{ p.name }} <span class="c-num">{{ p.count }}</span>
           </button>
         </div>
 
@@ -130,7 +150,7 @@
         <span>共匹配 <strong>{{ total }}</strong> 位真实候选人的 2026 年面经（按发布时间倒序）</span>
         <div class="toolbar-actions">
           <button
-            v-if="activeSubTrack || activeCompany || appliedKeyword"
+            v-if="activePlatform || activeSubTrack || activeCompany || appliedKeyword"
             type="button"
             class="clear-btn"
             @click="resetAll"
@@ -160,9 +180,9 @@
           <header class="card-head">
             <div class="badge-group">
               <span class="dir-badge" :class="item.direction">
-                {{ item.direction === 'java' ? 'Java' : 'C#' }}
+                {{ directionShortLabel(item.direction) }}
               </span>
-              <span v-if="item.subTrack" class="sub-badge">{{ item.subTrack }}</span>
+              <span v-if="item.subTrack && item.subTrack !== directionShortLabel(item.direction)" class="sub-badge">{{ item.subTrack }}</span>
               <span v-if="item.roundStage" class="round-badge">{{ item.roundStage }}</span>
             </div>
             <span class="date-text">{{ item.publishDate }}</span>
@@ -317,16 +337,38 @@ import MasteryTagBar from '@/components/MasteryTagBar.vue'
 
 const router = useRouter()
 
+const DIRECTION_SHORT = {
+  java: 'Java',
+  csharp: 'C#',
+  frontend: '前端',
+  cpp: 'C++',
+  go: 'Go',
+  ai: 'AI/算法',
+  qa: '测开',
+  embedded: '嵌入式',
+  data: '大数据',
+  ops: '运维/安全',
+  mobile: '移动端',
+  product: '产品/运营'
+}
+
+const directionShortLabel = (dir) => DIRECTION_SHORT[dir] || dir || '综合'
+
 const stats = reactive({
   total: 0,
   javaCount: 0,
   csharpCount: 0,
+  directionCount: 0,
+  platformCount: 0,
   latestDate: '',
+  directionCounts: [],
+  platformCounts: [],
   subTracks: [],
   companies: []
 })
 
 const activeDirection = ref('all')
+const activePlatform = ref('')
 const activeSubTrack = ref('')
 const activeCompany = ref('')
 const keyword = ref('')
@@ -343,7 +385,7 @@ const masteryMap = reactive({})
 
 const formatExpCategory = (item) => {
   if (!item) return ''
-  const dirLabel = item.direction === 'csharp' ? 'C#' : 'Java'
+  const dirLabel = directionShortLabel(item.direction)
   const base = `${dirLabel}${item.subTrack ? ' · ' + item.subTrack : ''}`
   return item.company && item.company !== '未标注公司' ? `${item.company} · ${base}` : base
 }
@@ -365,13 +407,19 @@ const onMasteryUpdated = ({ targetId, record }) => {
 
 const loadStats = async () => {
   try {
-    const params = activeDirection.value === 'all' ? {} : { direction: activeDirection.value }
+    const params = {}
+    if (activeDirection.value !== 'all') params.direction = activeDirection.value
+    if (activePlatform.value) params.platform = activePlatform.value
     const res = await getInterviewExperienceStats(params)
     if (res && res.code === 200 && res.data) {
       stats.total = Number(res.data.total || 0)
       stats.javaCount = Number(res.data.javaCount || 0)
       stats.csharpCount = Number(res.data.csharpCount || 0)
+      stats.directionCount = Number(res.data.directionCount || 0)
+      stats.platformCount = Number(res.data.platformCount || 0)
       stats.latestDate = res.data.latestDate || ''
+      stats.directionCounts = Array.isArray(res.data.directionCounts) ? res.data.directionCounts : []
+      stats.platformCounts = Array.isArray(res.data.platformCounts) ? res.data.platformCounts : []
       stats.subTracks = Array.isArray(res.data.subTracks) ? res.data.subTracks : []
       stats.companies = Array.isArray(res.data.companies) ? res.data.companies : []
     }
@@ -388,6 +436,7 @@ const loadList = async () => {
       pageSize: pageSize.value
     }
     if (activeDirection.value !== 'all') params.direction = activeDirection.value
+    if (activePlatform.value) params.platform = activePlatform.value
     if (activeSubTrack.value) params.subTrack = activeSubTrack.value
     if (activeCompany.value) params.company = activeCompany.value
     if (appliedKeyword.value) params.keyword = appliedKeyword.value
@@ -417,6 +466,14 @@ const switchDirection = (dir) => {
   loadList()
 }
 
+const selectPlatform = (plat) => {
+  activePlatform.value = plat
+  activeCompany.value = ''
+  pageNum.value = 1
+  loadStats()
+  loadList()
+}
+
 const selectSubTrack = (st) => {
   activeSubTrack.value = st
   pageNum.value = 1
@@ -436,11 +493,13 @@ const handleSearch = () => {
 }
 
 const resetAll = () => {
+  activePlatform.value = ''
   activeSubTrack.value = ''
   activeCompany.value = ''
   keyword.value = ''
   appliedKeyword.value = ''
   pageNum.value = 1
+  loadStats()
   loadList()
 }
 
@@ -588,6 +647,10 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
+
+  &.four {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .exp-kpi-card {
@@ -835,16 +898,21 @@ onMounted(() => {
   padding: 2px 8px;
   border-radius: 999px;
   font-family: var(--mono, monospace);
+  background: rgba(36, 91, 99, 0.11);
+  color: #245B63;
 
-  &.java {
-    background: rgba(169, 110, 36, 0.12);
-    color: #935D19;
-  }
-
-  &.csharp {
-    background: rgba(36, 91, 99, 0.12);
-    color: #245B63;
-  }
+  &.java { background: rgba(169, 110, 36, 0.13); color: #8E5B1C; }
+  &.csharp { background: rgba(36, 91, 99, 0.13); color: #245B63; }
+  &.frontend { background: rgba(46, 125, 91, 0.13); color: #24684B; }
+  &.cpp { background: rgba(65, 82, 112, 0.13); color: #364761; }
+  &.go { background: rgba(34, 120, 138, 0.13); color: #1C6676; }
+  &.ai { background: rgba(114, 78, 152, 0.12); color: #5C3D7E; }
+  &.qa { background: rgba(138, 108, 42, 0.13); color: #6F551D; }
+  &.embedded { background: rgba(140, 74, 62, 0.13); color: #753B30; }
+  &.data { background: rgba(42, 108, 128, 0.13); color: #215767; }
+  &.ops { background: rgba(74, 88, 96, 0.13); color: #3D4950; }
+  &.mobile { background: rgba(60, 118, 92, 0.13); color: #2C5E48; }
+  &.product { background: rgba(158, 92, 74, 0.12); color: #844838; }
 }
 
 .sub-badge,

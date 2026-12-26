@@ -116,7 +116,22 @@ public class StudyMasteryController extends BaseController {
                 throw new ServiceException("面试经验不存在");
             }
             resolvedTitle = safeTrim(exp.getTitle(), 250);
-            String dirLabel = "csharp".equalsIgnoreCase(exp.getDirection()) ? "C#" : "Java";
+            String dirKey = exp.getDirection() != null ? exp.getDirection().toLowerCase() : "";
+            String dirLabel = switch (dirKey) {
+                case "csharp" -> "C#";
+                case "frontend" -> "前端";
+                case "cpp" -> "C++";
+                case "go" -> "Go";
+                case "ai" -> "AI/算法";
+                case "qa" -> "测开";
+                case "embedded" -> "嵌入式";
+                case "data" -> "大数据";
+                case "ops" -> "运维/安全";
+                case "mobile" -> "移动端";
+                case "product" -> "产品/运营";
+                case "java" -> "Java";
+                default -> StringUtils.hasText(exp.getDirection()) ? exp.getDirection() : "综合";
+            };
             String cat = dirLabel + (StringUtils.hasText(exp.getSubTrack()) ? " · " + exp.getSubTrack() : "");
             if (StringUtils.hasText(exp.getCompany()) && !"未标注公司".equals(exp.getCompany())) {
                 cat = exp.getCompany() + " · " + cat;
