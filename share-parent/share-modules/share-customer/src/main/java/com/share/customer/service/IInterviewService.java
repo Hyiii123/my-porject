@@ -47,6 +47,13 @@ public interface IInterviewService {
     IPage<InterviewSession> listMySessions(long pageNum, long pageSize);
 
     /**
+     * 分页查询当前用户的历史面试记录（支持状态与含录音筛选）。
+     */
+    default IPage<InterviewSession> listMySessions(long pageNum, long pageSize, Integer status, Boolean hasRecording) {
+        return listMySessions(pageNum, pageSize);
+    }
+
+    /**
      * 中途主动终止面试场次。
      */
     void terminateSession(Long sessionId);

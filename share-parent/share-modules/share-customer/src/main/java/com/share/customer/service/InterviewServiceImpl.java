@@ -293,36 +293,58 @@ public class InterviewServiceImpl implements IInterviewService {
             throw new ServiceException("该面试场次停滞超过2小时已超时，记录已自动清理");
         }
 
-        InterviewCodeSubmission submission = new InterviewCodeSubmission();
-        submission.setSessionId(session.getId());
-        submission.setTurnId(request.getTurnId());
-        submission.setProblemTitle(InterviewQuestionEngine.safeTruncate(StringUtils.hasText(request.getProblemTitle()) ? request.getProblemTitle().trim() : "算法代码手撕", 128));
-        submission.setLanguage(StringUtils.hasText(request.getLanguage()) ? request.getLanguage().trim().toLowerCase() : "java");
-        submission.setUserCode(request.getUserCode() != null ? request.getUserCode() : "");
-        submission.setCreateTime(LocalDateTime.now());
+        if (!StringUtils.hasText(request.getUserCode())) {
+            throw new ServiceException("代码内容不能为空");
+        }
 
-        // 执行 AI 沙箱与架构异味审计
-        evaluator.auditCodeSubmission(submission);
-        codeMapper.insert(submission);
-
-        // 回填当前轮次作答内容与沙箱实测成绩，推进轮次 (BUG-1, BUG-2)
+        // 先锁定当前待作答轮次，防止双击或并发提交重复写入代码并连跳轮次
         InterviewTurn turn = request.getTurnId() != null ? turnMapper.selectById(request.getTurnId()) : null;
+        if (turn != null && !turn.getSessionId().equals(session.getId())) {
+            throw new ServiceException("问答轮次不存在或不匹配");
+        }
         if (turn == null && session.getCurrentTurn() != null) {
             turn = turnMapper.selectOne(new LambdaQueryWrapper<InterviewTurn>()
                     .eq(InterviewTurn::getSessionId, session.getId())
                     .eq(InterviewTurn::getTurnNum, session.getCurrentTurn()));
         }
+        LocalDateTime now = LocalDateTime.now();
         if (turn != null) {
+            if (StringUtils.hasText(turn.getUserAnswer())) {
+                throw new ServiceException("本轮问题已作答，请勿重复提交代码");
+            }
+            int locked = turnMapper.update(null, new LambdaUpdateWrapper<InterviewTurn>()
+                    .set(InterviewTurn::getUserAnswer, request.getUserCode())
+                    .set(InterviewTurn::getAnswerTime, now)
+                    .eq(InterviewTurn::getId, turn.getId())
+                    .isNull(InterviewTurn::getUserAnswer));
+            if (locked == 0) {
+                throw new ServiceException("本轮代码已在评测或已提交，请勿重复操作");
+            }
             turn.setUserAnswer(request.getUserCode());
+            turn.setAnswerTime(now);
+        }
+
+        InterviewCodeSubmission submission = new InterviewCodeSubmission();
+        submission.setSessionId(session.getId());
+        submission.setTurnId(turn != null ? turn.getId() : request.getTurnId());
+        submission.setProblemTitle(InterviewQuestionEngine.safeTruncate(StringUtils.hasText(request.getProblemTitle()) ? request.getProblemTitle().trim() : "算法代码手撕", 128));
+        submission.setLanguage(StringUtils.hasText(request.getLanguage()) ? request.getLanguage().trim().toLowerCase() : "java");
+        submission.setUserCode(request.getUserCode());
+        submission.setCreateTime(now);
+
+        // 执行 AI 沙箱与架构异味审计
+        evaluator.auditCodeSubmission(submission);
+        codeMapper.insert(submission);
+
+        if (turn != null) {
             int total = submission.getTotalTestCases() != null ? submission.getTotalTestCases() : 10;
             int passed = submission.getPassedTestCases() != null ? submission.getPassedTestCases() : 0;
             int codeScore = total > 0 ? (int) Math.round((double) passed / total * 100) : 80;
             turn.setTurnScore(codeScore);
-            turn.setAiFeedback("【沙箱状态】： " + submission.getExecutionStatus() + "；【复杂度】：时间 " 
-                    + submission.getTimeComplexity() + "，空间 " + submission.getSpaceComplexity() 
-                    + "；【通过用例】： " + passed + "/" + total 
+            turn.setAiFeedback("【沙箱状态】： " + submission.getExecutionStatus() + "；【复杂度】：时间 "
+                    + submission.getTimeComplexity() + "，空间 " + submission.getSpaceComplexity()
+                    + "；【通过用例】： " + passed + "/" + total
                     + "；【代码异味建议】： " + submission.getCodeSmells());
-            turn.setAnswerTime(LocalDateTime.now());
             turnMapper.updateById(turn);
 
             advanceTurnOrFinish(session, turn, codeScore, turn.getAiFeedback());
@@ -476,6 +498,11 @@ public class InterviewServiceImpl implements IInterviewService {
 
     @Override
     public IPage<InterviewSession> listMySessions(long pageNum, long pageSize) {
+        return listMySessions(pageNum, pageSize, null, null);
+    }
+
+    @Override
+    public IPage<InterviewSession> listMySessions(long pageNum, long pageSize, Integer status, Boolean hasRecording) {
         Long userId = currentUserId();
         // 异步执行超时场次巡检，降频至最多10分钟执行一次，避免高频请求阻塞与MySQL行锁抖动
         if (System.currentTimeMillis() - lastCleanStagnantTime > 600000L) {
@@ -489,8 +516,15 @@ public class InterviewServiceImpl implements IInterviewService {
 
         Page<InterviewSession> page = new Page<>(pageNum < 1 ? 1 : pageNum, pageSize < 1 ? 10 : Math.min(pageSize, 50));
         LambdaQueryWrapper<InterviewSession> wrapper = new LambdaQueryWrapper<InterviewSession>()
-                .eq(InterviewSession::getUserId, userId)
-                .orderByDesc(InterviewSession::getCreateTime);
+                .eq(InterviewSession::getUserId, userId);
+        if (status != null && (status == 1 || status == 2 || status == 3)) {
+            wrapper.eq(InterviewSession::getStatus, status);
+        }
+        if (Boolean.TRUE.equals(hasRecording)) {
+            wrapper.inSql(InterviewSession::getId,
+                    "SELECT DISTINCT session_id FROM cs_interview_recording WHERE user_id = " + userId);
+        }
+        wrapper.orderByDesc(InterviewSession::getCreateTime);
         IPage<InterviewSession> result = sessionMapper.selectPage(page, wrapper);
         List<InterviewSession> records = result.getRecords();
         if (records != null && !records.isEmpty()) {
@@ -606,6 +640,9 @@ public class InterviewServiceImpl implements IInterviewService {
             InterviewSession session = sessionMapper.selectById(request.getSessionId());
             if (session != null) {
                 assertOwner(session);
+                if (!StringUtils.hasText(request.getPersonaStyle()) && StringUtils.hasText(session.getInterviewerStyle())) {
+                    request.setPersonaStyle(session.getInterviewerStyle());
+                }
                 if (!StringUtils.hasText(request.getCurrentQuestion()) && session.getCurrentTurn() != null) {
                     InterviewTurn cur = turnMapper.selectOne(new LambdaQueryWrapper<InterviewTurn>()
                             .eq(InterviewTurn::getSessionId, session.getId())

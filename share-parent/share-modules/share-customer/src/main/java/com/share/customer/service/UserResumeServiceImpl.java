@@ -152,6 +152,7 @@ public class UserResumeServiceImpl implements IUserResumeService {
         } else {
             resumeMapper.updateById(resume);
         }
+        if (userId != null) { resumeLocalCache.invalidate(userId); }
 
         return scoringEngine.toVO(resume);
     }
@@ -206,7 +207,7 @@ public class UserResumeServiceImpl implements IUserResumeService {
                 JsonNode questionsNode = root.path("predictedQuestions");
                 String starAdvice = root.path("starAdvice").asText("");
 
-                resume.setMatchScore(Math.max(60, Math.min(score, 100)));
+                resume.setMatchScore(Math.max(0, Math.min(score, 100)));
                 resume.setMatchLevel(level);
                 resume.setTechTags(tagsNode.isMissingNode() ? "[]" : tagsNode.toString());
                 resume.setProjectHighlights(highlightsNode.isMissingNode() ? "[]" : highlightsNode.toString());
@@ -254,6 +255,7 @@ public class UserResumeServiceImpl implements IUserResumeService {
         } else {
             resumeMapper.updateById(resume);
         }
+        if (userId != null) { resumeLocalCache.invalidate(userId); }
 
         return scoringEngine.toVO(resume);
     }

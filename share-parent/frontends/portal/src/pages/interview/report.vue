@@ -24,9 +24,9 @@
       </div>
     </div>
 
-    <div v-if="reportData" class="report-content">
-      <!-- 终局裁决书院级头卡（宣纸 × 陶瓷白 × 深松石青） -->
-      <section class="decision-card" :class="getOfferClass(reportData.offerDecision)">
+    <div v-if="!loading && (reportData || sessionData.id)" class="report-content">
+      <!-- 终局裁决书院级头卡（已完成展示终局裁决；已终止/未完成展示实录回顾卡片，杜绝白屏） -->
+      <section v-if="reportData" class="decision-card" :class="getOfferClass(reportData.offerDecision)">
         <div class="decision-left">
           <div class="decision-meta-line">
             <span class="meta-job">{{ sessionData.targetJob }}</span>
@@ -48,20 +48,49 @@
         </div>
       </section>
 
-      <!-- 永雏塔菲考官终局寄语条（柔和宣纸暖调，告别暗黑荧光粉） -->
-      <section class="taffy-note-strip">
+      <section v-else class="decision-card offer-weak">
+        <div class="decision-left">
+          <div class="decision-meta-line">
+            <span class="meta-job">{{ sessionData.targetJob || '技术模拟面试' }}</span>
+            <span class="meta-dot">·</span>
+            <span>{{ sessionData.companyTarget || '大厂通用' }}</span>
+            <span class="meta-dot">·</span>
+            <span class="mono-num">耗时 {{ formatDuration(sessionData.durationSeconds) }}</span>
+          </div>
+          <div class="decision-headline-row">
+            <h1 class="decision-title">{{ sessionData.status === 3 ? '场次已提前终止' : '面试尚未交卷' }}</h1>
+            <span class="level-badge">问答与录音实录</span>
+          </div>
+          <p class="decision-summary">
+            {{ sessionData.status === 3
+              ? '本场面试尚未生成终局 Offer 诊断报告，但已保留全部逐轮问答实录与永久录音存档，可随时回听复盘。'
+              : '该场次仍处于进行中，可返回考场继续作答并生成完整诊断报告。' }}
+          </p>
+        </div>
+        <button
+          v-if="sessionData.status === 1"
+          type="button"
+          class="primary-btn"
+          @click="router.push({ name: 'interviewRoom', params: { id: sessionData.id } })"
+        >
+          回到考场继续作答
+        </button>
+      </section>
+
+      <!-- 主考官终局寄语条（按真实出题考官匹配头像、称谓与音色） -->
+      <section v-if="reportData" class="taffy-note-strip">
         <div class="taffy-avatar-wrap">
           <img
-            :src="(sessionData?.score ?? 0) >= 80 ? '/avatar/taffy/v2/taffy_cheer.webp' : '/avatar/taffy/v2/taffy_active.webp'"
+            :src="reportPersonaAvatar"
             class="taffy-img"
-            alt="永雏塔菲"
+            :alt="reportPersonaMeta.shortName"
           />
         </div>
         <div class="taffy-message-wrap">
           <div class="taffy-header">
             <div class="taffy-name-row">
-              <span class="name">永雏塔菲 · 终局诊断寄语</span>
-              <span class="role-pill">首席 AI 主考官</span>
+              <span class="name">{{ reportPersonaMeta.shortName }} · 终局诊断寄语</span>
+              <span class="role-pill">{{ reportPersonaMeta.role }}</span>
             </div>
             <button type="button" class="voice-btn" :class="{ playing: isPlayingTaffyVoice }" @click="toggleTaffyReportVoice">
               <span>{{ isPlayingTaffyVoice ? '暂停朗读' : '朗读寄语' }}</span>
@@ -118,7 +147,7 @@
       </section>
 
       <!-- 主体双栏：左六维胜任力雷达 + 右亮点短板与 STAR 重塑 -->
-      <div class="report-grid">
+      <div v-if="reportData" class="report-grid">
         <section class="arch-card radar-card">
           <header class="card-head">
             <h2 class="head-title">全维胜任力评估</h2>
@@ -205,7 +234,7 @@
       </div>
 
       <!-- 定向推荐补强课程 -->
-      <section class="arch-card section-spacer">
+      <section v-if="reportData" class="arch-card section-spacer">
         <header class="card-head">
           <h2 class="head-title">定向补强课程与专项训练</h2>
           <span class="head-sub">点击卡片直达站内对应技术方向课程</span>
@@ -287,6 +316,7 @@ import {
   exportReportMarkdown,
   exportReportHtml
 } from '@/utils/interviewReportExport.js'
+import { getPersonaByValue } from '@/utils/interviewPersonas.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -371,15 +401,33 @@ const handleDeleteRecording = async (rec) => {
   } catch (e) {}
 }
 
+const reportPersonaMeta = computed(() => getPersonaByValue(sessionData.value?.interviewerStyle || 'taffy'))
+const isTaffyReportPersona = computed(() => reportPersonaMeta.value.value === 'taffy')
+const reportPersonaAvatar = computed(() => {
+  if (isTaffyReportPersona.value) {
+    return (sessionData.value?.score ?? 0) >= 80 ? '/avatar/taffy/v2/taffy_cheer.webp' : '/avatar/taffy/v2/taffy_active.webp'
+  }
+  return reportPersonaMeta.value.avatar
+})
+
 const taffyQuoteText = computed(() => {
   const score = sessionData.value?.score ?? 0
+  if (isTaffyReportPersona.value) {
+    if (score >= 85) {
+      return `哼，虽然你刚才表现得还马马虎虎，但既然能抗住本考官的连环深度追问、拿到 ${score} 分的高分，就勉强算你出师啦！以后进了大厂可别给塔菲丢脸喵~！`
+    }
+    if (score >= 60) {
+      return `及格啦！拿到 ${score} 分还算过得去，但架构深度和并发边界还有不少盲点哦！塔菲已经把失分剖析整理在下方了，赶紧去闭关补强喵！`
+    }
+    return `笨蛋！才拿了 ${score} 分，底层原理还是不够扎实呀！不过别灰心，复盘是变强的开始，认真看完下面的错题分析，下次一定要通关喵！`
+  }
   if (score >= 85) {
-    return `哼，虽然你刚才表现得还马马虎虎，但既然能抗住本考官的连环深度追问、拿到 ${score} 分的高分，就勉强算你出师啦！以后进了大厂可别给塔菲丢脸喵~！`
+    return `本次综合得分 ${score} 分，技术深度与工程表达均达到了较高水准，建议继续保持并在项目复盘中巩固边界取舍。`
   }
   if (score >= 60) {
-    return `及格啦！拿到 ${score} 分还算过得去，但架构深度和并发边界还有不少盲点哦！塔菲已经把失分剖析整理在下方了，赶紧去闭关补强喵！`
+    return `本次得分 ${score} 分，已具备核心岗位基础，但并发边界与系统权衡仍有提升空间，请对照下方失分点针对性补强。`
   }
-  return `笨蛋！才拿了 ${score} 分，底层原理还是不够扎实呀！不过别灰心，复盘是变强的开始，认真看完下面的错题分析，下次一定要通关喵！`
+  return `本次得分 ${score} 分，底层原理与完整项目推演还需夯实。请重点复盘下方标杆思路并配合录音回听梳理表达逻辑。`
 })
 
 const toggleTaffyReportVoice = () => {
@@ -397,12 +445,16 @@ const toggleTaffyReportVoice = () => {
   window.speechSynthesis.cancel()
   const utterance = new SpeechSynthesisUtterance(taffyQuoteText.value)
   utterance.lang = 'zh-CN'
-  utterance.rate = 1.08
-  utterance.pitch = 1.3
+  utterance.rate = reportPersonaMeta.value.voiceRate || 1.02
+  utterance.pitch = reportPersonaMeta.value.voicePitch || 1.0
 
   const voices = window.speechSynthesis.getVoices()
-  const sweetVoice = voices.find(v => v.lang.includes('zh') && (v.name.includes('Xiaoxiao') || v.name.includes('Yunxi') || v.name.includes('Natural')))
-  if (sweetVoice) utterance.voice = sweetVoice
+  const zhVoices = voices.filter(v => v.lang && v.lang.includes('zh'))
+  const profile = reportPersonaMeta.value.voiceProfile || 'female-warm'
+  const pickedVoice = profile.startsWith('male')
+    ? (zhVoices.find(v => v.name.includes('Yunyang') || v.name.includes('Yunxi') || v.name.includes('Yunjian') || v.name.includes('Kangkang')) || zhVoices[0])
+    : (zhVoices.find(v => v.name.includes('Xiaoxiao') || v.name.includes('Xiaoyi') || v.name.includes('Natural')) || zhVoices[0])
+  if (pickedVoice) utterance.voice = pickedVoice
 
   utterance.onstart = () => {
     isPlayingTaffyVoice.value = true
@@ -626,11 +678,19 @@ const handlePrint = async () => {
 }
 
 const handleExportCommand = (cmd) => {
-  if (!reportData.value) {
-    ElMessage.warning('报告尚未生成，暂无法导出')
+  if (!sessionData.value?.id && !reportData.value) {
+    ElMessage.warning('场次数据尚未加载完成，暂无法导出')
     return
   }
-  const payload = { ...sessionData.value, report: reportData.value, recordings: savedRecordings.value }
+  const payload = {
+    ...sessionData.value,
+    report: reportData.value || {
+      offerDecision: sessionData.value?.status === 3 ? '已提前终止（仅实录）' : '进行中（仅实录）',
+      levelMatch: '',
+      overallSummary: '本场次尚未生成终局诊断报告，以下为完整问答实录与录音索引。'
+    },
+    recordings: savedRecordings.value
+  }
   if (cmd === 'pdf') {
     handlePrint()
     return

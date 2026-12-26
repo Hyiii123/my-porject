@@ -157,9 +157,14 @@ public class InterviewController extends BaseController {
     @GetMapping("/my")
     public TableDataInfo myList(
             @RequestParam(defaultValue = "1") long pageNum,
-            @RequestParam(defaultValue = "10") long pageSize) {
+            @RequestParam(defaultValue = "10") long pageSize,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) Boolean hasRecording) {
         Long userId = com.share.common.security.utils.SecurityUtils.getUserId();
-        String cacheKey = "customer:interview:my:" + (userId != null ? userId : 0L) + ":" + pageNum + ":" + pageSize;
+        String cacheKey = "customer:interview:my:" + (userId != null ? userId : 0L)
+                + ":" + pageNum + ":" + pageSize
+                + ":" + (status != null ? status : "all")
+                + ":" + (Boolean.TRUE.equals(hasRecording) ? "rec" : "any");
         TableDataInfo local = interviewListLocalCache.getIfPresent(cacheKey);
         if (local != null) {
             return local;
@@ -176,7 +181,7 @@ public class InterviewController extends BaseController {
                 }
             } catch (Exception ignored) {}
         }
-        IPage<InterviewSession> page = interviewService.listMySessions(pageNum, pageSize);
+        IPage<InterviewSession> page = interviewService.listMySessions(pageNum, pageSize, status, hasRecording);
         TableDataInfo res = page(page);
         interviewListLocalCache.put(cacheKey, res);
         if (redisService != null && res.getRows() != null && !res.getRows().isEmpty()) {

@@ -25,6 +25,9 @@ public class TaffyChatRequest implements Serializable {
 
     private String currentDimension;
 
+    /** 当前考官风格标识: taffy / p7_architect / bytedance_tech / gentle_hr / standard */
+    private String personaStyle;
+
     /** 最近若干轮对话历史，每项包含 role (candidate/taffy/user/assistant) 与 content */
     private List<Map<String, String>> history;
 }

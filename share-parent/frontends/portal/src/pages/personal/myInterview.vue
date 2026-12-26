@@ -24,11 +24,11 @@
     <!-- 四格核心统计带 -->
     <section class="mi-kpi-grid">
       <div class="mi-kpi-card">
-        <div class="kpi-label">累计面试场次</div>
+        <div class="kpi-label">筛选匹配场次</div>
         <div class="kpi-value mono-num">{{ total }}</div>
       </div>
       <div class="mi-kpi-card">
-        <div class="kpi-label">已完成评测</div>
+        <div class="kpi-label">当前页已完成</div>
         <div class="kpi-value mono-num">{{ completedCount }}</div>
       </div>
       <div class="mi-kpi-card">
@@ -36,7 +36,7 @@
         <div class="kpi-value mono-num accent">{{ bestScoreText }}</div>
       </div>
       <div class="mi-kpi-card">
-        <div class="kpi-label">永久录音存档</div>
+        <div class="kpi-label">当前页录音存档</div>
         <div class="kpi-value mono-num">
           {{ totalRecordingsCount }}
           <span class="kpi-sub">{{ formatDuration(totalRecordingsSeconds) }}</span>
@@ -53,14 +53,14 @@
           type="button"
           class="filter-tab"
           :class="{ active: statusFilter === tab.value }"
-          @click="statusFilter = tab.value"
+          @click="handleStatusTabChange(tab.value)"
         >
           {{ tab.label }}
         </button>
       </div>
       <div class="toolbar-right">
         <label class="rec-only-toggle">
-          <input v-model="onlyWithRecordings" type="checkbox" />
+          <input v-model="onlyWithRecordings" type="checkbox" @change="handleRecFilterChange" />
           <span>仅看含录音</span>
         </label>
         <button type="button" class="mi-btn-text" @click="loadList">刷新</button>
@@ -268,13 +268,18 @@ const statusTabs = [
   { label: '已终止', value: '3' }
 ]
 
-const filteredList = computed(() => {
-  return sessions.value.filter(item => {
-    if (statusFilter.value !== 'all' && String(item.status) !== statusFilter.value) return false
-    if (onlyWithRecordings.value && !(item.recordingCount > 0)) return false
-    return true
-  })
-})
+const filteredList = computed(() => sessions.value)
+
+const handleStatusTabChange = (val) => {
+  statusFilter.value = val
+  pageNum.value = 1
+  loadList()
+}
+
+const handleRecFilterChange = () => {
+  pageNum.value = 1
+  loadList()
+}
 
 const completedCount = computed(() => sessions.value.filter(i => i.status === 2).length)
 
@@ -325,7 +330,14 @@ const loadList = async () => {
   if (!sessionStorage.getItem('token')) return
   loading.value = true
   try {
-    const res = await getMyInterviews({ pageNum: pageNum.value, pageSize: pageSize.value })
+    const params = { pageNum: pageNum.value, pageSize: pageSize.value }
+    if (statusFilter.value !== 'all') {
+      params.status = Number(statusFilter.value)
+    }
+    if (onlyWithRecordings.value) {
+      params.hasRecording = true
+    }
+    const res = await getMyInterviews(params)
     if (res && res.code === 200) {
       sessions.value = res.rows || []
       total.value = Number(res.total || sessions.value.length)

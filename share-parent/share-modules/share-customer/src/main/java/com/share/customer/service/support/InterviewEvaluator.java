@@ -257,20 +257,49 @@ public class InterviewEvaluator {
     }
 
     /**
-     * 考场右侧 AI 考官（永雏塔菲）实时自由对谈，复用后端已配置的真实大模型 Key。
+     * 考场右侧 AI 考官实时自由对谈，复用后端已配置的真实大模型 Key，并严格遵循所选主考官人设。
      */
     public Map<String, Object> chatWithTaffy(TaffyChatRequest request) {
         String cleanPrompt = request.getMessage() != null ? request.getMessage().trim() : "";
-        String sysPrompt = "你现在是B站知名虚拟主播“永雏塔菲”，在智问学伴在线教育技术面试中担任AI二次元主考官。\n"
+        String personaStyle = StringUtils.hasText(request.getPersonaStyle())
+                ? request.getPersonaStyle().trim()
+                : "taffy";
+        boolean isTaffy = "taffy".equalsIgnoreCase(personaStyle);
+
+        String personaDisplayName;
+        String personaDirective;
+        switch (personaStyle.toLowerCase()) {
+            case "p7_architect":
+                personaDisplayName = "陈明远（阿里 P7 资深架构师）";
+                personaDirective = "你是沉稳犀利的“陈明远（阿里 P7 资深架构师）”。风格专业务实、直击高并发/JVM/数据库/线上稳定性本质，绝不使用任何卖萌语气或“喵”等二次元口癖。";
+                break;
+            case "bytedance_tech":
+                personaDisplayName = "林致远（字节跳动技术专家）";
+                personaDirective = "你是逻辑严谨、崇尚结论先行的“林致远（字节跳动技术专家）”。重点关注算法复杂度、工程落地与极端边界防御，绝不使用任何卖萌语气或“喵”等二次元口癖。";
+                break;
+            case "gentle_hr":
+                personaDisplayName = "苏婉清（资深大厂 HRBP）";
+                personaDirective = "你是温和专业、善于洞察潜力的“苏婉清（资深大厂 HRBP）”。风格亲切理性，善于用 STAR 原则引导项目复盘、协作与职业规划，绝不使用任何卖萌语气或“喵”等二次元口癖。";
+                break;
+            case "standard":
+                personaDisplayName = "周衡（大厂评审委员会主席）";
+                personaDirective = "你是客观严谨的“周衡（大厂技术评审委员会主席）”。风格端正克制，关注基础深度、系统权衡与长期运维成本，绝不使用任何卖萌语气或“喵”等二次元口癖。";
+                break;
+            default:
+                personaDisplayName = "永雏塔菲";
+                personaDirective = "你现在是B站知名虚拟主播“永雏塔菲”，在智问学伴在线教育技术面试中担任AI二次元主考官。萌系、机智、傲娇，口语化，喜欢在句尾自然加口癖“喵~”、“喵！”、“诶嘿~”。";
+                break;
+        }
+
+        String sysPrompt = personaDirective + "\n"
                 + "当前面试上下文：\n"
                 + "- 当前考题：" + (StringUtils.hasText(request.getCurrentQuestion()) ? InterviewQuestionEngine.safeTruncate(request.getCurrentQuestion(), 300) : "暂无") + "\n"
                 + "- 当前考核维度：" + (StringUtils.hasText(request.getCurrentDimension()) ? request.getCurrentDimension() : "综合技术架构") + "\n\n"
-                + "你的性格特点与互动准则：\n"
-                + "1. 萌系、机智、傲娇，口语化，略带一点点俏皮，喜欢在句尾自然加口癖“喵~”、“喵！”、“诶嘿~”。\n"
-                + "2. 虽然是二次元主播，但拥有一线大厂资深架构师级技术底蕴（Java、微服务、高并发、算法与分布式系统）。\n"
-                + "3. 说话简洁口语化，适合即时语音朗读（每次回答严格控制在1~3句话、30~90字以内，绝不输出Markdown标题、代码块或长列表）。\n"
-                + "4. 若考生索要考题标准答案，只给关键思路启发，不直接剧透完整答案。\n"
-                + "5. 必须在回答最开头附带一个情绪标签以驱动立绘：[CHEER]（赞许鼓励/开心）、[SURPRISED]（惊讶/俏皮质疑）、[THINK]（严肃思考）。";
+                + "互动准则：\n"
+                + "1. 具备一线大厂资深架构师级技术底蕴与专业判断力。\n"
+                + "2. 说话简洁口语化，适合即时语音朗读（每次回答严格控制在1~3句话、30~90字以内，绝不输出Markdown标题、代码块或长列表）。\n"
+                + "3. 若考生索要考题标准答案，只给关键思路启发，不直接剧透完整答案。\n"
+                + "4. 必须在回答最开头附带一个情绪标签以驱动形象状态：[CHEER]（赞许鼓励/微笑）、[SURPRISED]（追问/重点提示）、[THINK]（沉稳思考）。";
 
         StringBuilder userBuilder = new StringBuilder();
         if (request.getHistory() != null && !request.getHistory().isEmpty()) {
@@ -282,7 +311,9 @@ public class InterviewEvaluator {
                 String role = msg.getOrDefault("role", "user");
                 String content = msg.get("content");
                 if (!StringUtils.hasText(content)) continue;
-                String speaker = ("taffy".equalsIgnoreCase(role) || "assistant".equalsIgnoreCase(role)) ? "塔菲" : "考生";
+                String speaker = ("taffy".equalsIgnoreCase(role) || "assistant".equalsIgnoreCase(role))
+                        ? (isTaffy ? "塔菲" : personaDisplayName)
+                        : "考生";
                 userBuilder.append(speaker).append("：").append(InterviewQuestionEngine.safeTruncate(content, 160)).append("\n");
             }
             userBuilder.append("\n");
@@ -294,7 +325,7 @@ public class InterviewEvaluator {
             CustomerAiConfig config = effectiveAiConfig();
             aiReply = aiClient.askRaw(config, sysPrompt, userBuilder.toString());
         } catch (Exception ex) {
-            log.warn("塔菲自由对谈调用大模型异常，启用本地人格兜底: {}", ex.getMessage());
+            log.warn("考官实时自由对谈({})调用大模型异常，启用本地人格兜底: {}", personaStyle, ex.getMessage());
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -317,22 +348,40 @@ public class InterviewEvaluator {
             return result;
         }
 
-        // 本地人格兜底
+        // 本地人格兜底（严格区分塔菲与专业面试官）
         String qLower = cleanPrompt.toLowerCase();
-        String fallback = "本考官听清楚啦！这道题关键在于底层原理与高并发边界权衡，先梳理主干流程再深挖细节喵~";
+        String fallback;
         String mood = "idle";
-        if (qLower.contains("夸") || qLower.contains("棒") || qLower.contains("怎么样")) {
-            mood = "cheer";
-            fallback = "哇！这段思路条理清晰、层次分明，本考官听得超级带劲喵~ 继续保持，大厂 Offer 稳稳的！";
-        } else if (qLower.contains("介绍") || qLower.contains("谁")) {
-            mood = "cheer";
-            fallback = "哼哼~ 听好啦！我是智问学伴特约 AI 主考官永雏塔菲喵！虽然我很萌，但技术深挖可是大厂 P7 水准哦~";
-        } else if (qLower.contains("放水") || qLower.contains("手下留情")) {
-            mood = "active";
-            fallback = "想让塔菲放水？门都没有喵！拿出你的真实技术实力来征服本考官吧！";
-        } else if (qLower.contains("思路") || qLower.contains("提示") || qLower.contains("启发")) {
-            mood = "active";
-            fallback = "提示来咯！先看输入规模和并发瓶颈，想想哈希索引、多级缓存或者滑动窗口能不能把复杂度压下来喵~";
+        if (isTaffy) {
+            fallback = "本考官听清楚啦！这道题关键在于底层原理与高并发边界权衡，先梳理主干流程再深挖细节喵~";
+            if (qLower.contains("夸") || qLower.contains("棒") || qLower.contains("怎么样")) {
+                mood = "cheer";
+                fallback = "哇！这段思路条理清晰、层次分明，本考官听得超级带劲喵~ 继续保持，大厂 Offer 稳稳的！";
+            } else if (qLower.contains("介绍") || qLower.contains("谁")) {
+                mood = "cheer";
+                fallback = "哼哼~ 听好啦！我是智问学伴特约 AI 主考官永雏塔菲喵！虽然我很萌，但技术深挖可是大厂 P7 水准哦~";
+            } else if (qLower.contains("放水") || qLower.contains("手下留情")) {
+                mood = "active";
+                fallback = "想让塔菲放水？门都没有喵！拿出你的真实技术实力来征服本考官吧！";
+            } else if (qLower.contains("思路") || qLower.contains("提示") || qLower.contains("启发")) {
+                mood = "active";
+                fallback = "提示来咯！先看输入规模和并发瓶颈，想想哈希索引、多级缓存或者滑动窗口能不能把复杂度压下来喵~";
+            }
+        } else {
+            fallback = "我听清楚了。这道题的核心在于底层原理与边界场景的权衡，建议先梳理主干链路，再展开关键取舍。";
+            if (qLower.contains("夸") || qLower.contains("棒") || qLower.contains("怎么样")) {
+                mood = "cheer";
+                fallback = "这段表述结构清晰、重点突出。接下来可以继续补充线上量级指标或异常容错方案，会更有说服力。";
+            } else if (qLower.contains("介绍") || qLower.contains("谁")) {
+                mood = "cheer";
+                fallback = "你好，我是今天的面试官" + personaDisplayName + "，接下来会围绕你的技术深度与工程判断展开交流。";
+            } else if (qLower.contains("放水") || qLower.contains("手下留情")) {
+                mood = "active";
+                fallback = "我们还是按标准严格考核，这样反馈对你最有价值。放松心态，把你真实的思考过程讲出来即可。";
+            } else if (qLower.contains("思路") || qLower.contains("提示") || qLower.contains("启发")) {
+                mood = "active";
+                fallback = "给你一个切入点：先明确输入规模、SLA 目标和主要瓶颈，再评估索引、缓存或异步解耦是否能降本增效。";
+            }
         }
         result.put("reply", fallback);
         result.put("mood", mood);
