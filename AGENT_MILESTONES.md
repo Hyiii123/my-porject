@@ -14,6 +14,15 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-26 16:00:00 - 全库 112 张活跃表结构深度治理交付（V41/V42：100% 排序规则统一、冗余索引清零、42 关联索引补齐、V40 金额单位统一为元、`zhiwen-file` 迁回真库并下线 4 个 `tj_*` 遗留库）
+
+* **演进主题**：基于线上 MySQL 全库只读排查，一次性落地 `V41` / `V42` 规范化治理，彻底消除排序规则撕裂、金额分/元混用、冗余索引、遗留 `tj_*` 僵尸库与 `share-file-dev.yml` 误连旧库隐患。
+* **核心成果**：
+  1. **排序规则与数据类型统一**：33 张 `utf8mb4_unicode_ci` 表全部转为 **`utf8mb4_0900_ai_ci`**（**112/112** 一致）；`cs_interview_experience.questions_json` `TEXT → JSON`、`sys_notice.notice_content` `LONGBLOB → MEDIUMTEXT`。
+  2. **索引与约束治理**：删除 4 组重复/左前缀冗余索引（`edu_course`、`edu_dashboard_daily`、`edu_course_teacher`、`edu_learning_record`，实测冗余数归 **`0`**）；补齐全库 40 个关联/外键列索引及 `edu_course_review(course_id, user_id)` 唯一约束（后端改 `ON DUPLICATE KEY UPDATE` 实测幂等）；`ANALYZE TABLE` 修复 `share.sys_user` 统计信息（`INDEX_LENGTH 0.00 → 0.83 MB`）。
+  3. **金额单位统一（元 `DECIMAL(12,2)`）**：`V40` 4 张商业化新表（`tr_membership_plan`、`tr_user_membership`、`tr_group_buy_campaign`、`tr_instructor_settlement`）由 `*_cents INT/BIGINT` 全部重构为 `*_amount DECIMAL(12,2)`，同步更新 `TradeGrowthController`、`membership.vue`、`commerce-bi/index.vue`。
+  4. **遗留库安全下线与慢日志固化**：排查发现线上 Nacos `share-file-dev.yml` 仍指向 `tj_file`，先完成冷备（`/opt/tianji/backups/legacy_tj_backup_20261226.sql.gz`）并将 `zhiwen-file` 平滑切至 `zhiwen_file`（核验 `del_flag=0:1 / 1:14`），随后下线 4 个 `tj_*` 库（残留 `0`）并清理 `cs_knowledge` 2 条软删脏数据；将 `slow_query_log=1 / long_query_time=0.5` 固化至线上 `docker-compose.yml`。
+
 ### 2026-12-26 15:38:00 - 全栈用户端与机构端功能矩阵全景落地交付（V38/V39/V40 三库增量升级、编程训练场 OJ、求职看板/JD匹配/STAR润色、错题闪卡、证书核验、学习小组、电子发票、多租户机构督学、内容审核/AI配额/隐私合规与商业化 BI）
 
 * **演进主题**：围绕“用户学→练→测→面→投”与“机构教研→督学→审核→变现→合规”全闭环，完成覆盖 `share-customer`、`share-education`、`share-trade`、Nacos 网关、`portal` 与 `business-admin` 的全量真实数据库落地（零 mock 假数据、零新增重型容器），严格遵循串行部署、永久镜像固化、定向烟测与浏览器实机验收。

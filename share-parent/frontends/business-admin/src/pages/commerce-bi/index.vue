@@ -58,9 +58,9 @@
         <el-table :data="settlements" stripe size="small">
           <el-table-column prop="teacherName" label="讲师" width="130" />
           <el-table-column prop="periodMonth" label="账期" width="100" />
-          <el-table-column label="营收(元)" width="110"><template #default="{ row }">¥{{ (row.grossCents / 100).toFixed(2) }}</template></el-table-column>
+          <el-table-column label="营收(元)" width="110"><template #default="{ row }">¥{{ Number(row.grossAmount || 0).toFixed(2) }}</template></el-table-column>
           <el-table-column prop="commissionRate" label="比例%" width="80" />
-          <el-table-column label="应结净额(元)" width="120"><template #default="{ row }">¥{{ (row.netCents / 100).toFixed(2) }}</template></el-table-column>
+          <el-table-column label="应结净额(元)" width="120"><template #default="{ row }">¥{{ Number(row.netAmount || 0).toFixed(2) }}</template></el-table-column>
           <el-table-column label="操作" width="110">
             <template #default="{ row }">
               <el-button v-if="row.status === 0" link type="primary" @click="doSettle(row.id)">标记已打款</el-button>
@@ -77,7 +77,7 @@
         <el-table :data="campaigns" stripe size="small">
           <el-table-column prop="title" label="活动名称" min-width="180" />
           <el-table-column prop="courseName" label="关联课程" min-width="160" />
-          <el-table-column label="拼团价/原价" width="140"><template #default="{ row }">¥{{ (row.groupPriceCents / 100).toFixed(0) }} / ¥{{ (row.originalCents / 100).toFixed(0) }}</template></el-table-column>
+          <el-table-column label="拼团价/原价" width="140"><template #default="{ row }">¥{{ Number(row.groupPriceAmount || 0).toFixed(0) }} / ¥{{ Number(row.originalAmount || 0).toFixed(0) }}</template></el-table-column>
           <el-table-column prop="groupSize" label="成团人数" width="90" />
         </el-table>
       </el-tab-pane>
@@ -87,7 +87,7 @@
       <el-form label-width="96px">
         <el-form-item label="讲师姓名"><el-input v-model="settleForm.teacherName" /></el-form-item>
         <el-form-item label="账期月份"><el-input v-model="settleForm.periodMonth" placeholder="2026-12" /></el-form-item>
-        <el-form-item label="总营收(分)"><el-input-number v-model="settleForm.grossCents" :min="0" /></el-form-item>
+        <el-form-item label="总营收(元)"><el-input-number v-model="settleForm.grossAmount" :min="0" :precision="2" /></el-form-item>
         <el-form-item label="分成比例(%)"><el-input-number v-model="settleForm.commissionRate" :min="1" :max="95" /></el-form-item>
       </el-form>
       <template #footer><el-button @click="settleDialog=false">取消</el-button><el-button type="primary" @click="submitSettle">生成</el-button></template>
@@ -97,8 +97,8 @@
       <el-form label-width="96px">
         <el-form-item label="活动标题"><el-input v-model="campForm.title" /></el-form-item>
         <el-form-item label="课程名称"><el-input v-model="campForm.courseName" /></el-form-item>
-        <el-form-item label="原价(分)"><el-input-number v-model="campForm.originalCents" :min="0" /></el-form-item>
-        <el-form-item label="拼团价(分)"><el-input-number v-model="campForm.groupPriceCents" :min="0" /></el-form-item>
+        <el-form-item label="原价(元)"><el-input-number v-model="campForm.originalAmount" :min="0" :precision="2" /></el-form-item>
+        <el-form-item label="拼团价(元)"><el-input-number v-model="campForm.groupPriceAmount" :min="0" :precision="2" /></el-form-item>
         <el-form-item label="成团人数"><el-input-number v-model="campForm.groupSize" :min="2" :max="20" /></el-form-item>
       </el-form>
       <template #footer><el-button @click="campDialog=false">取消</el-button><el-button type="primary" @click="submitCamp">发布</el-button></template>
@@ -117,9 +117,9 @@ const invoices = ref([])
 const settlements = ref([])
 const campaigns = ref([])
 const settleDialog = ref(false)
-const settleForm = ref({ teacherId: 1, teacherName: '', periodMonth: '2026-12', grossCents: 100000, commissionRate: 70 })
+const settleForm = ref({ teacherId: 1, teacherName: '', periodMonth: '2026-12', grossAmount: 1000, commissionRate: 70 })
 const campDialog = ref(false)
-const campForm = ref({ title: '', courseName: '', originalCents: 29900, groupPriceCents: 19900, groupSize: 2 })
+const campForm = ref({ title: '', courseName: '', originalAmount: 299, groupPriceAmount: 199, groupSize: 2 })
 
 const repeatRate = computed(() => bi.value.payingUsers ? Math.round((bi.value.repeatUsers / bi.value.payingUsers) * 100) : 0)
 

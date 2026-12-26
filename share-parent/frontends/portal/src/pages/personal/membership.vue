@@ -25,8 +25,8 @@
         <div class="p-badge">{{ p.badge }}</div>
         <h3>{{ p.name }}</h3>
         <div class="p-price">
-          <span v-if="p.priceCents === 0">免费</span>
-          <span v-else>¥{{ (p.priceCents / 100).toFixed(0) }}<small> / {{ p.durationDays }}天</small></span>
+          <span v-if="Number(p.priceAmount) === 0">免费</span>
+          <span v-else>¥{{ Number(p.priceAmount).toFixed(0) }}<small> / {{ p.durationDays }}天</small></span>
         </div>
         <ul class="p-feats">
           <li v-for="(f, i) in parseFeatures(p.featuresJson)" :key="i">✓ {{ f }}</li>

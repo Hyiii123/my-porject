@@ -80,7 +80,8 @@ public class PortalGrowthController extends BaseController {
         }
         int status = "review".equals(hitAction) ? 0 : 1;
         jdbcTemplate.update(
-                "INSERT INTO edu_course_review (course_id, user_id, nickname, rating, content, status) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO edu_course_review (course_id, user_id, nickname, rating, content, status) VALUES (?, ?, ?, ?, ?, ?) "
+                        + "ON DUPLICATE KEY UPDATE nickname=VALUES(nickname), rating=VALUES(rating), content=VALUES(content), status=VALUES(status), create_time=CURRENT_TIMESTAMP",
                 courseId, userId, uname(), rating, content, status);
         String msg = status == 1 ? "评价已发布" : "评价触发关键词复核，已提交人工审核";
         return AjaxResult.success(msg, Map.of("status", status));

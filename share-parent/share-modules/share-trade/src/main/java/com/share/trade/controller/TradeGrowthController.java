@@ -48,9 +48,9 @@ public class TradeGrowthController extends BaseController {
     @GetMapping("/plans")
     public AjaxResult plans() {
         return success(jdbcTemplate.queryForList(
-                "SELECT id, code, name, price_cents AS priceCents, duration_days AS durationDays, "
+                "SELECT id, code, name, price_amount AS priceAmount, duration_days AS durationDays, "
                         + "interview_quota_daily AS interviewQuotaDaily, ai_chat_quota_daily AS aiChatQuotaDaily, "
-                        + "features_json AS featuresJson, badge, status FROM tr_membership_plan WHERE status = 1 ORDER BY price_cents ASC"));
+                        + "features_json AS featuresJson, badge, status FROM tr_membership_plan WHERE status = 1 ORDER BY price_amount ASC"));
     }
 
     @RequiresLogin
@@ -58,7 +58,7 @@ public class TradeGrowthController extends BaseController {
     public AjaxResult myMembership() {
         Long userId = uid();
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT id, plan_code AS planCode, plan_name AS planName, paid_cents AS paidCents, order_no AS orderNo, "
+                "SELECT id, plan_code AS planCode, plan_name AS planName, paid_amount AS paidAmount, order_no AS orderNo, "
                         + "DATE_FORMAT(start_at, '%Y-%m-%d %H:%i') AS startAt, DATE_FORMAT(expire_at, '%Y-%m-%d %H:%i') AS expireAt, status "
                         + "FROM tr_user_membership WHERE user_id = ? AND status = 1 AND expire_at > NOW() ORDER BY expire_at DESC LIMIT 1",
                 userId);
@@ -72,16 +72,16 @@ public class TradeGrowthController extends BaseController {
         Long userId = uid();
         String code = str(body, "planCode");
         List<Map<String, Object>> pRows = jdbcTemplate.queryForList(
-                "SELECT code, name, price_cents, duration_days FROM tr_membership_plan WHERE code = ? AND status = 1", code);
+                "SELECT code, name, price_amount, duration_days FROM tr_membership_plan WHERE code = ? AND status = 1", code);
         if (pRows.isEmpty()) throw new ServiceException("套餐不存在");
         Map<String, Object> plan = pRows.get(0);
         int days = ((Number) plan.get("duration_days")).intValue();
-        int cents = ((Number) plan.get("price_cents")).intValue();
+        BigDecimal priceAmount = new BigDecimal(String.valueOf(plan.get("price_amount")));
         String orderNo = "VIP" + System.currentTimeMillis();
         LocalDateTime now = LocalDateTime.now();
         jdbcTemplate.update(
-                "INSERT INTO tr_user_membership (user_id, plan_code, plan_name, paid_cents, order_no, start_at, expire_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
-                userId, plan.get("code"), plan.get("name"), cents, orderNo, now, now.plusDays(days));
+                "INSERT INTO tr_user_membership (user_id, plan_code, plan_name, paid_amount, order_no, start_at, expire_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+                userId, plan.get("code"), plan.get("name"), priceAmount, orderNo, now, now.plusDays(days));
         return AjaxResult.success("演示订阅已开通（实时扩容 AI 每日配额）", Map.of("orderNo", orderNo, "planName", plan.get("name"), "expireAt", now.plusDays(days).toString()));
     }
 
@@ -151,19 +151,19 @@ public class TradeGrowthController extends BaseController {
     public AjaxResult settlements() {
         return success(jdbcTemplate.queryForList(
                 "SELECT id, teacher_id AS teacherId, teacher_name AS teacherName, period_month AS periodMonth, "
-                        + "gross_cents AS grossCents, commission_rate AS commissionRate, net_cents AS netCents, status, remark, "
+                        + "gross_amount AS grossAmount, commission_rate AS commissionRate, net_amount AS netAmount, status, remark, "
                         + "DATE_FORMAT(settled_at, '%Y-%m-%d %H:%i') AS settledAt FROM tr_instructor_settlement ORDER BY id DESC"));
     }
 
     @RequiresPermissions("trade:order:list")
     @PostMapping("/admin/settlements")
     public AjaxResult createSettlement(@RequestBody Map<String, Object> body) {
-        long gross = Long.parseLong(String.valueOf(body.getOrDefault("grossCents", 0)));
+        BigDecimal gross = new BigDecimal(String.valueOf(body.getOrDefault("grossAmount", 0)));
         BigDecimal rate = new BigDecimal(String.valueOf(body.getOrDefault("commissionRate", 70)));
-        long net = Math.round(gross * rate.doubleValue() / 100.0);
+        BigDecimal net = gross.multiply(rate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
         jdbcTemplate.update(
-                "INSERT INTO tr_instructor_settlement (teacher_id, teacher_name, period_month, gross_cents, commission_rate, net_cents, status, remark) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, 0, ?) ON DUPLICATE KEY UPDATE gross_cents=VALUES(gross_cents), commission_rate=VALUES(commission_rate), net_cents=VALUES(net_cents)",
+                "INSERT INTO tr_instructor_settlement (teacher_id, teacher_name, period_month, gross_amount, commission_rate, net_amount, status, remark) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, 0, ?) ON DUPLICATE KEY UPDATE gross_amount=VALUES(gross_amount), commission_rate=VALUES(commission_rate), net_amount=VALUES(net_amount)",
                 Long.valueOf(String.valueOf(body.getOrDefault("teacherId", 1))),
                 str(body, "teacherName"), str(body, "periodMonth"), gross, rate, net, str(body, "remark"));
         return AjaxResult.success("分润账单已生成");
@@ -180,8 +180,8 @@ public class TradeGrowthController extends BaseController {
     @GetMapping("/admin/campaigns")
     public AjaxResult campaigns() {
         return success(jdbcTemplate.queryForList(
-                "SELECT id, title, course_id AS courseId, course_name AS courseName, original_cents AS originalCents, "
-                        + "group_price_cents AS groupPriceCents, group_size AS groupSize, "
+                "SELECT id, title, course_id AS courseId, course_name AS courseName, original_amount AS originalAmount, "
+                        + "group_price_amount AS groupPriceAmount, group_size AS groupSize, "
                         + "DATE_FORMAT(start_at, '%Y-%m-%d %H:%i') AS startAt, DATE_FORMAT(end_at, '%Y-%m-%d %H:%i') AS endAt, status "
                         + "FROM tr_group_buy_campaign ORDER BY id DESC"));
     }
@@ -190,12 +190,12 @@ public class TradeGrowthController extends BaseController {
     @PostMapping("/admin/campaigns")
     public AjaxResult saveCampaign(@RequestBody Map<String, Object> body) {
         jdbcTemplate.update(
-                "INSERT INTO tr_group_buy_campaign (title, course_id, course_name, original_cents, group_price_cents, group_size, status) VALUES (?, ?, ?, ?, ?, ?, 1)",
+                "INSERT INTO tr_group_buy_campaign (title, course_id, course_name, original_amount, group_price_amount, group_size, status) VALUES (?, ?, ?, ?, ?, ?, 1)",
                 str(body, "title"),
                 body.get("courseId") != null && !"".equals(String.valueOf(body.get("courseId"))) ? Long.valueOf(String.valueOf(body.get("courseId"))) : null,
                 str(body, "courseName"),
-                Integer.parseInt(String.valueOf(body.getOrDefault("originalCents", 0))),
-                Integer.parseInt(String.valueOf(body.getOrDefault("groupPriceCents", 0))),
+                new BigDecimal(String.valueOf(body.getOrDefault("originalAmount", 0))),
+                new BigDecimal(String.valueOf(body.getOrDefault("groupPriceAmount", 0))),
                 Math.max(2, Integer.parseInt(String.valueOf(body.getOrDefault("groupSize", 2)))));
         return AjaxResult.success("拼团活动已发布");
     }
