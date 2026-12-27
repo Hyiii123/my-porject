@@ -50,7 +50,7 @@ def clean_tokens(text: str) -> List[str]:
 
 
 def get_embedding(text: str, embed_url: str = "http://127.0.0.1:18000/embed") -> List[float]:
-    """通过 tianji-embedding 服务获取 512 维 BGE-small-zh 语义向量"""
+    """通过 zhiwen-embedding 服务获取 512 维 BGE-small-zh 语义向量"""
     req_body = json.dumps({"text": text[:384]}).encode("utf-8")
     req = urllib.request.Request(
         embed_url,

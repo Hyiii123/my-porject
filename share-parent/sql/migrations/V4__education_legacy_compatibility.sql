@@ -1,6 +1,6 @@
 -- 教育旧接口兼容字段：支持课程媒资名称、试看标记及小节题目关联。
 SET NAMES utf8mb4;
-USE `tj_education`;
+USE `zhiwen_education`;
 
 SET @media_name_sql = (
   SELECT IF(COUNT(*) = 0,

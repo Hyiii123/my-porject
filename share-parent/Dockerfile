@@ -1,5 +1,5 @@
-ARG TJ_DOCKER_REGISTRY=docker.m.daocloud.io
-FROM ${TJ_DOCKER_REGISTRY}/library/eclipse-temurin:17-jre
+ARG ZW_DOCKER_REGISTRY=docker.m.daocloud.io
+FROM ${ZW_DOCKER_REGISTRY}/library/eclipse-temurin:17-jre
 
 WORKDIR /app
 

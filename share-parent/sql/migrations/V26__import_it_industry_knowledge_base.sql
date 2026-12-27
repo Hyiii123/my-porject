@@ -3,7 +3,7 @@
 -- 覆盖：Java、Spring微服务、MySQL、Redis、MQ中间件、前端Vue/React、云原生K8s/Docker、网络安全、数据结构算法、AI大模型、系统架构
 -- 来源：对齐 CS-Notes、JavaGuide、各大厂开源权威技术图谱与高频面试题库
 -- ==========================================================================
-USE `tj_customer`;
+USE `zhiwen_customer`;
 SET NAMES utf8mb4;
 
 -- 批量插入/更新 IT 行业专业技术知识库 (cs_knowledge: 122条核心技术条目)

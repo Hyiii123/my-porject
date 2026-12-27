@@ -2,9 +2,9 @@
 -- 目的：让课程目录、学习、互动、考试、签到积分等功能在脱离 Mock 后仍有可验收数据。
 -- 所有编号均为本脚本保留的演示编号，INSERT IGNORE 保证重复执行不会覆盖用户数据。
 SET NAMES utf8mb4;
-USE `tj_education`;
+USE `zhiwen_education`;
 
--- 课程目录和课程媒资关联（媒资编号来自 tj_file.file_media）。
+-- 课程目录和课程媒资关联（媒资编号来自 zhiwen_file.file_media）。
 INSERT IGNORE INTO `edu_course_catalog`
 (`id`,`course_id`,`parent_id`,`catalog_title`,`catalog_type`,`media_id`,`media_name`,`duration_seconds`,`is_free`,`trailer`,`sort_num`,`status`,`legacy_id`)
 VALUES

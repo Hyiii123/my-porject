@@ -42,15 +42,15 @@ public class AiRecommendProperties {
     private PythonServiceProperties pythonService = new PythonServiceProperties();
 
     public String getApiKey() {
-        if (StringUtils.hasText(apiKey) && !"sk-tianji-spring-ai-token".equals(apiKey.trim())) {
+        if (StringUtils.hasText(apiKey) && !"sk-zhiwen-spring-ai-token".equals(apiKey.trim())) {
             return apiKey.trim();
         }
         String env = System.getenv("AI_API_KEY");
-        if (StringUtils.hasText(env) && !"sk-tianji-spring-ai-token".equals(env.trim())) {
+        if (StringUtils.hasText(env) && !"sk-zhiwen-spring-ai-token".equals(env.trim())) {
             return env.trim();
         }
-        env = System.getenv("TJ_AI_SECRET");
-        if (StringUtils.hasText(env) && !"sk-tianji-spring-ai-token".equals(env.trim())) {
+        env = System.getenv("ZW_AI_SECRET");
+        if (StringUtils.hasText(env) && !"sk-zhiwen-spring-ai-token".equals(env.trim())) {
             return env.trim();
         }
         return System.getProperty("ai.recommend.api-key");
@@ -59,7 +59,7 @@ public class AiRecommendProperties {
     public String getBaseUrl() {
         String env = System.getenv("AI_BASE_URL");
         if (StringUtils.hasText(env)) return env.trim();
-        env = System.getenv("TJ_PIXEL_API_BASE_URL");
+        env = System.getenv("ZW_PIXEL_API_BASE_URL");
         if (StringUtils.hasText(env)) {
             String b = env.trim();
             return b.endsWith("/v1") ? b : (b.endsWith("/") ? b + "v1" : b + "/v1");
@@ -70,7 +70,7 @@ public class AiRecommendProperties {
     public String getModel() {
         String env = System.getenv("AI_MODEL");
         if (StringUtils.hasText(env)) return env.trim();
-        env = System.getenv("TJ_PIXEL_API_MODEL");
+        env = System.getenv("ZW_PIXEL_API_MODEL");
         if (StringUtils.hasText(env)) return env.trim();
         return model;
     }

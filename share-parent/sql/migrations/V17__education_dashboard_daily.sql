@@ -1,7 +1,7 @@
 -- 将工作台统计从前端演示常量迁移为教育服务数据库快照。
 -- 日期相对 CURRENT_DATE 生成，脚本可重复执行，不删除业务数据。
 SET NAMES utf8mb4;
-USE `tj_education`;
+USE `zhiwen_education`;
 
 CREATE TABLE IF NOT EXISTS `edu_dashboard_daily` (
   `id` bigint NOT NULL,

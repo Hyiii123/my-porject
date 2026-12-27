@@ -20,14 +20,14 @@ public class AesCryptoUtil {
     private static final Logger log = LoggerFactory.getLogger(AesCryptoUtil.class);
     private static final String ALGORITHM = "AES";
     private static final String CIPHER_ALGORITHM = "AES/CBC/PKCS5Padding";
-    private static final String DEFAULT_SALT = "tianji-edu-security-secret-salt-2026@cloud";
+    private static final String DEFAULT_SALT = "zhiwen-edu-security-secret-salt-2026@cloud";
     private static final int IV_LENGTH = 16;
     private static final byte[] KEY_BYTES;
 
     static {
         byte[] key;
         try {
-            String customKey = System.getenv("TJ_ENCRYPTION_KEY");
+            String customKey = System.getenv("ZW_ENCRYPTION_KEY");
             String seed = StringUtils.hasText(customKey) ? customKey.trim() : DEFAULT_SALT;
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             key = sha.digest(seed.getBytes(StandardCharsets.UTF_8));

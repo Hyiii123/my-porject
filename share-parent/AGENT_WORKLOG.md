@@ -30,14 +30,14 @@
 | :--- | :--- | :--- |
 | **ECS 实例 ID** | `i-f8z1loc07p8p5ve8c7jf` | 阿里云 ECS（华东区） |
 | **ECS 公网 IP** | `47.120.32.166` | 线上运行地址 |
-| **服务器项目路径** | `/opt/tianji/share-parent` | Docker Compose `tianji-share` 运行目录（注：无 `.git`） |
+| **服务器项目路径** | `/opt/zhiwen/share-parent` | Docker Compose `zhiwen-share` 运行目录（注：无 `.git`） |
 | **本地代码根目录** | `D:\education system\my-porject\share-parent` | Java 17 + Vue3 前后端源码 |
 | **本地 Git 仓库根** | `D:\education system\my-porject` | 分支 `master`，远端 `git@github.com:Hyiii123/my-porject.git` |
 | **远程连接工具** | `D:\nodejs_global\workbench.exe` | 阿里云 Workbench CLI（已配置凭证，支持 `exec` 与 `upload`） |
-| **前端 - 学生端** | `http://47.120.32.166:18081` | 容器 `tianji-portal-ui`，对应源码 `frontends/portal` |
-| **前端 - 业务管理端** | `http://47.120.32.166:18082` | 容器 `tianji-business-admin-ui`，对应源码 `frontends/business-admin` |
-| **前端 - 基础管理端** | `http://47.120.32.166:18080` | 容器 `tianji-ruoyi-ui`，对应源码 `share-ui` |
-| **API 网关 Gateway** | `http://47.120.32.166:8080` | 容器 `tianji-gateway`，统一接口入口 |
+| **前端 - 学生端** | `http://47.120.32.166:18081` | 容器 `zhiwen-portal-ui`，对应源码 `frontends/portal` |
+| **前端 - 业务管理端** | `http://47.120.32.166:18082` | 容器 `zhiwen-business-admin-ui`，对应源码 `frontends/business-admin` |
+| **前端 - 基础管理端** | `http://47.120.32.166:18080` | 容器 `zhiwen-ruoyi-ui`，对应源码 `share-ui` |
+| **API 网关 Gateway** | `http://47.120.32.166:8080` | 容器 `zhiwen-gateway`，统一接口入口 |
 | **Nacos 控制台** | 内部端口 `8848` / 宿主机 `8848` | 配置中心与服务发现（命名空间等依赖外部 MySQL） |
 
 ---
@@ -92,7 +92,7 @@ flowchart TD
 ### 1. 动工前检查 (Pre-flight)
 - [ ] 阅读本 `AGENT_WORKLOG.md` 确认最新的卡点与注意事项。
 - [ ] 检查本地 Git 状态：`git status`、`git branch`、`git log -3 --oneline`。
-- [ ] 检查服务器运行状态：`docker compose -p tianji-share ps`、网关健康 `curl http://127.0.0.1:8080/actuator/health`。
+- [ ] 检查服务器运行状态：`docker compose -p zhiwen-share ps`、网关健康 `curl http://127.0.0.1:8080/actuator/health`。
 
 ### 2. 变更中约束 (In-flight)
 - [ ] 仅修改与本次任务直接相关的文件，绝不扩大战线。

@@ -611,7 +611,7 @@ const handleConfirmUpload = async () => {
 
     const finalMediaName = uploadForm.name?.trim() || selectedSection?.name || fileData.name || selectedFile.value.name
 
-    // 3. 保存媒资元数据到 tj_file.file_media
+    // 3. 保存媒资元数据到 zhiwen_file.file_media
     const mediaResponse = await mediaUpload({
       name: finalMediaName,
       filename: fileData.name || selectedFile.value.name,
@@ -631,7 +631,7 @@ const handleConfirmUpload = async () => {
     }
     const savedMedia = mediaResponse.data
 
-    // 4. 同步绑定至课程大纲小节 tj_education.edu_course_catalog
+    // 4. 同步绑定至课程大纲小节 zhiwen_education.edu_course_catalog
     const bindResponse = await bindCourseMedia({
       courseId: uploadForm.courseId,
       sectionId: uploadForm.sectionId,
@@ -731,7 +731,7 @@ const handleSaveEdit = async () => {
       }
     }
 
-    // 1. 更新 tj_file.file_media
+    // 1. 更新 zhiwen_file.file_media
     const response = await updateMedia(editForm.id, {
       name: editForm.name.trim(),
       type: editForm.type,
@@ -746,7 +746,7 @@ const handleSaveEdit = async () => {
       throw new Error(response?.msg || '保存失败')
     }
 
-    // 2. 联动更新 tj_education.edu_course_catalog
+    // 2. 联动更新 zhiwen_education.edu_course_catalog
     const oldHasBinding = originalBinding.courseId && originalBinding.sectionId
     const newHasBinding = editForm.courseId && editForm.sectionId
 

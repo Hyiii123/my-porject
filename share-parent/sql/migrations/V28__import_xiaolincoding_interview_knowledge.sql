@@ -4,7 +4,7 @@
 -- 包含 IDs: 1069 ~ 2390，知识库总条数将达到 2370 条
 -- =========================================================================
 
-USE `tj_customer`;
+USE `zhiwen_customer`;
 
 INSERT INTO `cs_knowledge` (`id`, `question`, `answer`, `keywords`, `category`, `status`, `hit_count`, `legacy_id`, `create_time`, `update_time`) VALUES
 (1069, '说一下Java的特点', '主要有以下的特点：\n\n * 平台无关性：Java的“编写一次，运行无处不在”哲学是其最大的特点之一。Java编译器将源代码编译成字节码（bytecode），该字节码可以在任何安装了Java虚拟机（JVM）的系统上运行。\n * 面向对象：Java是一门严格的面向对象编程语言，几乎一切都是对象。面向对象编程（OOP）特性使得代码更易于维护和重用，包括类（class）、对象（object）、继承（inheritance）、多态（polymorphism）、抽象（abstraction）和封装（encapsulation）。\n * 内存管理：Java有自己的垃圾回收机制，自动管理内存和回收不再使用的对象。这样，开发者不需要手动管理内存，从而减少内存泄漏和其他内存相关的问题。', 'Java，概念，后端面试，小林coding', 'Java核心与并发', 1, 0, 'xl-1069', NOW(), NOW()),

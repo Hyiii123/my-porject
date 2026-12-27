@@ -2,10 +2,10 @@
 -- 文件二进制默认存储在 share-file 本地卷，file_media 只保存可迁移的元数据。
 SET NAMES utf8mb4;
 
-CREATE DATABASE IF NOT EXISTS `tj_file`
+CREATE DATABASE IF NOT EXISTS `zhiwen_file`
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci;
-USE `tj_file`;
+USE `zhiwen_file`;
 
 CREATE TABLE IF NOT EXISTS `file_media` (
   `id` bigint NOT NULL COMMENT '媒资主键，雪花 ID',

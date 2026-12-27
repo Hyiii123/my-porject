@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # 智问学伴 - 生产数据每日自动化备份脚本 (MySQL 全库逻辑备份 + Qdrant 快照)
-# 建议 Crontab: 30 3 * * * /opt/tianji/share-parent/deploy/ops/backup_daily.sh >> /var/log/zhiwen-backup.log 2>&1
+# 建议 Crontab: 30 3 * * * /opt/zhiwen/share-parent/deploy/ops/backup_daily.sh >> /var/log/zhiwen-backup.log 2>&1
 # ==============================================================================
 set -euo pipefail
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-BACKUP_ROOT="${BACKUP_ROOT:-/opt/tianji/backups/daily}"
+BACKUP_ROOT="${BACKUP_ROOT:-/opt/zhiwen/backups/daily}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 MYSQL_CTR="${MYSQL_CTR:-zhiwen-mysql}"
-MYSQL_ROOT_PWD="${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
+MYSQL_ROOT_PWD="${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
 QDRANT_URL="${QDRANT_URL:-http://127.0.0.1:16333}"
 DATE_TAG="$(date +%Y%m%d_%H%M%S)"
 TARGET_DIR="${BACKUP_ROOT}/${DATE_TAG}"

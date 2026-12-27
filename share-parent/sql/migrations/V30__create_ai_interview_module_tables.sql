@@ -3,7 +3,7 @@
 -- 包含：面试场次表、问答轮次与深度追问表、算法代码手撕沙箱表、终局多维能力报告表
 -- =========================================================================
 
-USE `tj_customer`;
+USE `zhiwen_customer`;
 
 -- 1. 面试场次表
 CREATE TABLE IF NOT EXISTS `cs_interview_session` (

@@ -36,7 +36,7 @@ fi
 echo "      ECS 公网 IP: ${PUB_IP}"
 
 # 执行远程指令
-CMD="/opt/tianji/share-parent/scripts/manage-project.sh ${ACTION}"
+CMD="/opt/zhiwen/share-parent/scripts/manage-project.sh ${ACTION}"
 if [ -n "$SERVICE" ]; then
     CMD="${CMD} ${SERVICE}"
     echo "[2/2] 正在远程执行指令: [${ACTION} ${SERVICE}]..."

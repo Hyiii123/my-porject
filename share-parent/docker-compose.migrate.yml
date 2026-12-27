@@ -4,7 +4,7 @@
 # docker compose -p zhiwen-share -f docker-compose.yml -f docker-compose.migrate.yml run --rm db-migrate
 services:
   db-migrate:
-    image: ${TJ_MAVEN_IMAGE:-docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-17}
+    image: ${ZW_MAVEN_IMAGE:-docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-17}
     container_name: zhiwen-db-migrate
     working_dir: /workspace
     command:
@@ -17,7 +17,7 @@ services:
       TZ: Asia/Shanghai
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
-      FLYWAY_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
+      FLYWAY_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
       MAVEN_OPTS: "-Xms128m -Xmx512m -Dfile.encoding=UTF-8"
     volumes:
       - .:/workspace:ro

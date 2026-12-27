@@ -9,9 +9,9 @@ server:
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:13306}/zhiwen_file?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
-    username: ${TJ_MYSQL_USERNAME:root}
-    password: ${TJ_MYSQL_PASSWORD:TjLocalRoot@2026}
+    url: jdbc:mysql://${ZW_MYSQL_HOST:127.0.0.1}:${ZW_MYSQL_PORT:13306}/zhiwen_file?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${ZW_MYSQL_USERNAME:root}
+    password: ${ZW_MYSQL_PASSWORD:ZwLocalRoot@2026}
     hikari:
       minimum-idle: 1
       maximum-pool-size: 8
@@ -34,14 +34,14 @@ mybatis-plus:
 
 # 本地开发默认使用文件服务本地磁盘；配置 MinIO 后可切换到对象存储。
 file:
-  path: ${TJ_FILE_PATH:/app/uploads}
+  path: ${ZW_FILE_PATH:/app/uploads}
   prefix: /profile
   # 返回同源相对地址，避免把 localhost 写入媒资 URL；部署到公网时也无需改数据库中的历史地址。
-  domain: ${TJ_FILE_DOMAIN:/file}
+  domain: ${ZW_FILE_DOMAIN:/file}
 
 minio:
-  enabled: ${TJ_MINIO_ENABLED:false}
-  url: ${TJ_MINIO_URL:http://127.0.0.1:9000}
-  access-key: ${TJ_MINIO_ACCESS_KEY:}
-  secret-key: ${TJ_MINIO_SECRET_KEY:}
-  bucket-name: ${TJ_MINIO_BUCKET_NAME:zhiwen}
+  enabled: ${ZW_MINIO_ENABLED:false}
+  url: ${ZW_MINIO_URL:http://127.0.0.1:9000}
+  access-key: ${ZW_MINIO_ACCESS_KEY:}
+  secret-key: ${ZW_MINIO_SECRET_KEY:}
+  bucket-name: ${ZW_MINIO_BUCKET_NAME:zhiwen}

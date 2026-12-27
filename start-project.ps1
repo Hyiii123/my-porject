@@ -80,7 +80,7 @@ $targetDesc = if ($Service) { "[$Action $Service]" } else { "[$Action]" }
 Write-Host "[2/2] 正在远程执行指令: $targetDesc..." -ForegroundColor Gray
 Write-Host ""
 
-$remoteCmd = "/opt/tianji/share-parent/scripts/manage-project.sh $Action"
+$remoteCmd = "/opt/zhiwen/share-parent/scripts/manage-project.sh $Action"
 if ($Service) {
     $remoteCmd += " $Service"
 }

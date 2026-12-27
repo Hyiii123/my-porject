@@ -3,9 +3,9 @@ spring:
     allow-circular-references: true
   data:
     redis:
-      host: ${TJ_REDIS_HOST:127.0.0.1}
-      port: ${TJ_REDIS_PORT:6379}
-      database: ${TJ_REDIS_DATABASE:0}
+      host: ${ZW_REDIS_HOST:127.0.0.1}
+      port: ${ZW_REDIS_PORT:6379}
+      database: ${ZW_REDIS_DATABASE:0}
       timeout: 10s
       connect-timeout: 10s
   jackson:

@@ -2,7 +2,7 @@
 -- 当前客服仅支持 AI 会话、知识库、常见问题、会话记录和服务评价。
 -- 本脚本可重复执行，兼容已经执行过旧版客服建表脚本的环境。
 SET NAMES utf8mb4;
-USE `tj_customer`;
+USE `zhiwen_customer`;
 
 DROP TABLE IF EXISTS `cs_transfer_record`;
 

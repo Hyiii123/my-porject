@@ -4,7 +4,7 @@
 -- 生成列在 del_flag=1 时为 NULL，MySQL 唯一索引允许多条 NULL，因而只约束有效购物车。
 -- 可重复执行，不删除历史购物车记录。
 SET NAMES utf8mb4;
-USE `tj_trade`;
+USE `zhiwen_trade`;
 
 SET @index_exists := (
     SELECT COUNT(*) FROM information_schema.statistics

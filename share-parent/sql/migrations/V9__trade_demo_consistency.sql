@@ -1,7 +1,7 @@
 -- 交易演示数据一致性校正。
 -- 用于已经导入过旧版 V8 的数据卷；仅修正带 demo 标识的演示记录。
 SET NAMES utf8mb4;
-USE `tj_trade`;
+USE `zhiwen_trade`;
 
 UPDATE `mkt_user_coupon`
 SET `used_order_id` = CASE `id`

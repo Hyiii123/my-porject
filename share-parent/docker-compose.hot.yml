@@ -8,7 +8,7 @@
 # 停止热部署后可用生产 Compose start customer 恢复原服务。
 services:
   customer-hot:
-    image: ${TJ_MAVEN_IMAGE:-docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-17}
+    image: ${ZW_MAVEN_IMAGE:-docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-17}
     container_name: zhiwen-customer-hot
     working_dir: /workspace
     command: ["sh", "/workspace/deploy/hot-run.sh"]
@@ -21,31 +21,31 @@ services:
       SERVER_PORT: 9206
       NACOS_SERVER_ADDR: nacos:8848
       SPRING_CLOUD_NACOS_DISCOVERY_ENABLED: "true"
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
-      TJ_PIXEL_API_BASE_URL: "${TJ_PIXEL_API_BASE_URL:-https://ai-pixel.online}"
-      TJ_PIXEL_API_ENDPOINT: "${TJ_PIXEL_API_ENDPOINT:-/v1/chat/completions}"
-      TJ_PIXEL_API_MODEL: "${TJ_PIXEL_API_MODEL:-gpt-5.6-luna}"
-      TJ_AI_SECRET: "${TJ_AI_SECRET:-}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_PIXEL_API_BASE_URL: "${ZW_PIXEL_API_BASE_URL:-https://ai-pixel.online}"
+      ZW_PIXEL_API_ENDPOINT: "${ZW_PIXEL_API_ENDPOINT:-/v1/chat/completions}"
+      ZW_PIXEL_API_MODEL: "${ZW_PIXEL_API_MODEL:-gpt-5.6-luna}"
+      ZW_AI_SECRET: "${ZW_AI_SECRET:-}"
       SPRING_DEVTOOLS_RESTART_ENABLED: "true"
       SPRING_DEVTOOLS_RESTART_TRIGGER_FILE: reload.trigger
       SPRING_DEVTOOLS_RESTART_POLL_INTERVAL: 1000ms
       SPRING_DEVTOOLS_RESTART_QUIET_PERIOD: 400ms
     volumes:
       - .:/workspace
-      - tianji_maven_cache:/root/.m2
+      - zhiwen_maven_cache:/root/.m2
     ports:
-      - "${TJ_CUSTOMER_HOT_PORT:-19206}:9206"
+      - "${ZW_CUSTOMER_HOT_PORT:-19206}:9206"
     networks:
       - zhiwen-net
 
 volumes:
-  tianji_maven_cache:
-    name: tianji_maven_cache
+  zhiwen_maven_cache:
+    name: ${ZW_VOLUME_PREFIX:-zhiwen}_maven_cache
 
 networks:
   zhiwen-net:

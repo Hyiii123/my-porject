@@ -95,7 +95,7 @@ public class ThirdPartyAiClient {
      */
     public String resolveEffectiveApiKey() {
         String key = properties.getApiKey();
-        if (StringUtils.hasText(key) && !"sk-tianji-spring-ai-token".equals(key.trim())) {
+        if (StringUtils.hasText(key) && !"sk-zhiwen-spring-ai-token".equals(key.trim())) {
             return key.trim();
         }
         if (redisService != null) {

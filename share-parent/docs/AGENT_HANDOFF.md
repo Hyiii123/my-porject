@@ -9,7 +9,7 @@
 - 项目已从共享充电宝方向收敛为在线教育平台。`share-modules/share-device` 已从 Git 删除，网关 `/device/**` 路由、设备常量和管理端旧文案也已删除。
 - 当前分支是 `master`，远端是 `origin`：`git@github.com:Hyiii123/my-porject.git`。
 - 本地代码目录：`D:\education system\my-porject\share-parent`。
-- 线上服务器地址：`47.121.28.132`；线上项目目录：`/opt/tianji/share-parent`。
+- 线上服务器地址：`47.121.28.132`；线上项目目录：`/opt/zhiwen/share-parent`。
 - 线上访问使用已配置的 Workbench/Codex ECS 会话（支持终端和文件 `upload`/`download`）。认证方式和凭据不写入仓库、聊天记录或本文；接手者应复用已有连接配置，不能臆测 SSH 用户名或复制密钥。
 - 这次删减任务遵循的发布顺序是：**先修改服务器源码并验证，再同步到本地，最后提交推送 GitHub**。不要反向把未经验证的 GitHub 代码覆盖服务器；每次同步前先比较差异。
 
@@ -25,10 +25,10 @@ git log -5 --oneline --decorate
 服务器连接成功后先执行（只读）：
 
 ```bash
-cd /opt/tianji/share-parent
+cd /opt/zhiwen/share-parent
 git status --short --branch
 git log -5 --oneline --decorate
-docker compose -p tianji-share ps
+docker compose -p zhiwen-share ps
 ```
 
 不要把 `.env`、任何真实第三方 API Key、私钥、数据库导出文件或 Docker 卷传入 Git。
@@ -46,11 +46,11 @@ docker compose -p tianji-share ps
 | `share-modules/share-system` | 系统服务 | 用户、角色、菜单、字典、日志等若依基础能力，schema 为 `share` |
 | `share-modules/share-user` | 用户服务 | 原有用户相关业务；与系统服务的兼容接口要先确认调用方再改 |
 | `share-modules/share-agent` | 独立多智能体核心模块 | Spring AI 集成、多模型容灾、Agent Tools 体系、Hybrid BM25+Dense 检索、Graph RAG 拓扑推理、情境记忆与评测大模型，向业务层提供纯 SPI 扩展 |
-| `share-modules/share-education` | 教育服务 | 课程、教师、目录、学习、考试、问答、笔记、签到、积分、教育工作台，schema 为 `tj_education` |
-| `share-modules/share-trade` | 交易服务 | 购物车、订单、演示支付、优惠券、退款、统计，schema 为 `tj_trade` |
-| `share-modules/share-customer` | 客服服务 | AI 客服、FAQ、知识库、会话、评价、统计，schema 为 `tj_customer` |
+| `share-modules/share-education` | 教育服务 | 课程、教师、目录、学习、考试、问答、笔记、签到、积分、教育工作台，schema 为 `zhiwen_education` |
+| `share-modules/share-trade` | 交易服务 | 购物车、订单、演示支付、优惠券、退款、统计，schema 为 `zhiwen_trade` |
+| `share-modules/share-customer` | 客服服务 | AI 客服、FAQ、知识库、会话、评价、统计，schema 为 `zhiwen_customer` |
 | `share-modules/share-mq` | 消息中枢服务 | 全站 RocketMQ 消费者与跨领域事件调度（交易超时关单/催付、支付异步开课、退款学情撤销、完课打卡、知识库异步同步） |
-| `share-modules/share-file` | 文件服务 | 上传、文件/媒资元数据，schema 为 `tj_file` |
+| `share-modules/share-file` | 文件服务 | 上传、文件/媒资元数据，schema 为 `zhiwen_file` |
 | `share-modules/share-gen` | 代码生成 | 若依生成器 |
 | `share-modules/share-job` | 定时任务 | Quartz 作业 |
 | `share-modules/share-rule` | 规则服务 | Drools 规则能力 |
@@ -66,24 +66,24 @@ docker compose -p tianji-share ps
 
 ## 3. 服务、容器与端口
 
-Compose 项目名固定为 `tianji-share`。服务的容器名大多以 `tianji-` 开头。内部服务通过 Docker 网络 `tianji-net`、Nacos 服务名和内部端口通信；宿主机端口主要用于调试，不应用作容器间地址。
+Compose 项目名固定为 `zhiwen-share`。服务的容器名大多以 `zhiwen-` 开头。内部服务通过 Docker 网络 `zhiwen-net`、Nacos 服务名和内部端口通信；宿主机端口主要用于调试，不应用作容器间地址。
 
 | Compose 服务 / 容器 | 内部端口 | 默认宿主机端口 | 责任 |
 | --- | ---: | ---: | --- |
-| `mysql` / `tianji-mysql` | 3306 | 13306 | MySQL 8，承载逻辑库 `share`、`tj_education`、`tj_trade`、`tj_customer`、`tj_file`、`nacos_config` |
-| `redis` / `tianji-redis` | 6379 | 6379 | 登录会话、缓存、限流、客服服务端 Key |
-| `qdrant` / `tianji-qdrant` | 6333 | 16333 | 轻量级 Rust 向量数据库（知识库向量存储与语义检索，内存仅约 44MB） |
-| `nacos` / `tianji-nacos` | 8848 | 8848 | 服务发现与配置；gRPC 映射 9848、9849 |
-| `auth` / `tianji-auth` | 9200 | 19200 | 认证 |
-| `gateway` / `tianji-gateway` | 18080 | 8080 | 所有 API 统一入口 |
-| `system` / `tianji-system` | 9201 | 19201 | 系统管理 |
-| `customer` / `tianji-customer` | 9206 | 19206 | AI 客服 |
-| `file` / `tianji-file` | 9300 | 19300 | 文件/媒资 |
-| `education` / `tianji-education` | 9210 | 19210 | 教育领域 |
-| `trade` / `tianji-trade` | 9211 | 19211 | 交易领域 |
-| `gen` / `tianji-gen` | 9202 | 19202 | 代码生成（【已停用】默认 profiles: ["dev-tool"] 禁用，勿拉起以节约 520MB 内存） |
-| `job` / `tianji-job` | 9203 | 19203 | 作业（【已停用】默认 profiles: ["dev-tool"] 禁用，勿拉起以节约 528MB 内存） |
-| `monitor` / `tianji-monitor` | 9100 | 19100 | 监控（【已停用】默认 profiles: ["dev-tool"] 禁用，勿拉起以节约 322MB 内存） |
+| `mysql` / `zhiwen-mysql` | 3306 | 13306 | MySQL 8，承载逻辑库 `share`、`zhiwen_education`、`zhiwen_trade`、`zhiwen_customer`、`zhiwen_file`、`nacos_config` |
+| `redis` / `zhiwen-redis` | 6379 | 6379 | 登录会话、缓存、限流、客服服务端 Key |
+| `qdrant` / `zhiwen-qdrant` | 6333 | 16333 | 轻量级 Rust 向量数据库（知识库向量存储与语义检索，内存仅约 44MB） |
+| `nacos` / `zhiwen-nacos` | 8848 | 8848 | 服务发现与配置；gRPC 映射 9848、9849 |
+| `auth` / `zhiwen-auth` | 9200 | 19200 | 认证 |
+| `gateway` / `zhiwen-gateway` | 18080 | 8080 | 所有 API 统一入口 |
+| `system` / `zhiwen-system` | 9201 | 19201 | 系统管理 |
+| `customer` / `zhiwen-customer` | 9206 | 19206 | AI 客服 |
+| `file` / `zhiwen-file` | 9300 | 19300 | 文件/媒资 |
+| `education` / `zhiwen-education` | 9210 | 19210 | 教育领域 |
+| `trade` / `zhiwen-trade` | 9211 | 19211 | 交易领域 |
+| `gen` / `zhiwen-gen` | 9202 | 19202 | 代码生成（【已停用】默认 profiles: ["dev-tool"] 禁用，勿拉起以节约 520MB 内存） |
+| `job` / `zhiwen-job` | 9203 | 19203 | 作业（【已停用】默认 profiles: ["dev-tool"] 禁用，勿拉起以节约 528MB 内存） |
+| `monitor` / `zhiwen-monitor` | 9100 | 19100 | 监控（【已停用】默认 profiles: ["dev-tool"] 禁用，勿拉起以节约 322MB 内存） |
 | `ruoyi-ui` | 80 | 18080 | 基础管理前端 |
 | `portal-ui` | 80 | 18081 | 用户端 |
 | `business-admin-ui` | 80 | 18082 | 业务管理端 |
@@ -154,10 +154,10 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 java -version
 mvn -DskipTests package
-docker compose -p tianji-share up -d mysql redis nacos
+docker compose -p zhiwen-share up -d mysql redis nacos
 powershell -ExecutionPolicy Bypass -File .\deploy\nacos\import-config.ps1
-docker compose -p tianji-share up -d --build auth gateway system gen job monitor customer file education trade ruoyi-ui portal-ui business-admin-ui
-docker compose -p tianji-share ps
+docker compose -p zhiwen-share up -d --build auth gateway system gen job monitor customer file education trade ruoyi-ui portal-ui business-admin-ui
+docker compose -p zhiwen-share ps
 ```
 
 如果系统默认 Java 是 8，Maven 会因项目要求 Java 17 而失败。不要修改 POM 降级，直接设置 `JAVA_HOME` 到 JDK 17。此问题已实际遇到并验证。
@@ -185,16 +185,16 @@ Set-Location ..\business-admin; npm ci; npm run build
 在服务器项目目录中，先做只读检查：
 
 ```bash
-cd /opt/tianji/share-parent
-docker compose -p tianji-share ps
-docker compose -p tianji-share logs --tail=100 gateway
+cd /opt/zhiwen/share-parent
+docker compose -p zhiwen-share ps
+docker compose -p zhiwen-share logs --tail=100 gateway
 curl -fsS http://127.0.0.1:8080/actuator/health
 ```
 
 修改范围要小：后端改动只重建目标服务和其确实需要同步的依赖；前端改动只重建对应 UI 容器；纯 Nacos 内容不要顺带重建整个系统。使用绝对项目目录避免在错误的 Compose 项目下操作：
 
 ```bash
-docker compose --project-directory /opt/tianji/share-parent -p tianji-share up -d --build education
+docker compose --project-directory /opt/zhiwen/share-parent -p zhiwen-share up -d --build education
 # 例如仅重建教育服务；将 education 换成实际目标服务。
 ```
 
@@ -207,7 +207,7 @@ docker compose --project-directory /opt/tianji/share-parent -p tianji-share up -
 工作方式：
 
 1. 停止正式 `customer` 服务。
-2. 启动 `customer-hot`。它使用同一个源码挂载和 Maven cache volume `tianji_maven_cache`。
+2. 启动 `customer-hot`。它使用同一个源码挂载和 Maven cache volume `zhiwen_maven_cache`。
 3. `hot-run.sh` 每 2 秒检测 `share-customer/src`、`share-common`、`share-api` 中的 Java/XML/YAML/properties 变更。
 4. 变化后执行 `mvn -pl share-modules/share-customer -am -Phot-reload ... compile`，再 touch `target/classes/reload.trigger`。
 5. Spring Boot DevTools 监听触发文件并重载 Spring 上下文，Docker 容器不重启。
@@ -216,17 +216,17 @@ docker compose --project-directory /opt/tianji/share-parent -p tianji-share up -
 
 ```bash
 # 正式 customer 与 hot customer 不能同时注册到 Nacos。
-docker compose --project-directory /opt/tianji/share-parent -p tianji-share stop customer
-docker compose --project-directory /opt/tianji/share-parent \
-  -f /opt/tianji/share-parent/docker-compose.hot.yml -p tianji-hot up -d customer-hot
+docker compose --project-directory /opt/zhiwen/share-parent -p zhiwen-share stop customer
+docker compose --project-directory /opt/zhiwen/share-parent \
+  -f /opt/zhiwen/share-parent/docker-compose.hot.yml -p zhiwen-hot up -d customer-hot
 
 # 日志中确认编译成功、Nacos 注册完成后，再通过 Gateway 做 API 验证。
-docker logs -f tianji-customer-hot
+docker logs -f zhiwen-customer-hot
 
 # 验证完成，恢复正式服务。
-docker compose --project-directory /opt/tianji/share-parent \
-  -f /opt/tianji/share-parent/docker-compose.hot.yml -p tianji-hot stop customer-hot
-docker compose --project-directory /opt/tianji/share-parent -p tianji-share start customer
+docker compose --project-directory /opt/zhiwen/share-parent \
+  -f /opt/zhiwen/share-parent/docker-compose.hot.yml -p zhiwen-hot stop customer-hot
+docker compose --project-directory /opt/zhiwen/share-parent -p zhiwen-share start customer
 ```
 
 热部署期间，若 Maven 编译失败，脚本保留上一次可运行 classes；先修编译错误，不要通过重启容器掩盖它。修改共享 API/公共库时，`-am` 会重编所需依赖。涉及 Dockerfile、环境变量、启动参数、依赖版本、Compose 或数据库迁移时不适合热重载，应按单服务重建或迁移流程执行。
@@ -294,7 +294,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\smoke-test.ps1 -Inc
 
 这是当前用户明确要求的工作流，适用于线上先试验、确认再归档的变更：
 
-1. 在服务器 `/opt/tianji/share-parent` 做最小源码改动。通过 Workbench CLI 只上传所需文件；不要覆盖 `.env`、`target`、`node_modules`、`dist`。
+1. 在服务器 `/opt/zhiwen/share-parent` 做最小源码改动。通过 Workbench CLI 只上传所需文件；不要覆盖 `.env`、`target`、`node_modules`、`dist`。
 2. 在服务器构建目标服务或全量 Maven，必要时以单服务方式替换/热切换，并经 Gateway 冒烟测试。
 3. 下载服务器实际修改回本地对应路径，逐个查看 `git diff`；不要用目录覆盖替换整个本地工作树。
 4. 在本地设置 JDK 17 后重跑与改动匹配的后端/前端构建和残留扫描。
@@ -314,7 +314,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\smoke-test.ps1 -Inc
 | 页面在生产环境访问 API 失败或指向访客电脑 | 构建包包含 `localhost:8080` | 生产默认同源，Nginx 代理到 `gateway:18080`；只在本地开发使用 localhost |
 | `/cs/customer-service` 接口进入教育服务 | Gateway 通用 `/cs/**` 路由排在特例之前 | 保持客服特例在通用教育路由前，并添加网关测试 |
 | 热部署后请求被两个不同版本处理 | 正式 customer 与 hot customer 同时注册 Nacos | 严格先 stop customer，再启动 customer-hot；恢复时反向切换 |
-| 每次热改都很慢 | Maven 重复拉依赖 | 使用 Compose 命名卷 `tianji_maven_cache`，不要删除它作为日常清理 |
+| 每次热改都很慢 | Maven 重复拉依赖 | 使用 Compose 命名卷 `zhiwen_maven_cache`，不要删除它作为日常清理 |
 | Windows PowerShell 冒烟脚本 JSON 解析报大小写冲突 | 遗留接口同时出现 `username` 和 `userName` 类字段 | 保留 `System.Web.Script.Serialization.JavaScriptSerializer` 兼容解析 |
 | 同时启动 portal 与 business-admin 的本地 Vite | 两个配置默认监听 `18081` | 为业务管理端执行 `npm run dev:prod -- --port 18083`，或只启动当前调试的一个 |
 | 修改一个后端服务导致全站长时间中断 | 习惯性 `restart`/`down` 全部容器 | 目标服务构建与定向重建；客服优先 hot 容器；禁止 `down -v` |

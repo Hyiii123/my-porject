@@ -36,7 +36,7 @@ UPDATE `sys_user` SET `nick_name` = '郑老师', `remark` = '本地演示教师'
 UPDATE `sys_user` SET `nick_name` = '孙老师', `remark` = '本地演示教师' WHERE `user_id` = 120;
 UPDATE `sys_user` SET `nick_name` = '马老师', `remark` = '本地演示教师' WHERE `user_id` = 121;
 
-USE `tj_education`;
+USE `zhiwen_education`;
 
 UPDATE `edu_teacher` SET `user_id` = 106 WHERE `id` = 1 AND (`user_id` IS NULL OR `user_id` = 106);
 UPDATE `edu_teacher` SET `user_id` = 107 WHERE `id` = 2 AND (`user_id` IS NULL OR `user_id` = 107);

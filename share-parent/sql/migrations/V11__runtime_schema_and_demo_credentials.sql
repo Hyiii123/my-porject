@@ -2,7 +2,7 @@
 -- 该脚本可重复执行；不删除业务数据。
 SET NAMES utf8mb4;
 
-USE `tj_education`;
+USE `zhiwen_education`;
 
 SET @has_version := (
     SELECT COUNT(*)

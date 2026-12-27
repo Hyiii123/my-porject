@@ -5,10 +5,10 @@
 
 SET NAMES utf8mb4;
 
-CREATE DATABASE IF NOT EXISTS `tj_trade`
+CREATE DATABASE IF NOT EXISTS `zhiwen_trade`
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci;
-USE `tj_trade`;
+USE `zhiwen_trade`;
 
 CREATE TABLE IF NOT EXISTS `mkt_coupon` (
   `id` bigint NOT NULL,

@@ -1,6 +1,6 @@
 -- 为旧题库管理页补充课程分类关联。生产环境由 Flyway 执行；重复执行安全。
 SET NAMES utf8mb4;
-USE `tj_education`;
+USE `zhiwen_education`;
 
 SET @column_exists := (
   SELECT COUNT(*) FROM information_schema.columns

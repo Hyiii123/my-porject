@@ -6,7 +6,7 @@
 -- 把真实业务用户的关联关系整体迁移。
 SET NAMES utf8mb4;
 
-USE `tj_education`;
+USE `zhiwen_education`;
 
 UPDATE `edu_interest`
 SET `user_id` = `user_id` + 100
@@ -68,7 +68,7 @@ SET `user_id` = `user_id` + 100
 WHERE `id` BETWEEN 11601 AND 11621
   AND `user_id` BETWEEN 1 AND 12;
 
-USE `tj_trade`;
+USE `zhiwen_trade`;
 
 UPDATE `mkt_user_coupon`
 SET `user_id` = `user_id` + 100
@@ -86,7 +86,7 @@ WHERE `id` BETWEEN 12401 AND 12420
   AND `user_id` BETWEEN 1 AND 12;
 
 -- 校验示例：
--- SELECT user_id, COUNT(*) FROM tj_education.edu_learning_record
+-- SELECT user_id, COUNT(*) FROM zhiwen_education.edu_learning_record
 -- WHERE id BETWEEN 10501 AND 10520 GROUP BY user_id;
--- SELECT user_id, COUNT(*) FROM tj_trade.tr_order
+-- SELECT user_id, COUNT(*) FROM zhiwen_trade.tr_order
 -- WHERE id BETWEEN 12401 AND 12420 GROUP BY user_id;

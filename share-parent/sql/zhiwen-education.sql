@@ -7,10 +7,10 @@
 
 SET NAMES utf8mb4;
 
-CREATE DATABASE IF NOT EXISTS `tj_education`
+CREATE DATABASE IF NOT EXISTS `zhiwen_education`
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci;
-USE `tj_education`;
+USE `zhiwen_education`;
 
 -- 课程分类
 CREATE TABLE IF NOT EXISTS `edu_category` (

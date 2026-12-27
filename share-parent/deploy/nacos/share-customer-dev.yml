@@ -19,9 +19,9 @@ spring:
             read-timeout: 60000
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:13306}/zhiwen_customer?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
-    username: ${TJ_MYSQL_USERNAME:root}
-    password: ${TJ_MYSQL_PASSWORD:TjLocalRoot@2026}
+    url: jdbc:mysql://${ZW_MYSQL_HOST:127.0.0.1}:${ZW_MYSQL_PORT:13306}/zhiwen_customer?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${ZW_MYSQL_USERNAME:root}
+    password: ${ZW_MYSQL_PASSWORD:ZwLocalRoot@2026}
     hikari:
       minimum-idle: 8
       maximum-pool-size: 30
@@ -44,13 +44,13 @@ mybatis-plus:
 
 customer:
   ai:
-    base-url: ${TJ_PIXEL_API_BASE_URL:https://ai-pixel.online}
-    endpoint-path: ${TJ_PIXEL_API_ENDPOINT:/v1/chat/completions}
-    model: ${TJ_PIXEL_API_MODEL:gpt-5.6-luna}
-    secret: ${TJ_AI_SECRET:}
-    timeout-ms: ${TJ_PIXEL_API_TIMEOUT_MS:30000}
-    max-retries: ${TJ_PIXEL_API_MAX_RETRIES:1}
-    system-prompt: ${TJ_PIXEL_API_SYSTEM_PROMPT:你是智问学伴的在线客服，请使用简洁、友好、准确的中文回答学习平台用户的问题；不确定时请明确说明，不要编造订单或账号信息。}
+    base-url: ${ZW_PIXEL_API_BASE_URL:https://ai-pixel.online}
+    endpoint-path: ${ZW_PIXEL_API_ENDPOINT:/v1/chat/completions}
+    model: ${ZW_PIXEL_API_MODEL:gpt-5.6-luna}
+    secret: ${ZW_AI_SECRET:}
+    timeout-ms: ${ZW_PIXEL_API_TIMEOUT_MS:30000}
+    max-retries: ${ZW_PIXEL_API_MAX_RETRIES:1}
+    system-prompt: ${ZW_PIXEL_API_SYSTEM_PROMPT:你是智问学伴的在线客服，请使用简洁、友好、准确的中文回答学习平台用户的问题；不确定时请明确说明，不要编造订单或账号信息。}
   session:
     # 活跃会话超过指定天数无对话自动删除，默认 2 天
     expire-days: ${CUSTOMER_SESSION_EXPIRE_DAYS:2}

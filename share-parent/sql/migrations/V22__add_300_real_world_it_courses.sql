@@ -1,7 +1,7 @@
 -- V22: 从 MOOCCubeX / Coursera 数据集中扩充 300 门纯 IT 专业课程与教学大纲
 -- 覆盖 10 大分类，全量对齐 50 维技术图谱向量空间，包含讲师绑定与章节目录
 SET NAMES utf8mb4;
-USE `tj_education`;
+USE `zhiwen_education`;
 
 -- 1. 批量插入 300 门真实 IT 课程到 edu_course
 INSERT INTO `edu_course` (`id`, `category_id`, `course_code`, `course_name`, `cover_url`, `short_description`, `description`, `price`, `original_price`, `lesson_count`, `learner_count`, `difficulty_level`, `skills`, `target_role`, `prerequisites`, `duration_minutes`, `rating`, `is_free`, `is_recommended`, `is_hot`, `is_new`, `sort_num`, `status`, `publish_time`, `legacy_id`, `create_by`, `create_time`, `update_by`, `update_time`, `del_flag`, `version`) VALUES

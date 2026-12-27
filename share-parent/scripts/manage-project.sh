@@ -2,13 +2,13 @@
 # ==============================================================================
 # 智问学伴 (Zhiwen-Share) 全栈项目运维与一键启停脚本 (升级版)
 # 适用环境: 阿里云 ECS Linux (Ubuntu/Debian/CentOS)
-# 目录: /opt/tianji/share-parent
+# 目录: /opt/zhiwen/share-parent
 # ==============================================================================
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH
 set -o pipefail
 
-BASE_DIR="/opt/tianji/share-parent"
+BASE_DIR="/opt/zhiwen/share-parent"
 cd "$BASE_DIR" || { echo "[ERROR] 无法进入项目目录 $BASE_DIR"; exit 1; }
 
 # 颜色定义

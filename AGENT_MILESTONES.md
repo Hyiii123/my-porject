@@ -14,14 +14,14 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
-### 2026-12-26 16:00:00 - 全库 112 张活跃表结构深度治理交付（V41/V42：100% 排序规则统一、冗余索引清零、42 关联索引补齐、V40 金额单位统一为元、`zhiwen-file` 迁回真库并下线 4 个 `tj_*` 遗留库）
+### 2026-12-26 16:00:00 - 全库 112 张活跃表结构深度治理交付（V41/V42：100% 排序规则统一、冗余索引清零、42 关联索引补齐、V40 金额单位统一为元、`zhiwen-file` 迁回真库并下线 4 个 `zw_*` 遗留库）
 
-* **演进主题**：基于线上 MySQL 全库只读排查，一次性落地 `V41` / `V42` 规范化治理，彻底消除排序规则撕裂、金额分/元混用、冗余索引、遗留 `tj_*` 僵尸库与 `share-file-dev.yml` 误连旧库隐患。
+* **演进主题**：基于线上 MySQL 全库只读排查，一次性落地 `V41` / `V42` 规范化治理，彻底消除排序规则撕裂、金额分/元混用、冗余索引、遗留 `zw_*` 僵尸库与 `share-file-dev.yml` 误连旧库隐患。
 * **核心成果**：
   1. **排序规则与数据类型统一**：33 张 `utf8mb4_unicode_ci` 表全部转为 **`utf8mb4_0900_ai_ci`**（**112/112** 一致）；`cs_interview_experience.questions_json` `TEXT → JSON`、`sys_notice.notice_content` `LONGBLOB → MEDIUMTEXT`。
   2. **索引与约束治理**：删除 4 组重复/左前缀冗余索引（`edu_course`、`edu_dashboard_daily`、`edu_course_teacher`、`edu_learning_record`，实测冗余数归 **`0`**）；补齐全库 40 个关联/外键列索引及 `edu_course_review(course_id, user_id)` 唯一约束（后端改 `ON DUPLICATE KEY UPDATE` 实测幂等）；`ANALYZE TABLE` 修复 `share.sys_user` 统计信息（`INDEX_LENGTH 0.00 → 0.83 MB`）。
   3. **金额单位统一（元 `DECIMAL(12,2)`）**：`V40` 4 张商业化新表（`tr_membership_plan`、`tr_user_membership`、`tr_group_buy_campaign`、`tr_instructor_settlement`）由 `*_cents INT/BIGINT` 全部重构为 `*_amount DECIMAL(12,2)`，同步更新 `TradeGrowthController`、`membership.vue`、`commerce-bi/index.vue`。
-  4. **遗留库安全下线与慢日志固化**：排查发现线上 Nacos `share-file-dev.yml` 仍指向 `tj_file`，先完成冷备（`/opt/tianji/backups/legacy_tj_backup_20261226.sql.gz`）并将 `zhiwen-file` 平滑切至 `zhiwen_file`（核验 `del_flag=0:1 / 1:14`），随后下线 4 个 `tj_*` 库（残留 `0`）并清理 `cs_knowledge` 2 条软删脏数据；将 `slow_query_log=1 / long_query_time=0.5` 固化至线上 `docker-compose.yml`。
+  4. **遗留库安全下线与慢日志固化**：排查发现线上 Nacos `share-file-dev.yml` 仍指向 `zhiwen_file`，先完成冷备（`/opt/zhiwen/backups/legacy_zw_backup_20261226.sql.gz`）并将 `zhiwen-file` 平滑切至 `zhiwen_file`（核验 `del_flag=0:1 / 1:14`），随后下线 4 个 `zw_*` 库（残留 `0`）并清理 `cs_knowledge` 2 条软删脏数据；将 `slow_query_log=1 / long_query_time=0.5` 固化至线上 `docker-compose.yml`。
 
 ### 2026-12-26 15:38:00 - 全栈用户端与机构端功能矩阵全景落地交付（V38/V39/V40 三库增量升级、编程训练场 OJ、求职看板/JD匹配/STAR润色、错题闪卡、证书核验、学习小组、电子发票、多租户机构督学、内容审核/AI配额/隐私合规与商业化 BI）
 
@@ -77,7 +77,7 @@
 * **核心成果**：
   1. **持久化存储与增量表结构（`V35__create_interview_recording_table.sql` + `docker-compose.yml`）**：
      - 新增 `cs_interview_recording` 表记录录音元数据（场次、归属用户、时长、字节数、MIME、来源）；
-     - 为 `zhiwen-customer` 新增宿主机持久化绑定挂载 `/opt/tianji/data/interview-recordings:/app/recordings`（保留线上已有环境变量），并实测验证容器重建后音频文件完好留存；含录音场次自动豁免 2 小时停滞清理。
+     - 为 `zhiwen-customer` 新增宿主机持久化绑定挂载 `/opt/zhiwen/data/interview-recordings:/app/recordings`（保留线上已有环境变量），并实测验证容器重建后音频文件完好留存；含录音场次自动豁免 2 小时停滞清理。
   2. **鉴权录音微服务与 HTTP 206 流式回放（`share-customer`）**：
      - 新增 `InterviewRecordingServiceImpl` 与 `InterviewController` 四组接口（上传 / 列表 / `StreamingResponseBody` 零拷贝流式音频支持 `Range` 206 分段拖动与 `?download=1` 附件下载 / 删除），严格校验登录态与场次归属权防 IDOR 越权，并在 `getSessionDetail` 与 `listMySessions` 批量回填 `recordingCount` / `totalRecordingSeconds`（零 N+1）；
      - 端到端烟测验证：未登录拦截 `code=401`、完整回放 `200`、分段请求 `206 bytes 0-15/8044`、`attachment` 下载头、容器重建持久留存与删除连带清理磁盘全部通过。
@@ -106,7 +106,7 @@
 * **演进主题**：针对线上全链路运行排查暴露的 P0/P1/P2 缺陷（备份脚本空库、推荐服务断开及 6× 串行 LLM 阻塞致网关 504、学习进度汇总错配、容器内存逼近上限、双端登录硬编码预填、未登录 401 弹窗风暴、管理端虚假兜底图与订单金额单位错误/表格裁切），完成云端优先修复、顺序热更、双端复测与本地 Git 闭环（严格遵循 Rule 1、Rule 2、Rule 3、Rule 8）。
 * **核心成果**：
   1. **基础设施与备份可靠性闭环**：
-     - 修正 `deploy/ops/backup_daily.sh` 目标库为真实业务库 `zhiwen_*`，实测产出 `5.0M` 6 库一致性备份及 Qdrant `tianji_knowledge` 快照回执；清理无用 Docker 构建缓存回收 **9.43GB** 磁盘（`/` 由 **86%** 降至 **64%**）；
+     - 修正 `deploy/ops/backup_daily.sh` 目标库为真实业务库 `zhiwen_*`，实测产出 `5.0M` 6 库一致性备份及 Qdrant `zhiwen_knowledge` 快照回执；清理无用 Docker 构建缓存回收 **9.43GB** 磁盘（`/` 由 **86%** 降至 **64%**）；
      - 无停机热更 `zhiwen-customer` 与 `zhiwen-trade` cgroup 内存上限 `576m → 640m`（稳态 **82.4% / 77.7%**），同步固化至 `docker-compose.yml`；清理 `share-education-dev.yml` 与 `docker-compose.yml` 中的硬编码 API Key 回退。
   2. **推荐引擎直连与冷启动 30× 加速（`share-education` + Nacos）**：
      - 修复 `ai.recommend.python-service.url` 为 `http://zhiwen-recommend:5000/api/recommend/predict`，日志确认成功从 `DRAG-KP4SR` 独立模型服务召回 **28 门候选课程**；
@@ -306,7 +306,7 @@
   3. **品牌 Logo 注入科技蓝 (Brand Blue)**：
      - 导航栏 `Header.vue` 的“智”字品牌徽标底色由冷墨黑升级为电光蓝微渐变（`linear-gradient(135deg, #2563eb, #1d4ed8)`），搭配轻盈投影，显著提升识别度。
   4. **我的订单封面全景修复与历史链路穿透纠偏**：
-     - 数据库无损更新：修复 MySQL `tj_trade.tr_order_item` 与 `tr_cart` 中历史残留的 `/src/assets/images/courses/typescript.svg` 等旧路径，全量重映射至 `/courses/course_{id}.png`；
+     - 数据库无损更新：修复 MySQL `zhiwen_trade.tr_order_item` 与 `tr_cart` 中历史残留的 `/src/assets/images/courses/typescript.svg` 等旧路径，全量重映射至 `/courses/course_{id}.png`；
      - 后端兜底：`TradeOrderServiceImpl.java` 在订单详情映射中加入 `courseId > 0` 动态兜底，确保无论历史还是新建订单均返回最新封面；
      - 前端增强：`OrderCards.vue` 与 `myOrder.vue` 注入 `getCover` 智能降级算法并添加 `object-fit: cover`，实机截屏实测订单列表封面全部完美呈现为现代高质感封面。
 
@@ -441,7 +441,7 @@
      - 算法自动解析课程标题智能断行、自适应提取核心技术芯片与所属领域，杜绝非 ASCII 字符乱码与 Emoji 缺字方框（Tofu boxes）。
   3. **线上无损更新与双端毫秒级静态分发**：
      - 自动化将 320 张图片资产安全同步至服务器生产环境 `/courses/` 目录，并在双前端容器（学生端 `18081` 与业务管理端 `18082`）配置 Nginx 7 天不可变缓存（`Cache-Control: public, max-age=604800, immutable`）；
-     - 数据库 `tj_education.edu_course` 字段 `cover_url` 全量更新为 `/courses/course_{id}.png`，彻底消除原有对旧版 `/src/assets/images/courses/*.svg` 的单一引用依赖。
+     - 数据库 `zhiwen_education.edu_course` 字段 `cover_url` 全量更新为 `/courses/course_{id}.png`，彻底消除原有对旧版 `/src/assets/images/courses/*.svg` 的单一引用依赖。
   4. **全链路实测验证 100% 通过**：
      - 针对 10 个代表性技术门类执行外部网络 HTTP HEAD 与 GET 抽测，状态码均为 HTTP 200 OK，图片尺寸 ~90KB~110KB 极速秒开；
      - `/cs/courses/page` 分页接口与课程基础信息接口返回最新 `coverUrl`，学员门户首屏卡片矩阵绚丽多样。
@@ -859,7 +859,7 @@
      - 重构 `resolveDomain(targetRole)`：严格调整领域词条判定优先级，将细分领域（Go、前端、大数据、移动端/鸿蒙、Python/AI）前置于宽泛的后端与架构师关键字，彻底消除裸字符串 `"ai"` 导致 `Java后端架构师` 被误判为 `AI_ENGINEER` 的重大缺陷；
      - 实现领域黑白名单矩阵 `isCourseAllowedForDomain`：针对 Java 后端，强制限定分类必须为 2（后端开发）或 4（数据库），并建立严格的跨学科排除黑名单，坚决过滤 Rust、Go/Golang/Kratos/gRPC、Python/FastAPI/Django、Node.js、C++、云原生/K8s/Terraform/Istio、移动端/Flutter/HarmonyOS、大数据/数仓、NLP/LLM 大模型等非对口课程。
   2. **候选课程召回与热点兜底去重闭环 (`RecommendationAgent`)**：
-     - 在候选课程召回环节引入 `isCourseAllowedForDomain` 硬过滤，对本地混合算法和 Python 天机推荐模型（`tianji-recommend:5000`）返回的候选池统一拦截；
+     - 在候选课程召回环节引入 `isCourseAllowedForDomain` 硬过滤，对本地混合算法和 Python 智问推荐模型（`zhiwen-recommend:5000`）返回的候选池统一拦截；
      - 增加全局唯一 ID 记录集 `pickedIds`，避免在不同召回策略之间出现同名同 ID 课程重复；增加领域感知的高评分兜底召回（Domain-Aware Hot Fallback），确保即使强过滤后候选池依然充盈。
   3. **路径规划学科一致性核验与拓扑消重 (`PathPlanningAgent`)**：
      - 在 Kahn DAG 拓扑排序前，对全量课程进行 `isCourseDomainRelevant` 强过滤，剔除与目标岗位无关的孤岛课程；
@@ -1377,21 +1377,21 @@
      - 验证 `http://47.121.31.17:18081`（学生端）、`http://47.121.31.17:18082`（业务端）、`http://47.121.31.17:18080`（管理端）及相关静态资源（`index.0a8f265c.js` 等）均 100% 返回 HTTP 200 OK；
      - 执行 `start-project.ps1 health`，8 大核心服务（网关、前端、Nacos、Qdrant、推荐算法、向量嵌入）探针全部通过。
 
-### 2026-09-13 19:45:00 - 服务容器名与底层数据库 Schema 全面去「天机」化更名为「智问」(Rename Containers & Schemas to Zhiwen)：16 个微服务容器全量平滑迁移至 zhiwen-*、MySQL 四大库 49 张表重命名与全量视图向下兼容、Qdrant 向量库别名映射、Nacos/Docker Compose/微服务网络全链路零缺陷平滑切换
+### 2026-09-13 19:45:00 - 服务容器名与底层数据库 Schema 全面去「智问」化更名为「智问」(Rename Containers & Schemas to Zhiwen)：16 个微服务容器全量平滑迁移至 zhiwen-*、MySQL 四大库 49 张表重命名与全量视图向下兼容、Qdrant 向量库别名映射、Nacos/Docker Compose/微服务网络全链路零缺陷平滑切换
 
 * **核心成果**：
-  1. **16 大服务容器与 Docker Compose 网络全面去 tianji 化**：
+  1. **16 大服务容器与 Docker Compose 网络全面去 zhiwen 化**：
      - Compose 工程名更新为 `zhiwen-share`，Docker 网络更名为 `zhiwen-net`；
      - 16 个核心容器全面更名为 `zhiwen-*`（`zhiwen-gateway`, `zhiwen-auth`, `zhiwen-education`, `zhiwen-customer`, `zhiwen-trade`, `zhiwen-file`, `zhiwen-system`, `zhiwen-recommend`, `zhiwen-embedding`, `zhiwen-mysql`, `zhiwen-redis`, `zhiwen-nacos`, `zhiwen-qdrant`, `zhiwen-portal-ui`, `zhiwen-business-admin-ui`, `zhiwen-ruoyi-ui`）；
-     - 显式保留原有持久化物理数据卷挂载（`tianji_mysql_data`, `tianji_redis_data` 等），确保无损数据保留；
+     - 显式保留原有持久化物理数据卷挂载（`zhiwen_mysql_data`, `zhiwen_redis_data` 等），确保无损数据保留；
      - 网络配置注入 `aliases` 别名，确保新老网络域名均可平滑解析。
   2. **MySQL 四大业务领域库 49 张物理表原子迁移与零停机双向兼容**：
-     - 深度审查确认 MySQL 表名均采用业务前缀（`edu_*`, `tr_*`, `cs_*`, `file_*`），`tianji` 标识仅存于 Schema 库名中（`tj_education`, `tj_trade`, `tj_customer`, `tj_file`）；
+     - 深度审查确认 MySQL 表名均采用业务前缀（`edu_*`, `tr_*`, `cs_*`, `file_*`），`zhiwen` 标识仅存于 Schema 库名中（`zhiwen_education`, `zhiwen_trade`, `zhiwen_customer`, `zhiwen_file`）；
      - 创建对应四大智问领域新库（`zhiwen_education`, `zhiwen_trade`, `zhiwen_customer`, `zhiwen_file`），通过 `RENAME TABLE` 将 49 张表原子迁移至新库；
-     - 为原 `tj_*` 库中全部 49 张表创建同名视图（`CREATE VIEW tj_xxx.tbl AS SELECT * FROM zhiwen_xxx.tbl`），做到 100% 向下兼容历史脚本与视图，彻底消除数据断层风险；
+     - 为原 `zw_*` 库中全部 49 张表创建同名视图（`CREATE VIEW zw_xxx.tbl AS SELECT * FROM zhiwen_xxx.tbl`），做到 100% 向下兼容历史脚本与视图，彻底消除数据断层风险；
      - 更新 Nacos 配置中心 `share-education-dev.yml`、`share-trade-dev.yml`、`share-customer-dev.yml`、`share-file-dev.yml` 的 JDBC 数据库连接串至 `zhiwen_*`。
   3. **Qdrant 知识库向量集合别名平滑映射**：
-     - 调用 Qdrant REST Collections Aliases API，为 `tianji_knowledge` 集合（10,000 条语义切片）建立官方标准别名 `zhiwen_knowledge`；
+     - 调用 Qdrant REST Collections Aliases API，为 `zhiwen_knowledge` 集合（10,000 条语义切片）建立官方标准别名 `zhiwen_knowledge`；
      - 更新 `embedding-service/main.py` 检索集合名称为 `zhiwen_knowledge`，并完成健康探针与向量语义搜索定向验证。
   4. **微服务源码、跨容器互联配置与运维脚本全面收敛**：
      - 更新 `AiRecommendProperties` 与 `RemotePythonAlgorithmEngine` 调用地址为 `http://zhiwen-recommend:5000/api/recommend/predict`；
@@ -1423,8 +1423,8 @@
      - `mapping_adapter.py` 使用正则一次性分词结合海象运算符 `:=`，将繁杂的候选簇筛选从 20 行紧凑收敛至 6 行流式过滤；
   6. **本地构建、云端生产热部署与端到端定向验证零缺陷（净减 72 行冗余样板）**：
      - `git diff --stat` 统计显示 8 个核心文件净减 72 行冗余代码，逻辑可读性与声明式表现力大幅跃升；
-     - 本地打包 `share-education.jar` 并同步 ECS，热重启 `tianji-education` 和 `tianji-recommend`；
-     - 定向验证测试：算法预测服务 `/opt/tianji/test_semantic_predict.py` 200 OK 通过，网关入口 `http://127.0.0.1:8080/cs/courses/recommendations/personalized?limit=4` 完美返回包含完整先修证据链与认知发展阶段的个性化推荐结果。
+     - 本地打包 `share-education.jar` 并同步 ECS，热重启 `zhiwen-education` 和 `zhiwen-recommend`；
+     - 定向验证测试：算法预测服务 `/opt/zhiwen/test_semantic_predict.py` 200 OK 通过，网关入口 `http://127.0.0.1:8080/cs/courses/recommendations/personalized?limit=4` 完美返回包含完整先修证据链与认知发展阶段的个性化推荐结果。
 
 ### 2026-09-13 18:30:00 - 业务课程 (270门) 与 MOOCCubeX 知识图谱 (51门) 双塔混合语义实体对齐架构落地：BGE Dense 向量与技术词素 BM25 混合对齐、预计算高保真语义索引资产生成、CourseMappingAdapter 纯语义化双向重构与线上端到端实测通畅
 
@@ -1433,13 +1433,13 @@
      - 针对此前 `(id - 1) % 51` 和 `(idx * 6 + offset) % 320` 导致的领域碰撞与推荐语义割裂痛点，设计并实现了基于 BGE-small-zh 512 维稠密向量 + 领域技术关键词 Jaccard/BM25 + 领域先验矩阵的混合对齐算法；
      - 实现了 270 门真实业务课程（10 大学科门类）与 MOOCCubeX 51 门计算机核心课程（26.5 万条先修边、4.2 万条学员轨迹）的高保真语义对齐，平均对齐置信度高达 0.5243，24 个主力知识学科簇全面覆盖；
   2. **预计算实体对齐资产生成与持久化存储**：
-     - 开发离线对齐特征工程脚本 `build_semantic_alignment.py`，调用 `tianji-embedding`（BGE-small-zh）服务批量计算语义矩阵，生成结构化资产 `semantic_alignment.json`（257KB）；
+     - 开发离线对齐特征工程脚本 `build_semantic_alignment.py`，调用 `zhiwen-embedding`（BGE-small-zh）服务批量计算语义矩阵，生成结构化资产 `semantic_alignment.json`（257KB）；
      - 生成正向投射表 `forward_map`（270 门业务课程精准映射到 MOOCCubeX 拓扑节点，保留 Top3 候选）与反向推荐语义簇 `backward_clusters`（按契合度与学员热度综合重排）；
   3. **CourseMappingAdapter 纯语义双向适配重构与动态去重**：
      - 重构 `mapping_adapter.py`，启动时毫秒级加载预计算索引，正向 `to_dataset_id` 字典级 $O(1)$ 极速定位真实学科节点；
      - 反向 `to_business_id` 引入 `exclude_ids` 动态去重机制，从对齐簇中挑选最佳未购课程，杜绝推荐重复；在 `model_holder.py` 特征中透传 `alignmentConfidence` 实体对齐置信度；
   4. **ECS 生产容器热更新与多角色全链路定向验证**：
-     - 资产与适配代码同步至 `tianji-recommend` 容器，服务平滑重启秒级就绪；
+     - 资产与适配代码同步至 `zhiwen-recommend` 容器，服务平滑重启秒级就绪；
      - 定向实测“前端开发”、“Java 后端架构师”、“大数据与 AI”三大学情画像，算法推理准确提取领域概念（如 Java 学情精准捕获 `['IP地址', 'Java语言', 'conn', 'hash', 'hash表']`），推荐结果全面对齐目标学科；
      - 网关 `8080` 验证 `/cs/courses/recommendations/personalized` 畅通无阻，返回带有先修拓扑证据链路的高质量可解释性多智能体推荐。
 
@@ -1460,7 +1460,7 @@
      - 在 `bootstrap.yml` 中注入 `spring.ai.openai.api-key: ${AI_RECOMMEND_API_KEY:dummy-key-for-spring-ai-init}` 形成第二道坚固防线，确保任意环境下微服务零闪退。
   4. **云端生产热部署与定向范围测试零缺陷通过（严格遵循 Rule 8）**：
      - 本地 JDK 17 环境完成编译打包，产物 `share-education.jar` 内置完整的 15 个 1.0.0 GA 核心 JAR；
-     - 通过 Workbench CLI 同步到服务器并热重启 `tianji-education` 容器，服务在 49 秒内初始化完成并成功注册进 Nacos（端口 9210）；
+     - 通过 Workbench CLI 同步到服务器并热重启 `zhiwen-education` 容器，服务在 49 秒内初始化完成并成功注册进 Nacos（端口 9210）；
      - 定向范围验证通过：服务直连端口 `http://127.0.0.1:19210/courses/recommendations/personalized?limit=4` 与微服务网关入口 `http://127.0.0.1:8080/cs/courses/recommendations/personalized?limit=4` 均返回 200 OK，包含高质量的拓扑推演、技能缺口弥补与可解释性多智能体推荐卡片。
 
 ### 2026-09-13 17:30:00 - 官方 Spring AI 框架全线跃升至最新版本 1.0.0-M6：BOM 与 Starter 全面升级、OpenAiChatOptions Fluent API 规范对齐、JDK 17 生产热更新与双入口零缺陷验证
@@ -1474,7 +1474,7 @@
      - 保留 `OpenAiApi`、`OpenAiChatModel`、`ChatClient` 以及自研 `DRAG-KP4SR` 知识图谱序列推荐 Tool Calling 回调机制无缝运作。
   3. **生产热更新与严格定向范围测试（Rule 8）零缺陷通过**：
      - 本地 JDK 17 环境一次性离线编译成功，产物内置最新 `1.0.0-M6` 系列 JAR；
-     - 通过 Workbench CLI 安全同步到云端服务器，容器 `tianji-education` 平滑重启并自动重新注册至 Nacos；
+     - 通过 Workbench CLI 安全同步到云端服务器，容器 `zhiwen-education` 平滑重启并自动重新注册至 Nacos；
      - 定向范围验证通过：服务直连端口 `http://127.0.0.1:19210/courses/recommendations/personalized?limit=4` 与微服务网关入口 `http://127.0.0.1:8080/cs/courses/recommendations/personalized?limit=4` 均返回 200 OK，包含高质量的拓扑推演、技能缺口弥补与可解释性多智能体推荐卡片。
 
 ### 2026-09-13 17:00:00 - 教育核心微服务 Spring Boot 3.2 与官方 Spring AI 体系重构升级：引入 spring-ai-openai 官方 Starter、ChatModel/ChatClient/PromptTemplate 多智能体标准规范落地、DRAG-KP4SR Tool Calling 体系注入与双版本依赖隔离治理
@@ -1494,7 +1494,7 @@
      - 在 `bootstrap.yml` 中配置 `spring.cloud.compatibility-verifier.enabled: false`，消除 Spring Cloud 2022 与 Spring Boot 3.2 的启动期跨版本拦截。
   4. **云端生产部署与定向范围测试零缺陷通过（严格遵循发布铁律与 Rule 8）**：
      - 离线完成 `share-education.jar` 编译打包，内置官方 5 大 `spring-ai-*` 核心 JAR；
-     - 通过阿里云 Workbench CLI 安全上传并热重载云端 `tianji-education` 容器，服务成功在端口 9210 上线并注册进 Nacos；
+     - 通过阿里云 Workbench CLI 安全上传并热重载云端 `zhiwen-education` 容器，服务成功在端口 9210 上线并注册进 Nacos；
      - 定向接口测试：直接端口请求 `http://127.0.0.1:19210/courses/recommendations/personalized?limit=4` 返回 200 OK，包含高精度匹配分、先修要求、学习阶段与技能填补；微服务网关入口 `http://127.0.0.1:8080/cs/courses/recommendations/personalized?limit=4` 同步验证 200 OK。
 
 ### 2026-09-13 16:00:00 - 课程随堂测评闭环上线与考试审计全链路贯通：学习室随堂测验Tab开箱即用、未答题目完整审计轨迹入库、交卷与重考结果幂等回显、答卷参数全兼容容错
@@ -1506,7 +1506,7 @@
      - 提交答卷后直接展示考生成绩大屏（得分、通过/未通过状态横幅、错题数量），并在原题卡片下方即时展开正确答案与考点精析；
      - 提供「重置作答」、「重新测试」以及「跳转个人中心查看完整批阅报告」的连贯体验。
   2. **考试判分与全题目审计轨迹入库机制** (`EducationService.submitExam`)：
-     - 排查并修复了学员部分作答或遗漏题目时未作答题目未写入 `tj_education.edu_exam_answer` 导致的数据库审计记录断层问题；
+     - 排查并修复了学员部分作答或遗漏题目时未作答题目未写入 `zhiwen_education.edu_exam_answer` 导致的数据库审计记录断层问题；
      - 自动遍历当前考试全部题目，对所有未作答题目统一写入审计记录（`userAnswer = ""`，`isCorrect = 0`，`score = 0`），确保每场考试所有题目的作答轨迹百分之百完整归档。
   3. **重复交卷幂等保护与视图完整回显**：
      - 解决已交卷记录再次提交时只返回简单记录视图而丢失题目和作答明细导致的页面白屏缺陷；已提交记录重复请求时自动回显完整题目、得分、正确答案与判分明细；
@@ -1515,7 +1515,7 @@
      - `submitExam` 增加智能映射兼容：题目 ID 字段同时支持 `questionId` 与 `id`，答案字段同时支持 `answer` 与 `userAnswer`；
      - 前端同步提交 `answer` 与 `userAnswer`，彻底消除不同版本 API 之间的字段不匹配风险。
   5. **云端生产部署与全流程自动化定向验证**：
-     - `share-education.jar` 与 `portal-dist` 生产包平滑同步至云端 `tianji-education` 与 `tianji-portal-ui` 容器；
+     - `share-education.jar` 与 `portal-dist` 生产包平滑同步至云端 `zhiwen-education` 与 `zhiwen-portal-ui` 容器；
      - 真实 Token 自动化测试验证通过：获取随堂测验题目（200 OK）、单题正确提交并留空其余题目判分准确（200 OK）、数据库完整生成 5 道题目的完整审计记录（未答题目均标为空与 0 分）、重复交卷幂等回显完整视图（200 OK）。
 
 ### 2026-09-13 15:00:00 - 交易结算与订单履约全生命周期重构：优惠券核销与退款/取消自动原路返还状态机、超时订单自动过期关闭、全链路订单履约进度节点与退款状态打通、视频连播自动化升级
@@ -1538,7 +1538,7 @@
      - `myOrderDetails.vue`：修复时间分割 `:key="it.name"`（字符串无 name 属性）及 null 安全防护；修正申请退款提交后的反馈提示为更准确的「退款申请已提交，请耐心等待审核」；
      - `learning/index.vue`：优化视频播放完毕事件 `handleVideoEnded`，学习完当前小节后在恭喜提示的同时自动检测章节播放列表，若存在下一小节则倒计时 2.5 秒自动无缝切播至下一课时，大幅提升学员沉浸式学习体验。
   5. **生产热更新与真实鉴权自动化验证**：
-     - 本地完成 `share-trade.jar` 与 `portal-ui` 离线打包，安全同步至云端 `tianji-trade` 与 `tianji-portal-ui` 容器并重载生效；
+     - 本地完成 `share-trade.jar` 与 `portal-ui` 离线打包，安全同步至云端 `zhiwen-trade` 与 `zhiwen-portal-ui` 容器并重载生效；
      - 通过 Python 真实请求鉴权测试：`prePlaceOrder` 正确返回用户专属可用优惠券（200 OK）；下单使用优惠券后 `mkt_user_coupon` 立即置为已核销不可再次预选；取消订单后优惠券状态原子原路退回（200 OK）；订单详情获取完整时间轴事件节点与退款状态透传（200 OK）。
 
 ### 2026-09-13 14:00:00 - 社区问答与互动讨论全生命周期架构重构：多级嵌套回复隔离、跨库真实用户身份穿透、点赞底层模型兼容与游客免登录友好浏览升级
@@ -1612,7 +1612,7 @@
 ### 2026-09-12 07:05:00 - 用户端首页继续学习横幅治理：彻底剔除公共缓存污染、对接真实微服务课表、无记录严格置空与健壮性容错
 
 * **核心成果**：
-  1. **定位并根除假数据与跨用户缓存污染**：排查发现首页 SWR 缓存机制此前将属于私密用户态的 `recentLearning` 一并写入了 `localStorage` 的公共缓存键 `tianji_portal_home_cache_v2` 中。当新用户登录或换账号时，首屏直接读取了上一位用户的本地学习残留（如课程「数据可视化」），且 `getMylessons()` 接口在面对新用户返回空数组时遗漏了 `else` 清空逻辑，导致虚假数据永远无法被重置；
+  1. **定位并根除假数据与跨用户缓存污染**：排查发现首页 SWR 缓存机制此前将属于私密用户态的 `recentLearning` 一并写入了 `localStorage` 的公共缓存键 `zhiwen_portal_home_cache_v2` 中。当新用户登录或换账号时，首屏直接读取了上一位用户的本地学习残留（如课程「数据可视化」），且 `getMylessons()` 接口在面对新用户返回空数组时遗漏了 `else` 清空逻辑，导致虚假数据永远无法被重置；
   2. **公共/私有缓存边界解耦与自动净化**：
      - `recentLearning` 彻底从公共 `HOME_CACHE_KEY` 中剥离，状态初始严格为 `null`；
      - 增加主动缓存净化守卫：在 `readHomeCache` 与登出 `handleLogout` 时，主动探测并抹除 `localStorage` 中可能遗留的历史 `recentLearning` 脏字段；
@@ -1621,7 +1621,7 @@
      - 有学习记录时：精准映射后端 `completedLessons`、`totalLessons` 与 `progressPercent`，修复原本进度计算错误回退为 `0/10 节 0%` 的缺陷；
      - 无学习记录或新用户时：严格置空 `recentLearning.value = null`，首页快捷卡片完全隐匿，杜绝一切虚假提示；
      - 挂载 `user-profile-updated` 与 `cart-updated` 全局事件监听并在组件卸载时及时解绑，实现跨组件状态平滑同步；
-  4. **云端纯净构建与即时生效**：本地完成无报错编译，同步静态包至 `tianji-portal-ui` 容器并热重载 Nginx，新用户首页恢复清爽干净状态。
+  4. **云端纯净构建与即时生效**：本地完成无报错编译，同步静态包至 `zhiwen-portal-ui` 容器并热重载 Nginx，新用户首页恢复清爽干净状态。
 
 ### 2026-09-12 06:55:00 - 用户端登录模块短信登录全面改造为 QQ 邮箱验证码登录：前后端直连腾讯 SMTP、免密自动注册与防重放全链路闭环
 
@@ -1637,8 +1637,8 @@
      - **新用户自动免密注册闭环**：若检测到该邮箱尚未注册，系统自动调用远程用户服务完成学员账号（`user_type: "01"`，默认昵称 `QQ用户_{prefix}`）的无感创建与初始化，并直接签发 JWT 访问令牌，打造极佳用户体验；
      - `TokenController.java`：重构 `/accounts/login` 路由分发逻辑，对 `type === "email"` 或包含 `@` 符号的登录请求精准派发至邮箱验证码登录处理器。
   3. **云端生产部署与实测全闭环**：
-     - 本地 JDK 17 打包最新 `share-auth.jar` 并同步部署替换云端 `tianji-auth` 容器，Tomcat 9200 启动成功；
-     - 本地 Vite 构建零报错纯净生产包，替换 `tianji-portal-ui` 容器静态资源并热重载 Nginx；
+     - 本地 JDK 17 打包最新 `share-auth.jar` 并同步部署替换云端 `zhiwen-auth` 容器，Tomcat 9200 启动成功；
+     - 本地 Vite 构建零报错纯净生产包，替换 `zhiwen-portal-ui` 容器静态资源并热重载 Nginx；
      - 定向接口实测：发送验证码成功收到邮件并落库 Redis，使用验证码成功登录取得 `access_token`，且复用同一验证码即时被安全拒绝，网关携带 Token 请求 `/us/users/me` 100% 成功返回完整学员画像。
 
 ### 2026-09-12 06:45:00 - 用户端导航栏购物车角标假数据彻底修复：剔除静态硬编码、对接真实购物车接口与全站响应式事件同步
@@ -1655,7 +1655,7 @@
   1. **前端注册与登录全面切换至 QQ 邮箱**：
      - 用户端注册组件 (`Register.vue`)：由旧版手机号短信注册全面重构为 QQ 邮箱专属注册表单，支持 `@qq.com` 格式实时校验、6 位数字验证码获取、60s 发送倒计时与防重锁；
      - 用户端密码登录组件 (`LoginPass.vue`)：占位提示与规则升级为「请输入用户名或QQ邮箱」，支持用户直接使用注册邮箱作为账号登录；
-     - 本地 Vite 构建零报错生成纯净生产 `dist` 产物，彻底排空 `tianji-portal-ui` 历史残包完成部署并热重载 Nginx。
+     - 本地 Vite 构建零报错生成纯净生产 `dist` 产物，彻底排空 `zhiwen-portal-ui` 历史残包完成部署并热重载 Nginx。
   2. **后端引入原生 JavaMailSender + SSL 465 真实直发 QQ 邮箱**：
      - `share-auth` 引入 `spring-boot-starter-mail` 依赖，开发专属 `QQMailService` 服务；
      - 采用原生 Jakarta Mail 规范，直连腾讯官方 `smtp.qq.com:465`（强制开启 SSL/TLS），配置认证授权码并内置优雅精致的 HTML 验证码邮件模板与别名容错重试机制；
@@ -1684,7 +1684,7 @@
   2. **三端前端本地生产环境构建与历史哈希残包无死角净化**：
      - 本地完成 `frontends/portal`、`frontends/business-admin`、`share-ui` 生产级打包编译，生成干净无任何模型泄露的 `dist` 产物；
      - 深度排查发现云端 Nginx 容器内历史部署遗留了上千个旧 Hash 代码包（如 `index-mAlp4y8x.js`），存在潜在的旧代码残存泄漏风险；
-     - 采用容器内部沙箱彻底清理机制（`rm -rf /usr/share/nginx/html/*`）彻底排空 `tianji-portal-ui`、`tianji-business-admin-ui`、`tianji-ruoyi-ui` 三大容器并灌入最新编译产物，热重载 Nginx。
+     - 采用容器内部沙箱彻底清理机制（`rm -rf /usr/share/nginx/html/*`）彻底排空 `zhiwen-portal-ui`、`zhiwen-business-admin-ui`、`zhiwen-ruoyi-ui` 三大容器并灌入最新编译产物，热重载 Nginx。
   3. **三容器云端全量断言验证通过**：
      - 分别对三个前端容器的 `/usr/share/nginx/html/` 执行不区分大小写的 `luna|gpt-5|ai-pixel` 全局正则检索，断言结果均为 `100% CLEAN`，达成零敏感词暴露。
 
@@ -1699,7 +1699,7 @@
   2. **内置 0ms 极速冷启动基准数据 (Cold-Start Preheating)**：
      - 在前端内置热门骨干课程与分类预置数据（《Vue3 从入门到精通》、《Java SpringBoot 实战》、《机器学习入门》、《MySQL 数据库优化》），即使首次打开或清空缓存，也能在 **0ms 瞬间直出完整封面与卡片**，彻底消除白屏与图片闪跳。
   3. **前端架构 SWR (Stale-While-Revalidate) 本地预热治理**：
-     - 引入专属缓存机制 `tianji_portal_home_cache_v2`，页面初始化阶段直接从 `localStorage` 同步读入分类、推荐好课、个性化推荐、热门榜、最新榜、点赞排行及最近学习记录，**达成 0ms 秒级首屏直出渲染与骨架呈现**；
+     - 引入专属缓存机制 `zhiwen_portal_home_cache_v2`，页面初始化阶段直接从 `localStorage` 同步读入分类、推荐好课、个性化推荐、热门榜、最新榜、点赞排行及最近学习记录，**达成 0ms 秒级首屏直出渲染与骨架呈现**；
      - 数据变更通过 300ms 防抖自动写回本地缓存，下一次进入即时秒开；
   4. **请求拓扑解耦与独立流式响应**：
      - 将原本阻塞的 `Promise.allSettled` 重构为各业务域独立非阻塞 Promise 异步流（分类 ~20ms、重磅推荐 ~15ms、热门好课 ~15ms、最新上线 ~15ms、点赞排行榜 ~10ms）；
@@ -1710,14 +1710,14 @@
      - 登录（`LoginPhone.vue`/`LoginPass.vue`）与登出（`Header.vue`）使用 `window.location` 强制刷新，保障切换账号或重新登录后加载最新运行时上下文；
   6. **定向验证与平滑发布**：
      - 本地完成编译打包 `frontends/portal`（无警告报错）；
-     - 静态产物与 Nginx 规则同步部署至云端 `tianji-portal-ui` 容器并平滑热重载 Nginx；定向接口验证全链路 200 OK，响应耗时均在 10ms~200ms 内。
+     - 静态产物与 Nginx 规则同步部署至云端 `zhiwen-portal-ui` 容器并平滑热重载 Nginx；定向接口验证全链路 200 OK，响应耗时均在 10ms~200ms 内。
 
 ### 2026-09-11 20:00:00 - 媒资管理与课程小节双向深度绑定升级：数据库表级一致性对齐 + 级联选择器联动 + 云端热更新上线
 
 * **核心成果**：
   1. **跨库数据表深度对齐与基准数据治理**：
-     - 排查并确定媒资表 `tj_file.file_media` 与课程大纲表 `tj_education.edu_course_catalog` 的物理拓扑；
-     - 在 `tj_file.file_media` 表新增 `course_id`（课程ID）、`course_name`（课程名称）、`section_id`（小节ID）、`section_name`（小节名称）四项业务字段并创建复合索引 `idx_file_media_course_section`；
+     - 排查并确定媒资表 `zhiwen_file.file_media` 与课程大纲表 `zhiwen_education.edu_course_catalog` 的物理拓扑；
+     - 在 `zhiwen_file.file_media` 表新增 `course_id`（课程ID）、`course_name`（课程名称）、`section_id`（小节ID）、`section_name`（小节名称）四项业务字段并创建复合索引 `idx_file_media_course_section`；
      - 沉淀增量 SQL 脚本 `sql/migrations/V32__file_media_course_binding.sql`，同步更新初始化全量基准 `sql/zhiwen-file.sql`；
      - 线上执行数据回填与断言验证，将历史 12 条存量视频与课程大纲小节完成 100% 互相对齐（`status='used'`）。
   2. **跨微服务接口协同与原子级联动保障**：
@@ -1727,7 +1727,7 @@
      - 教育微服务 (`share-education`)：
        - `EducationService.java` 新增 `bindCatalogMedia` 与 `unbindCatalogMedia` 核心业务逻辑，更新 `media_id`、`media_name` 与 `duration_seconds`；
        - `EducationPortalController.java` 暴露 `POST /courses/media/bind` 与 `POST /courses/media/unbind` 接口；
-     - 针对双微服务进行 Java 17 独立本地编译，热更新云端 `tianji-file` 与 `tianji-education` 容器。
+     - 针对双微服务进行 Java 17 独立本地编译，热更新云端 `zhiwen-file` 与 `zhiwen-education` 容器。
   3. **业务管理端 (`business-admin`) UI 与交互全流程重构**：
      - `curriculum.js` 扩展 `getSimpleCourses`（320门课程列表）、`bindCourseMedia` 与 `unbindCourseMedia` API 调用；
      - 媒资列表 (`media/index.vue`)：
@@ -1737,14 +1737,14 @@
        - 编辑弹窗：支持查看与动态改绑所属课程和小节，改绑时自动触发原小节解绑与新小节绑定；
        - 删除视频：若已绑定小节，删除前自动完成关联小节解绑，确保双向数据绝对一致。
   4. **全链路自动化断言与定向验证**：
-     - 本地执行 `npm run build` 产出静态产物，打包同步至云端 `tianji-business-admin-ui` 容器并重载 Nginx；
+     - 本地执行 `npm run build` 产出静态产物，打包同步至云端 `zhiwen-business-admin-ui` 容器并重载 Nginx；
      - 执行 `.scratch/verify_media_course_binding.py` 对登录、课程列表获取、大纲解析、媒资上传保存、大纲小节双向绑定、`courseId` 精准过滤、解绑与删除清理全流程进行自动化断言，验证通过率 100%。
 
 ### 2026-09-11 19:00:00 - 全平台课程简介 HTML 标签彻底排查与清洗：全库 320 门课程纯文本治理 + 前后端立体过滤与结构化呈现升级
 
 * **核心成果**：
   1. **全库 320 门课程数据彻底清洗与断言校验**：
-     - 排查发现 `tj_education.edu_course` 中历史批量插入的 300 门 IT 课程（ID 21 至 320）的 `description` 字段被包裹了 `<h3>` 和 `<p>` 标签；
+     - 排查发现 `zhiwen_education.edu_course` 中历史批量插入的 300 门 IT 课程（ID 21 至 320）的 `description` 字段被包裹了 `<h3>` 和 `<p>` 标签；
      - 线上执行 SQL 原地数据清洗，将 300 门富文本课程的 `description` 重置为纯净摘要文本（与 `short_description` 对齐），并将 ID 1~20 的 NULL 简介补齐；
      - 线上执行聚合查询断言：`total_courses=320, desc_has_html=0, desc_is_null=0`，全库 100% 达成无标签纯净数据。
   2. **数据库基准与增量迁移落地**：
@@ -1765,8 +1765,8 @@
      - 课程组件 `ClassAbout.vue` 与业务管理端 `CourseAbout.vue`：
        - 全面增加 `cleanHtml` 过滤，确保全平台所有端绝对不展示任何 HTML 原始标签。
   5. **定向回归测试与生产部署**：
-     - 本地通过 Java 17 离线打包 `share-education.jar` 并同步至云端热更新 `tianji-education` 容器；
-     - 本地执行 `npm run build` 产出 `portal` 与 `business-admin` 静态产物，分别热更新 `tianji-portal-ui` 与 `tianji-business-admin-ui` 容器并重载 Nginx；
+     - 本地通过 Java 17 离线打包 `share-education.jar` 并同步至云端热更新 `zhiwen-education` 容器；
+     - 本地执行 `npm run build` 产出 `portal` 与 `business-admin` 静态产物，分别热更新 `zhiwen-portal-ui` 与 `zhiwen-business-admin-ui` 容器并重载 Nginx；
      - 编写并运行定向测试脚本 `.scratch/verify_course_descriptions.py`，针对网关课程接口（ID 109、21、1、320）及前端静态资源进行自动化断言，100% 通过验证。
 
 ### 2026-09-11 15:30:00 - 简历工程能力量化评分机制深度重构：60分及格基准分 + 五维工程能力细则面板与大模型规则双引擎升级
@@ -1786,14 +1786,14 @@
   3. **前端「大厂招聘委员会·五维工程能力量化细则」大屏上线**：
      - `myResume.vue` 在职涯诊断大屏中新增专属细则面板，结合动态色阶（绿/蓝/黄）与进度条直观呈现各项得分、满分占比与专家评语；并在综合匹配度处标注“基准及格分 60 分 + 五维工程能力实战加成”；
   4. **云端生产部署与定向回归测试**：
-     - 串行在本地生成静态 `dist/` 与后端 JAR 并同步热更新云端 `tianji-portal-ui` 与 `tianji-customer` 容器；
+     - 串行在本地生成静态 `dist/` 与后端 JAR 并同步热更新云端 `zhiwen-portal-ui` 与 `zhiwen-customer` 容器；
      - 编写并在本地运行 `.scratch/test_resume_scoring.py` 进行定向范围校验，实测真实大厂简历诊断与已有简历查询，60 分基准、各项维度满分累计 100 分、单项描述与分值断言 100% 通过。
 
 ### 2026-09-11 14:35:00 - 个人中心「我的简历与 AI 深度诊断」研发上线、31岗位大厂对标与 AI 模拟面试全真数据联通闭环
 
 * **核心成果**：
   1. **数据模型设计与简历持久化体系建立**：
-     - 在 `tj_customer` 库创建 `cs_user_resume` 用户简历表，涵盖简历原始内容、对标岗位、目标公司、匹配分数、职级评级、技术栈标签、项目亮点、薄弱项风险点、预测必考题与 STAR 重构建议；
+     - 在 `zhiwen_customer` 库创建 `cs_user_resume` 用户简历表，涵盖简历原始内容、对标岗位、目标公司、匹配分数、职级评级、技术栈标签、项目亮点、薄弱项风险点、预测必考题与 STAR 重构建议；
      - 扩展 `cs_interview_session` 表新增 `resume_id` 与 `resume_summary` 快照字段，实现每场模拟面试与特定简历版本的一对一溯源。
   2. **后端简历解析、AI 深度对标与智能诊断双引擎**：
      - `UserResumeServiceImpl` 支持纯文本直接录入、txt/md 客户端直读、以及服务端附件文本解析；
@@ -1806,14 +1806,14 @@
      - 提供大厂标准范例一键填入、多格式上传、31 岗位分赛道级联选择、动态评分徽章、技术栈标签展示、大厂预测考题高亮与 STAR 法则重塑建议展示；
      - 页面底部提供一键直通 AI 模拟面试专属通道，参数自动化透传至考场大厅。
   5. **云端生产热部署与端到端闭环验证**：
-     - 定向打包并安全更新 `tianji-customer` 与 `tianji-portal-ui` 容器，排查并规范容器内 `/app/app.jar` 运行路径；
+     - 定向打包并安全更新 `zhiwen-customer` 与 `zhiwen-portal-ui` 容器，排查并规范容器内 `/app/app.jar` 运行路径；
      - 通过 Gateway 接口定向验证简历存取、AI 对标、第一轮自适应个性化出题及 MySQL 落库，100% 验证通过。
 
 ### 2026-09-11 13:50:00 - 全真沉浸式 AI 模拟面试与职涯评测超级子系统 (Zhiwen AI Interview Pro) 研发上线与全链路闭环验证
 
 * **核心成果**：
   1. **高阶业务架构设计与微服务复用架构落地**：
-     - 基于已有 `share-customer` (tj_customer) 复用 FastEmbed、Qdrant 向量检索底座与 GPT-5.6-Luna 客户端，避免新增容器带来额外 RAM 消耗；
+     - 基于已有 `share-customer` (zhiwen_customer) 复用 FastEmbed、Qdrant 向量检索底座与 GPT-5.6-Luna 客户端，避免新增容器带来额外 RAM 消耗；
      - 研发出全真互联网大厂模拟面试矩阵，支持阿里 P7 资深架构师、字节跳动技术专家、资深大厂 HRBP 与大厂评审委员会 4 大专业考官风格；
   2. **数据库持久化与 Flyway V30 迁移落地**：
      - 设计并应用 Flyway 迁移脚本 `V30__create_ai_interview_module_tables.sql`，建立 4 张核心业务表：
@@ -1837,7 +1837,7 @@
      - **8 大赛道 31 个精选企业级岗位**：涵盖后端与微服务架构、跨语言系统与高性能（Go/C++/Rust/Python）、Web前端与移动端、AI与大模型算法（LLM/RAG/Agent/NLP/CV/推荐）、大数据与流批计算（Flink/Spark/湖仓一体）、数据库与存储中间件、云原生与SRE、测试开发与网络安全；
      - **前端交互升级**：采用 `<el-option-group>` 赛道分组与 `filterable` 即时搜索，代码沙箱扩展支持 Java、Go、C++、Python、TypeScript/JS 与 Rust 6 大手撕语言与专属模板；
      - **后端自适应引擎架构**：实现 `detectJobTrack`、`resolveFirstDimension`、`resolveNextDimension` 与专属手撕题 `resolveCodingProblem` 调度，根据候选人选择岗位自适应决定各轮维度、出题 Prompt 与终局 STAR 职涯重塑建议，告别 JVM 题目硬编码；
-     - **云端发布与定向范围验证**：轻量打包同步部署并热更新 `tianji-portal-ui` 与 `tianji-customer`，4 大跨赛道典型岗位真实连调 100% 满分通过。
+     - **云端发布与定向范围验证**：轻量打包同步部署并热更新 `zhiwen-portal-ui` 与 `zhiwen-customer`，4 大跨赛道典型岗位真实连调 100% 满分通过。
 
 ### 2026-09-10 22:20:00 - 知识库规模化扩充至 10,000 条（JavaGuide 与牛客网双源清洗入库）、全局零重复排重与 Qdrant 512 维全量向量化落地
 
@@ -1849,19 +1849,19 @@
      - 结合标头归一化、全角半角符号/圈号数字消除、精确文本匹配及 2-gram Jaccard 相似度排重，累计剔除 631 条与已有题库或彼此重叠的重复题目；
      - MySQL 库级校验 `GROUP BY question HAVING count(*) > 1` 返回 0 条，达成万条真题 100% 绝对唯一；
   3. **数据持久化与数据库扩容 (V29 迁移)**：
-     - 生成 Flyway 迁移脚本 `V29__expand_knowledge_base_to_10000.sql`（净增 7,630 条，IDs: 2391 ~ 10020），写入线上 `tj_customer.cs_knowledge`，全站知识库总数精确达到 **10,000 条**；
+     - 生成 Flyway 迁移脚本 `V29__expand_knowledge_base_to_10000.sql`（净增 7,630 条，IDs: 2391 ~ 10020），写入线上 `zhiwen_customer.cs_knowledge`，全站知识库总数精确达到 **10,000 条**；
   4. **Qdrant 向量数据库 10,000 维向量全量索引与微服务秒级召回**：
-     - 使用 FastEmbed `BAAI/bge-small-zh-v1.5` 在本地环境完成 7,630 条新知识的 512 维向量密集空间计算（用时 35.1s），分批上传至服务器一键写入 Qdrant `tianji_knowledge` 集合；
+     - 使用 FastEmbed `BAAI/bge-small-zh-v1.5` 在本地环境完成 7,630 条新知识的 512 维向量密集空间计算（用时 35.1s），分批上传至服务器一键写入 Qdrant `zhiwen_knowledge` 集合；
      - Qdrant `points_count` 扩容至 **10,000**（`status: green`）；实测 JVM 垃圾回收、Spring 三级缓存、快速排序、Redis 缓存穿透等专业技术检索，Top-1 语义匹配度达 0.75~0.87，平均召回延迟 < 15ms。
 
 ### 2026-09-09 01:55:00 - Qdrant 向量库全量 2370 题向量化、FastEmbed 语义检索微服务与客服智能问答闭环落地
 
 * **核心成果**：
   1. **Qdrant 向量数据库部署与全量向量化**：
-     - 在轻量 Rust 向量数据库 Qdrant 中创建 `tianji_knowledge` 集合（512 维向量，Cosine 余弦相似度）；
+     - 在轻量 Rust 向量数据库 Qdrant 中创建 `zhiwen_knowledge` 集合（512 维向量，Cosine 余弦相似度）；
      - 使用轻量 ONNX 推理引擎 FastEmbed 加载中文向量模型 `BAAI/bge-small-zh-v1.5`，全量 2370 道题目与答案高性能向量化批量 upsert 入库（points_count: 2370, status: green）；
-  2. **FastAPI 语义检索微服务容器化（tianji-embedding）**：
-     - 构建轻量 Python 3.11 镜像并部署独立容器 `tianji-embedding`（常驻内存仅 172MB，端口 8000，宿主机 18000），挂载离线模型缓存实现零外网依赖启动；
+  2. **FastAPI 语义检索微服务容器化（zhiwen-embedding）**：
+     - 构建轻量 Python 3.11 镜像并部署独立容器 `zhiwen-embedding`（常驻内存仅 172MB，端口 8000，宿主机 18000），挂载离线模型缓存实现零外网依赖启动；
      - 提供 `GET /health`、`POST /embed` 及 `GET /search?q={text}&limit={n}` 检索接口，向量检索延迟低至 15ms；
      - 将 `embedding` 服务正式纳入 `docker-compose.yml` 编排管理；
   3. **客服微服务（share-customer）全链路语义集成与防护**：
@@ -1874,14 +1874,14 @@
 * **核心成果**：
   1. **题库抓取清洗与入库 (V28 迁移)**：
      - 深度抓取小林coding全域 23 个技术专题（Java基础/并发/JVM、C++底层、Go语言、MySQL/Redis、计网、操作系统、算法、MQ、分布式系统设计等）；
-     - 提炼 **1322 道**工业级面试真题与详尽解析，生成持久化脚本 `V28__import_xiaolincoding_interview_knowledge.sql` 导入线上 `tj_customer`，知识库总规模跃升至 **2370 条**；
+     - 提炼 **1322 道**工业级面试真题与详尽解析，生成持久化脚本 `V28__import_xiaolincoding_interview_knowledge.sql` 导入线上 `zhiwen_customer`，知识库总规模跃升至 **2370 条**；
   2. **本地磁盘保护铁律确立**：
      - 明确禁止使用本地 C: 盘，所有临时脚本与数据处理严格落地 D: 盘项目空间（`.scratch/`），彻底清理 C: 盘历史缓存并恢复 23.5GB+ 纯净空间。
 
 ### 2026-09-09 01:00:00 - 非业务辅助服务（gen/job/monitor）永久关停，系统释放 1.4GB 内存
 
 * **核心成果**：
-  1. **关停容器与彻底移除**：关停并永久下线 `tianji-gen`（若依代码生成，省 520MB）、`tianji-job`（Quartz调度脚手架，省 528MB）、`tianji-monitor`（Admin监控，省 322MB），累计为 ECS 服务器**释放 1.4GB 物理内存**与 210+ 系统线程；
+  1. **关停容器与彻底移除**：关停并永久下线 `zhiwen-gen`（若依代码生成，省 520MB）、`zhiwen-job`（Quartz调度脚手架，省 528MB）、`zhiwen-monitor`（Admin监控，省 322MB），累计为 ECS 服务器**释放 1.4GB 物理内存**与 210+ 系统线程；
   2. **编排永久禁用规范**：在 `docker-compose.yml` 中将上述三项服务打上 `profiles: ["dev-tool"]` 标签并设置 `restart: "no"`，禁止生产与日常运维默认启动，服务器空闲内存大幅提升至 2.1GiB+。
 
 ### 2026-09-09 00:35:00 - API 密钥 AES-256 加密存储、运行时自愈解密与 GPT-5.6-Luna 全栈模型收敛
@@ -1890,7 +1890,7 @@
   1. **代码与版本库零明文密钥净化**：清理配置文件、Nacos 配置模版、代码类、Docker Compose 及历史工作日志中的全部明文 `sk-` 密钥，配置 `.gitignore` 阻断敏感凭据；
   2. **AES-256 密文存储与运行时自愈解密**：
      - 在 `share-common-core` 新增 `AesCryptoUtil.java`（AES/CBC/PKCS5Padding + SHA-256 密钥派生）；
-     - 密钥密文存入 MySQL `tj_customer.cs_ai_config.api_key_ciphertext`，`CustomerService` 在 Redis 缓存缺失时自动自愈解密注入缓存，保障全流程无明文硬编码；
+     - 密钥密文存入 MySQL `zhiwen_customer.cs_ai_config.api_key_ciphertext`，`CustomerService` 在 Redis 缓存缺失时自动自愈解密注入缓存，保障全流程无明文硬编码；
   3. **模型名称全链路统一收敛**：后端微服务、Nacos、前端学生端/管理端模型统一对齐为 `gpt-5.6-luna`。
 
 ### 2026-09-08 06:05:00 - 客服业务与 IT 行业技术双知识库全域规模化导入（V25 & V26 迁移）
@@ -1902,7 +1902,7 @@
      - 对齐 NLP-CEduCusSerC 与 EduQA 等权威教育客服语料库，覆盖账号登录、课程播放、沙箱实验、导师答疑、支付订单、退款售后、发票财税等 10 大教育业务领域，知识库扩充至 80 条、FAQ 扩充至 30 条；
   3. **高精粒度分词与双基准测试验证**：优化关键词分词打分机制，消除短特征误匹配，152 组全域联合基准问答测试 100% 满分通过。
 
-### 2026-09-08 05:25:00 - 全站“天机”/“tianji”全域对齐与品牌重命名“智问”/“zhiwen”
+### 2026-09-08 05:25:00 - 全站“智问”/“zhiwen”全域对齐与品牌重命名“智问”/“zhiwen”
 
 * **核心成果**：
   1. **前端工程与静态资产全面更名**：`portal` 与 `business-admin` 的 `package.json`、代理配置、Mock 数据、SVG Banner 资产、Iconfont、README 统一迁移对齐为“智问”/“zhiwen”；
@@ -1996,11 +1996,11 @@
      - `frontends/portal/src/pages/learning/index.vue` 激活沉浸式“随堂测验”功能，基于课程 ID 动态拉取测验题目；
      - 实现题型徽标、富文本题干渲染、单选/多选/判断专属答题卡、即时交卷与考后得分/错题解析折叠展示；
   2. **后端测验未答题审计与落库修复**：
-     - `share-education` 中修正提交试卷时未答题丢失的缺陷，在 `tj_education.edu_exam_answer` 全量保留未答题审计记录（标记 user_answer 为空字符串与 is_correct=0）；
+     - `share-education` 中修正提交试卷时未答题丢失的缺陷，在 `zhiwen_education.edu_exam_answer` 全量保留未答题审计记录（标记 user_answer 为空字符串与 is_correct=0）；
      - 增强 `examRecordDetails` 接口，回显题目清单时自动聚合答卷详情，解决二次查询试卷题目丢失问题；
      - 消除字段别名差异（兼容 `questionId`/`id` 与 `userAnswer`/`answer`），实现交卷与成绩查看幂等闭环；
   3. **云端生产部署与定向回归验证**：
-     - 热部署 `tianji-education` 与 `tianji-portal-ui`，自动化测试覆盖模拟答卷、未答题审计与成绩详情查询，100% 通过。
+     - 热部署 `zhiwen-education` 与 `zhiwen-portal-ui`，自动化测试覆盖模拟答卷、未答题审计与成绩详情查询，100% 通过。
 
 ### 2026-09-13 06:22:00 - 学员个人安全中心重构、越权权限修复与安全绑定治理
 
@@ -2013,7 +2013,7 @@
   3. **学员端个人安全中心 UI 激活**：
      - `frontends/portal/src/pages/personal/mySet.vue` 废弃“暂未开放”提示，正式上线修改密码、绑定/更换手机号（11位正则）、绑定/更换邮箱专用模态对话框与即时状态同步；
   4. **云端生产热部署与端到端自动化测试**：
-     - 热部署 `tianji-system` 与 `tianji-portal-ui`；
+     - 热部署 `zhiwen-system` 与 `zhiwen-portal-ui`；
      - 编写并执行 `.scratch/test_user_security.py`，验证错误旧密码阻断、短密码阻断、密码修改后成功登录及重置恢复，全链路 100% 满分通过。
 
 
@@ -2033,7 +2033,7 @@
      - 最后一轮提交作答后自动感知终局状态并弹出恭贺模态框，提供一键直达终局诊断大屏交互；
      - `index.vue` 历史战报卡片支持“查看诊断大屏”/“回顾问答实录”/“继续答题”三态智能分流；
   4. **云端生产热部署与端到端自动化测试**：
-     - 串行打包热部署 `tianji-customer` 与 `tianji-portal-ui`；
+     - 串行打包热部署 `zhiwen-customer` 与 `zhiwen-portal-ui`；
      - 执行 `.scratch/test_interview_flow.py`，完整覆盖开题、负向弃考答题 0 分拦截、终局 Reject 裁决与真实低分雷达渲染，100% 满分通过。
 
 ### 2026-09-13 06:42:00 - 交易结算与退款逆向全链路状态机治理：已付/关闭/退款订单防重付与防复活拦截、退款驳回后二次申诉通道打通、待审退款假驳回显示修复、全格式折扣券多端渲染校准
@@ -2054,7 +2054,7 @@
      - 建立统一折率自适应算法，自动识别百倍分值（800 -> 8折）、十倍分值（80 -> 8折）与原始数值（8 -> 8折），并全面兼容 8.5 折等小数折率；
      - `TradeService.discount` 同步兼容多源百分比、十倍率与纯小数计算，杜绝算错折减金额风险；个人订单列表支持删除已退款（`status=6`）订单。
   5. **云端生产热部署与端到端自动化测试验证**：
-     - 本地编译生成 `share-trade.jar` 与 `portal` 生产包，安全热更新云端 `tianji-trade` 与 `tianji-portal-ui`；
+     - 本地编译生成 `share-trade.jar` 与 `portal` 生产包，安全热更新云端 `zhiwen-trade` 与 `zhiwen-portal-ui`；
      - 编写并执行 `.scratch/test_trade_flow.py`，完整覆盖通过网关 `/ts` 与 `/prs` 鉴权、领券、下单、支付、重复支付严格阻断拦截、退款申请、管理端驳回、订单回显可重新申请、二次申诉申请、管理端同意退款、优惠券恢复以及已退款订单防支付拦截等全部 11 步关键流程，100% 满分通过。
 
 ### 2026-09-13 08:30:00 - DRAG-KP4SR 知识图谱推荐算法微服务容器化与 Spring AI 多智能体体系全栈无缝衔接落地 (方案 A 语义桥接适配器模式)
@@ -2064,22 +2064,22 @@
      - 将原工程（`D:\推荐算法小论文\03_实验代码`）中的 265,305 条真实实体先修有向拓扑边（Prerequisite Graph）、51 门计算机核心课程元数据及 42,354 条学员真实学习序列，解耦并提炼为轻量高性能 Python 微服务（常驻内存仅 ~90MB，零重型 PyTorch 依赖，纯基于 Python 标准库与 NumPy 向量运算）；
      - 设计并落地 `DragModelHolder` 单例服务底座，实现知识图谱 BFS 前沿探测拓展（Frontier Expansion）、基于时间衰减因子的动态知识状态追踪（Knowledge State Tracking）、BM25 文本语义与岗位关键词多路混合加权打分；
      - 构建原生轻量 HTTP 推理服务 `server.py`，暴露健康探针 `/api/recommend/health`、预测接口 `/api/recommend/predict` 与知识图谱探针 `/api/recommend/concept-graph`；
-     - 编写精简生产级 `Dockerfile`，于阿里云 ECS 云服务器成功构建镜像并在 `tianji-net` 网络中启动容器 `tianji-recommend`（端口 5000，宿主机映射 15000），冷启动初始化耗时 3.41s，缓存预热后单次推理耗时降至 4ms~30ms。
+     - 编写精简生产级 `Dockerfile`，于阿里云 ECS 云服务器成功构建镜像并在 `zhiwen-net` 网络中启动容器 `zhiwen-recommend`（端口 5000，宿主机映射 15000），冷启动初始化耗时 3.41s，缓存预热后单次推理耗时降至 4ms~30ms。
   2. **跨系统实体语义桥接适配器（CourseMappingAdapter）构建**：
-     - 构建领域锚点与关键词映射矩阵，实现天机业务库现存 320 门工业级课程实体（IDs 1~320）与 MOOCCubeX 51 门学术大纲课程实体的精准双向投影；
+     - 构建领域锚点与关键词映射矩阵，实现智问业务库现存 320 门工业级课程实体（IDs 1~320）与 MOOCCubeX 51 门学术大纲课程实体的精准双向投影；
      - 在候选召回的同时抽取显式先修知识推导路径链（`evidencePaths`，例如 `K_一元运算符_计算机科学与技术 --PREREQUISITE--> K_E1线路_计算机科学与技术`），彻底打通学术论文算法与工业业务系统的数据实体割裂。
   3. **Java Spring AI Alibaba 五大智能体全链路协同升级**：
      - `UserProfileAgent`：严格按学习时间与记录 ID 升序提取学员真实学习时序历史（`chronologicalCourseIds`），支持将真实学习时序传入 Python 算法服务；
-     - `RecommendationAgent` & `RemotePythonAlgorithmEngine`：全面升级调用协议，将画像时序、技能标签与目标岗位传入 `http://tianji-recommend:5000/api/recommend/predict`，成功在 300ms 内召回 24 门知识拓扑增强候选课，并智能赋予 `知识前沿突破`、`先修核心进阶`、`图谱综合推荐` 专属标签；
+     - `RecommendationAgent` & `RemotePythonAlgorithmEngine`：全面升级调用协议，将画像时序、技能标签与目标岗位传入 `http://zhiwen-recommend:5000/api/recommend/predict`，成功在 300ms 内召回 24 门知识拓扑增强候选课，并智能赋予 `知识前沿突破`、`先修核心进阶`、`图谱综合推荐` 专属标签；
      - `CourseAnalysisAgent`：丰富课程详情实体，将先修路径证据无损注入分析产物 `AnalyzedCourseVO`；
      - `PathPlanningAgent`：根据先修知识依赖重构拓扑排序算法，彻底根治阶段间先修倒置问题；
      - `ExplanationGenerationAgent`：在 Prompt 与规则降级中深度融合知识图谱推导链路证据，生成精准指向知识前沿与先修关系的专业导学推荐理由（“前沿知识攻坚：基于先修拓扑链路（K_xxx --PREREQUISITE--> K_yyy），助力平滑跃升攻克 xxx 核心难点”）；
      - `DashScopeAiClient`：引入 5 分钟原子熔断器机制（Circuit Breaker），彻底杜绝因第三方大模型网络抖动或超时导致系统阻塞挂起的隐患，毫秒级快速降级至高质量图谱可解释性规则。
   4. **配置中心与网关全链路生产部署与定向回归验证通过**：
-     - Nacos 配置中心动态热更新 `share-education-dev.yml`：将 `python-service.url` 切换至容器内网域名 `http://tianji-recommend:5000/api/recommend/predict`，设置超时时间为 5000ms；
-     - 本地 JDK 17 打包生成最新 `share-education.jar` 并热更新云端 `tianji-education` 容器；
+     - Nacos 配置中心动态热更新 `share-education-dev.yml`：将 `python-service.url` 切换至容器内网域名 `http://zhiwen-recommend:5000/api/recommend/predict`，设置超时时间为 5000ms；
+     - 本地 JDK 17 打包生成最新 `share-education.jar` 并热更新云端 `zhiwen-education` 容器；
      - 依据规则 8 严格执行定向范围测试：实测冷启动访客请求（134ms 响应）、认证学员 User 201（AI开发工程师，837ms 端到端全智能体执行完毕并精准召回 PySpark 与分布式机器学习流水线课程）、网关 `/cs/courses/recommendations/personalized?limit=6`（326ms）与学习路径规划大屏接口（199ms）；
-     - 执行容灾逃生测试：人为关停 `tianji-recommend` 容器并清空缓存，Java 智能体集群 100% 毫秒级无感降级至本地混合特征引擎，返回 HTTP 200，随后无缝恢复容器，达成零宕机高可用保障。
+     - 执行容灾逃生测试：人为关停 `zhiwen-recommend` 容器并清空缓存，Java 智能体集群 100% 毫秒级无感降级至本地混合特征引擎，返回 HTTP 200，随后无缝恢复容器，达成零宕机高可用保障。
 
 ### 2026-09-14 18:15:00 - AI 全真模拟面试板块 38 项深层 Bug 系统性大排查与彻底修复：覆盖八股防重、代码沙箱自愈、并发防重、Snowflake 精度保全、Web Speech / TTS 弹性心跳与全维雷达图
 

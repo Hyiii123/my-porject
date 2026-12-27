@@ -169,7 +169,7 @@ const tableBar = [
 ]
 
 // 课程评价逻辑
-const EVALUATED_ORDERS_KEY = 'tianji_evaluated_orders';
+const EVALUATED_ORDERS_KEY = 'zhiwen_evaluated_orders';
 const evaluatedOrderIds = ref(new Set(JSON.parse(localStorage.getItem(EVALUATED_ORDERS_KEY) || '[]')));
 
 const isOrderEvaluated = (orderId) => {

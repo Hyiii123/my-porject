@@ -2,7 +2,7 @@ name: zhiwen-share
 
 services:
   mysql:
-    image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/mysql:8.0
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/mysql:8.0
     container_name: zhiwen-mysql
     restart: unless-stopped
     command:
@@ -10,15 +10,18 @@ services:
       - --collation-server=utf8mb4_0900_ai_ci
       - --default-authentication-plugin=mysql_native_password
       - --max-connections=300
+      - --slow-query-log=1
+      - --long-query-time=0.5
+      - --slow-query-log-file=/var/lib/mysql/slow.log
     environment:
-      MYSQL_ROOT_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
+      MYSQL_ROOT_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
       MYSQL_DATABASE: share
       TZ: Asia/Shanghai
     ports:
       # 本机 3306 已有 MySQL，避免覆盖用户正在使用的实例。
-      - "127.0.0.1:${TJ_MYSQL_PORT:-13306}:3306"
+      - "127.0.0.1:${ZW_MYSQL_PORT:-13306}:3306"
     volumes:
-      - tianji_mysql_data:/var/lib/mysql
+      - zhiwen_mysql_data:/var/lib/mysql
       - ./sql/share-system.sql:/docker-entrypoint-initdb.d/01-share-system.sql:ro
       - ./sql/quartz.sql:/docker-entrypoint-initdb.d/02-quartz.sql:ro
       - ./sql/zhiwen-education.sql:/docker-entrypoint-initdb.d/10-zhiwen-education.sql:ro
@@ -58,16 +61,16 @@ services:
         max-size: "20m"
         max-file: "3"
   redis:
-    image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/redis:7-alpine
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/redis:7-alpine
     container_name: zhiwen-redis
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     environment:
       TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:${TJ_REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${ZW_REDIS_PORT:-6379}:6379"
     volumes:
-      - tianji_redis_data:/data
+      - zhiwen_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -84,14 +87,14 @@ services:
         max-size: "20m"
         max-file: "3"
   qdrant:
-    image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/qdrant/qdrant:latest
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/qdrant/qdrant:latest
     container_name: zhiwen-qdrant
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${TJ_QDRANT_HTTP_PORT:-16333}:6333"
-      - "127.0.0.1:${TJ_QDRANT_GRPC_PORT:-16334}:6334"
+      - "127.0.0.1:${ZW_QDRANT_HTTP_PORT:-16333}:6333"
+      - "127.0.0.1:${ZW_QDRANT_GRPC_PORT:-16334}:6334"
     volumes:
-      - tianji_qdrant_data:/qdrant/storage
+      - zhiwen_qdrant_data:/qdrant/storage
     environment:
       TZ: Asia/Shanghai
     networks:
@@ -105,13 +108,13 @@ services:
         max-size: "20m"
         max-file: "3"
   embedding:
-    image: tianji-embedding:latest
+    image: zhiwen-embedding:latest
     container_name: zhiwen-embedding
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${TJ_EMBEDDING_PORT:-18000}:8000"
+      - "127.0.0.1:${ZW_EMBEDDING_PORT:-18000}:8000"
     volumes:
-      - /opt/tianji/fastembed_cache:/root/.cache/fastembed:ro
+      - /opt/zhiwen/fastembed_cache:/root/.cache/fastembed:ro
     environment:
       TZ: Asia/Shanghai
       QDRANT_URL: http://qdrant:6333
@@ -122,7 +125,7 @@ services:
     networks:
       zhiwen-net:
         aliases:
-          - tianji-embedding
+          - zhiwen-embedding
           - zhiwen-embedding
 
   # 推荐算法知识图谱微服务 (DRAG-KP4SR 语义桥接引擎)，内存仅占 ~90MB
@@ -133,18 +136,18 @@ services:
         max-size: "20m"
         max-file: "3"
   recommend:
-    image: tianji-recommend:latest
+    image: zhiwen-recommend:latest
     container_name: zhiwen-recommend
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${TJ_RECOMMEND_PORT:-15000}:5000"
+      - "127.0.0.1:${ZW_RECOMMEND_PORT:-15000}:5000"
     environment:
       TZ: Asia/Shanghai
       PORT: 5000
     networks:
       zhiwen-net:
         aliases:
-          - tianji-recommend
+          - zhiwen-recommend
           - zhiwen-recommend
 
     mem_limit: 420m
@@ -154,7 +157,7 @@ services:
         max-size: "20m"
         max-file: "3"
   nacos:
-    image: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}/nacos/nacos-server:v2.2.0
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/nacos/nacos-server:v2.2.0
     container_name: zhiwen-nacos
     restart: unless-stopped
     environment:
@@ -167,19 +170,19 @@ services:
       MYSQL_SERVICE_PORT: 3306
       MYSQL_SERVICE_DB_NAME: nacos_config
       MYSQL_SERVICE_USER: root
-      MYSQL_SERVICE_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
+      MYSQL_SERVICE_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
       MYSQL_SERVICE_DB_PARAM: "characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&useJDBCCompliantTimezoneShift=true&useLegacyDatetimeCode=false&serverTimezone=Asia/Shanghai&nullCatalogMeansCurrent=true&allowPublicKeyRetrieval=true"
-      JVM_XMS: ${TJ_NACOS_JVM_XMS:-96m}
-      JVM_XMX: ${TJ_NACOS_JVM_XMX:-256m}
-      JVM_XMN: ${TJ_NACOS_JVM_XMN:-48m}
+      JVM_XMS: ${ZW_NACOS_JVM_XMS:-96m}
+      JVM_XMX: ${ZW_NACOS_JVM_XMX:-256m}
+      JVM_XMN: ${ZW_NACOS_JVM_XMN:-48m}
       TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:${TJ_NACOS_PORT:-8848}:8848"
-      - "127.0.0.1:${TJ_NACOS_GRPC_PORT:-9848}:9848"
-      - "127.0.0.1:${TJ_NACOS_GRPC_ALT_PORT:-9849}:9849"
+      - "127.0.0.1:${ZW_NACOS_PORT:-8848}:8848"
+      - "127.0.0.1:${ZW_NACOS_GRPC_PORT:-9848}:9848"
+      - "127.0.0.1:${ZW_NACOS_GRPC_ALT_PORT:-9849}:9849"
     volumes:
-      - tianji_nacos_data:/home/nacos/data
-      - tianji_nacos_logs:/home/nacos/logs
+      - zhiwen_nacos_data:/home/nacos/data
+      - zhiwen_nacos_logs:/home/nacos/logs
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/actuator/health | grep -q UP"]
       interval: 10s
@@ -212,7 +215,7 @@ services:
       JAVA_OPT_EXT: "-Xms64m -Xmx96m -Xmn32m"
       TZ: Asia/Shanghai
     volumes:
-      - /opt/tianji/rocketmq/namesrv/logs:/home/rocketmq/logs
+      - /opt/zhiwen/rocketmq/namesrv/logs:/home/rocketmq/logs
     deploy:
       resources:
         limits:
@@ -241,9 +244,9 @@ services:
       JAVA_OPT_EXT: "-Xms128m -Xmx256m -Xmn64m"
       TZ: Asia/Shanghai
     volumes:
-      - /opt/tianji/rocketmq/conf/broker.conf:/home/rocketmq/rocketmq-5.1.4/conf/broker.conf:ro
-      - /opt/tianji/rocketmq/broker/logs:/home/rocketmq/logs
-      - /opt/tianji/rocketmq/broker/store:/home/rocketmq/store
+      - /opt/zhiwen/rocketmq/conf/broker.conf:/home/rocketmq/rocketmq-5.1.4/conf/broker.conf:ro
+      - /opt/zhiwen/rocketmq/broker/logs:/home/rocketmq/logs
+      - /opt/zhiwen/rocketmq/broker/store:/home/rocketmq/store
     depends_on:
       - rocketmq-namesrv
     deploy:
@@ -267,16 +270,16 @@ services:
       dockerfile: ../Dockerfile
       args:
         JAR_FILE: target/share-auth.jar
-    image: tianji/share-auth:local
+    image: zhiwen/share-auth:local
     container_name: zhiwen-auth
     restart: unless-stopped
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_AUTH_PORT:-19200}:9200"
+      - "127.0.0.1:${ZW_AUTH_PORT:-19200}:9200"
     depends_on:
       nacos:
         condition: service_healthy
@@ -297,17 +300,17 @@ services:
       dockerfile: ../Dockerfile
       args:
         JAR_FILE: target/share-gateway.jar
-    image: tianji/share-gateway:local
+    image: zhiwen/share-gateway:local
     container_name: zhiwen-gateway
     restart: unless-stopped
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
       # 与 share-ui 开发代理默认的 localhost:8080 对齐；如有端口冲突可通过 .env 修改。
-      - "${TJ_GATEWAY_PORT:-8080}:18080"
+      - "${ZW_GATEWAY_PORT:-8080}:18080"
     depends_on:
       nacos:
         condition: service_healthy
@@ -331,13 +334,13 @@ services:
       args:
         APP_DIR: share-ui
         BUILD_COMMAND: build:docker
-        TJ_NODE_REGISTRY: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}
-        NPM_REGISTRY: ${TJ_NPM_REGISTRY:-https://registry.npmmirror.com}
-    image: tianji/share-ui:local
+        ZW_NODE_REGISTRY: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}
+        NPM_REGISTRY: ${ZW_NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: zhiwen/share-ui:local
     container_name: zhiwen-ruoyi-ui
     restart: unless-stopped
     ports:
-      - "${TJ_UI_PORT:-18080}:80"
+      - "${ZW_UI_PORT:-18080}:80"
     depends_on:
       - gateway
     volumes:
@@ -361,13 +364,13 @@ services:
       args:
         APP_DIR: frontends/portal
         BUILD_COMMAND: build:docker
-        TJ_NODE_REGISTRY: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}
-        NPM_REGISTRY: ${TJ_NPM_REGISTRY:-https://registry.npmmirror.com}
-    image: tianji/tianji-portal:local
+        ZW_NODE_REGISTRY: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}
+        NPM_REGISTRY: ${ZW_NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: zhiwen/zhiwen-portal:local
     container_name: zhiwen-portal-ui
     restart: unless-stopped
     ports:
-      - "${TJ_PORTAL_UI_PORT:-18081}:80"
+      - "${ZW_PORTAL_UI_PORT:-18081}:80"
       - "18443:443"
     depends_on:
       - gateway
@@ -392,13 +395,13 @@ services:
       args:
         APP_DIR: frontends/business-admin
         BUILD_COMMAND: build:docker
-        TJ_NODE_REGISTRY: ${TJ_DOCKER_REGISTRY:-docker.m.daocloud.io}
-        NPM_REGISTRY: ${TJ_NPM_REGISTRY:-https://registry.npmmirror.com}
-    image: tianji/tianji-business-admin:local
+        ZW_NODE_REGISTRY: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}
+        NPM_REGISTRY: ${ZW_NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: zhiwen/zhiwen-business-admin:local
     container_name: zhiwen-business-admin-ui
     restart: unless-stopped
     ports:
-      - "${TJ_BUSINESS_ADMIN_UI_PORT:-18082}:80"
+      - "${ZW_BUSINESS_ADMIN_UI_PORT:-18082}:80"
     depends_on:
       - gateway
     volumes:
@@ -421,20 +424,20 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-system.jar
-    image: tianji/share-system:local
+    image: zhiwen/share-system:local
     container_name: zhiwen-system
     restart: unless-stopped
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_SYSTEM_PORT:-19201}:9201"
+      - "127.0.0.1:${ZW_SYSTEM_PORT:-19201}:9201"
     depends_on:
       mysql:
         condition: service_healthy
@@ -457,26 +460,26 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-customer.jar
-    image: tianji/share-customer:local
+    image: zhiwen/share-customer:local
     container_name: zhiwen-customer
     restart: unless-stopped
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
-      TJ_PIXEL_API_BASE_URL: "${TJ_PIXEL_API_BASE_URL:-https://api.ai-pixel.online}"
-      TJ_PIXEL_API_ENDPOINT: "${TJ_PIXEL_API_ENDPOINT:-/v1/chat/completions}"
-      TJ_PIXEL_API_MODEL: "${TJ_PIXEL_API_MODEL:-gpt-5.6-luna}"
-      TJ_AI_SECRET: "${TJ_AI_SECRET:-}"
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_PIXEL_API_BASE_URL: "${ZW_PIXEL_API_BASE_URL:-https://api.ai-pixel.online}"
+      ZW_PIXEL_API_ENDPOINT: "${ZW_PIXEL_API_ENDPOINT:-/v1/chat/completions}"
+      ZW_PIXEL_API_MODEL: "${ZW_PIXEL_API_MODEL:-gpt-5.6-luna}"
+      ZW_AI_SECRET: "${ZW_AI_SECRET:-}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_CUSTOMER_PORT:-19206}:9206"
+      - "127.0.0.1:${ZW_CUSTOMER_PORT:-19206}:9206"
     volumes:
-      - /opt/tianji/data/interview-recordings:/app/recordings
+      - /opt/zhiwen/data/interview-recordings:/app/recordings
     depends_on:
       mysql:
         condition: service_healthy
@@ -501,23 +504,23 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-file.jar
-    image: tianji/share-file:local
+    image: zhiwen/share-file:local
     container_name: zhiwen-file
     restart: unless-stopped
     environment:
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
-      TJ_FILE_DOMAIN: "${TJ_FILE_DOMAIN:-/file}"
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_FILE_DOMAIN: "${ZW_FILE_DOMAIN:-/file}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_FILE_PORT:-19300}:9300"
+      - "127.0.0.1:${ZW_FILE_PORT:-19300}:9300"
     volumes:
-      - tianji_file_uploads:/app/uploads
+      - zhiwen_file_uploads:/app/uploads
     depends_on:
       mysql:
         condition: service_healthy
@@ -538,24 +541,24 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-education.jar
-    image: tianji/share-education:local
+    image: zhiwen/share-education:local
     container_name: zhiwen-education
     restart: unless-stopped
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
       AI_BASE_URL: "${AI_BASE_URL:-https://api.ai-pixel.online}"
       AI_MODEL: "${AI_MODEL:-gpt-5.6-luna}"
       PYTHON_REC_SERVICE_URL: "${PYTHON_REC_SERVICE_URL:-http://zhiwen-recommend:5000/api/recommend/predict}"
       AI_API_KEY: "${AI_API_KEY:-}"
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_EDUCATION_PORT:-19210}:9210"
+      - "127.0.0.1:${ZW_EDUCATION_PORT:-19210}:9210"
     depends_on:
       mysql:
         condition: service_healthy
@@ -578,20 +581,20 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-trade.jar
-    image: tianji/share-trade:local
+    image: zhiwen/share-trade:local
     container_name: zhiwen-trade
     restart: unless-stopped
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_TRADE_PORT:-19211}:9211"
+      - "127.0.0.1:${ZW_TRADE_PORT:-19211}:9211"
     depends_on:
       mysql:
         condition: service_healthy
@@ -614,17 +617,17 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-mq.jar
-    image: tianji/share-mq:local
+    image: zhiwen/share-mq:local
     container_name: zhiwen-mq
     restart: unless-stopped
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ROCKETMQ_NAMESRV_ADDR: zhiwen-rocketmq-namesrv:9876
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms128m -Xmx256m}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms128m -Xmx256m}"
     ports:
-      - "127.0.0.1:${TJ_MQ_PORT:-19215}:9215"
+      - "127.0.0.1:${ZW_MQ_PORT:-19215}:9215"
     depends_on:
       nacos:
         condition: service_healthy
@@ -647,20 +650,20 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-gen.jar
-    image: tianji/share-gen:local
+    image: zhiwen/share-gen:local
     container_name: zhiwen-gen
     restart: "no"
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_GEN_PORT:-19202}:9202"
+      - "127.0.0.1:${ZW_GEN_PORT:-19202}:9202"
     depends_on:
       mysql:
         condition: service_healthy
@@ -685,20 +688,20 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-job.jar
-    image: tianji/share-job:local
+    image: zhiwen/share-job:local
     container_name: zhiwen-job
     restart: "no"
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      TJ_REDIS_HOST: redis
-      TJ_REDIS_PORT: 6379
-      TJ_MYSQL_HOST: mysql
-      TJ_MYSQL_PORT: 3306
-      TJ_MYSQL_USERNAME: root
-      TJ_MYSQL_PASSWORD: "${TJ_MYSQL_ROOT_PASSWORD:-TjLocalRoot@2026}"
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_JOB_PORT:-19203}:9203"
+      - "127.0.0.1:${ZW_JOB_PORT:-19203}:9203"
     depends_on:
       mysql:
         condition: service_healthy
@@ -723,14 +726,14 @@ services:
       dockerfile: ../../Dockerfile
       args:
         JAR_FILE: target/share-monitor.jar
-    image: tianji/share-monitor:local
+    image: zhiwen/share-monitor:local
     container_name: zhiwen-monitor
     restart: "no"
     environment:
       NACOS_SERVER_ADDR: nacos:8848
-      JAVA_OPTS: "${TJ_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      - "127.0.0.1:${TJ_MONITOR_PORT:-19100}:9100"
+      - "127.0.0.1:${ZW_MONITOR_PORT:-19100}:9100"
     depends_on:
       nacos:
         condition: service_healthy
@@ -744,18 +747,18 @@ services:
         max-size: "20m"
         max-file: "3"
 volumes:
-  tianji_mysql_data:
-    name: tianji_mysql_data
-  tianji_redis_data:
-    name: tianji_redis_data
-  tianji_nacos_data:
-    name: tianji_nacos_data
-  tianji_nacos_logs:
-    name: tianji_nacos_logs
-  tianji_file_uploads:
-    name: tianji_file_uploads
-  tianji_qdrant_data:
-    name: tianji_qdrant_data
+  zhiwen_mysql_data:
+    name: ${ZW_VOLUME_PREFIX:-zhiwen}_mysql_data
+  zhiwen_redis_data:
+    name: ${ZW_VOLUME_PREFIX:-zhiwen}_redis_data
+  zhiwen_nacos_data:
+    name: ${ZW_VOLUME_PREFIX:-zhiwen}_nacos_data
+  zhiwen_nacos_logs:
+    name: ${ZW_VOLUME_PREFIX:-zhiwen}_nacos_logs
+  zhiwen_file_uploads:
+    name: ${ZW_VOLUME_PREFIX:-zhiwen}_file_uploads
+  zhiwen_qdrant_data:
+    name: ${ZW_VOLUME_PREFIX:-zhiwen}_qdrant_data
 
 networks:
   zhiwen-net:

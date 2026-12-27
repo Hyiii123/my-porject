@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$ComposeProject = 'tianji-share',
+    [string]$ComposeProject = 'zhiwen-share',
     [string]$MysqlService = 'mysql',
     [switch]$LegacyManualMode
 )

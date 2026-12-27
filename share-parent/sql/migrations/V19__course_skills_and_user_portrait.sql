@@ -3,7 +3,7 @@
 -- 该脚本遵循幂等原则，可安全重复执行。
 SET NAMES utf8mb4;
 
-USE `tj_education`;
+USE `zhiwen_education`;
 
 -- 1. 动态增加 edu_course 推荐相关元数据字段
 SET @has_difficulty := (

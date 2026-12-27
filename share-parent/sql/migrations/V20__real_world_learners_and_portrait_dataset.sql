@@ -6,7 +6,7 @@
 -- 脚本幂等安全，支持重复执行。
 SET NAMES utf8mb4;
 
-USE `tj_education`;
+USE `zhiwen_education`;
 
 -- 1. 纯净度保证：剔除非 IT 课程与分类（保证全站 100% IT 专业领域）
 DELETE FROM `edu_course` WHERE `id` > 20;
@@ -220,7 +220,7 @@ INSERT IGNORE INTO `sys_user_role` (`user_id`, `role_id`) VALUES
 (299, 2),
 (300, 2);
 
-USE `tj_education`;
+USE `zhiwen_education`;
 
 -- 4. 批量插入 100 条真实 IT 用户画像到 edu_user_portrait
 INSERT INTO `edu_user_portrait` (`id`, `user_id`, `intended_role`, `skill_weights`, `preferred_difficulty`, `learning_style`, `completion_rate`, `study_frequency`, `total_study_hours`, `price_sensitivity`, `tags`, `last_calculated_time`, `create_time`, `update_time`, `del_flag`, `version`) VALUES

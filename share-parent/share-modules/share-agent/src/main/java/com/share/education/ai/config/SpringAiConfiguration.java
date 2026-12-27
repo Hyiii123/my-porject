@@ -55,7 +55,7 @@ public class SpringAiConfiguration {
             }
         }
         String apiKey = properties.getApiKey();
-        if ((!StringUtils.hasText(apiKey) || "sk-tianji-spring-ai-token".equals(apiKey.trim())) && redisService != null) {
+        if ((!StringUtils.hasText(apiKey) || "sk-zhiwen-spring-ai-token".equals(apiKey.trim())) && redisService != null) {
             try {
                 String cached = redisService.getCacheObject("customer:ai:secret");
                 if (StringUtils.hasText(cached)) {

@@ -3,7 +3,7 @@
 -- 依据：主流权威在线教育问答数据集（NLP-CEduCusSerC、EduChat、Bitext E-learning）
 -- 适用版本：V25
 -- ==========================================================================
-USE `tj_customer`;
+USE `zhiwen_customer`;
 SET NAMES utf8mb4;
 
 -- 1. 批量插入/更新专业客服知识库 (cs_knowledge: 80条核心业务条目)

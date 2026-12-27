@@ -5,7 +5,7 @@
 -- 4. 补齐 edu_course_review(course_id, user_id) 唯一约束
 -- 5. questions_json TEXT -> JSON；notice_content LONGBLOB -> MEDIUMTEXT
 -- 6. 统一 V40 新增 4 张商业化表金额单位为 元 DECIMAL(12,2)（对齐 tr_order / tr_payment_order / tr_invoice_apply）
--- 7. 清理 cs_knowledge 2 条软删脏数据（已冷备至 /opt/tianji/backups/cs_knowledge_del_2rows_20261226.sql）
+-- 7. 清理 cs_knowledge 2 条软删脏数据（已冷备至 /opt/zhiwen/backups/cs_knowledge_del_2rows_20261226.sql）
 
 -- === 1. Collation 统一 (zhiwen_customer: 16 张) ===
 ALTER TABLE zhiwen_customer.cs_ai_quota_config CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;

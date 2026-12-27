@@ -50,7 +50,6 @@ export default defineConfig((mode) => {
       // },
       proxy: {
         "/img-tx": {
-          // target: "https://tjxt-dev.itheima.net",
           target:  'http://www.zhiwen.com/',
           changeOrigin: true,
           // rewrite: (path) => {

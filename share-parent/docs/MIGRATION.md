@@ -18,10 +18,10 @@
 | `share-gateway` | 18080（宿主机 8080） | 路由、跨域、鉴权、旧路径兼容 | 无业务表 |
 | `share-auth` | 9200 | 登录、注册、JWT/Redis 会话 | `share` |
 | `share-system` | 9201 | 若依用户、角色、菜单、日志 | `share` |
-| `share-education` | 9210 | 课程、分类、教师、目录、学习、考试、问答、笔记、积分 | `tj_education` |
-| `share-trade` | 9211 | 购物车、订单、优惠券、退款、交易统计 | `tj_trade` |
-| `share-customer` | 9206 | AI 客服、知识库、FAQ、会话、评价、统计 | `tj_customer` |
-| `share-file` | 9300 | 文件和媒资元数据、上传签名 | `tj_file` |
+| `share-education` | 9210 | 课程、分类、教师、目录、学习、考试、问答、笔记、积分 | `zhiwen_education` |
+| `share-trade` | 9211 | 购物车、订单、优惠券、退款、交易统计 | `zhiwen_trade` |
+| `share-customer` | 9206 | AI 客服、知识库、FAQ、会话、评价、统计 | `zhiwen_customer` |
+| `share-file` | 9300 | 文件和媒资元数据、上传签名 | `zhiwen_file` |
 
 本地 Compose 使用一个 MySQL 实例承载多个逻辑数据库。服务只访问自己的 schema，不直接操作其他服务的业务表；`user_id`、`course_id`、`order_id` 等跨服务字段采用逻辑关联。
 
@@ -130,11 +130,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\smoke-test.ps1 -Inc
 校验示例：
 
 ```sql
-SELECT COUNT(*) FROM tj_customer.cs_knowledge WHERE del_flag = 0;
-SELECT COUNT(*) FROM tj_customer.cs_faq WHERE del_flag = 0;
-SELECT COUNT(*) FROM tj_education.edu_course WHERE del_flag = 0;
-SELECT COUNT(*) FROM tj_education.edu_dashboard_daily;
-SELECT COUNT(*) FROM tj_trade.trade_order WHERE del_flag = 0;
+SELECT COUNT(*) FROM zhiwen_customer.cs_knowledge WHERE del_flag = 0;
+SELECT COUNT(*) FROM zhiwen_customer.cs_faq WHERE del_flag = 0;
+SELECT COUNT(*) FROM zhiwen_education.edu_course WHERE del_flag = 0;
+SELECT COUNT(*) FROM zhiwen_education.edu_dashboard_daily;
+SELECT COUNT(*) FROM zhiwen_trade.trade_order WHERE del_flag = 0;
 SELECT COUNT(*) FROM share.sys_menu WHERE menu_id BETWEEN 2200 AND 2215;
 ```
 
@@ -145,9 +145,9 @@ Copy-Item .env.example .env
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 mvn -DskipTests package
-docker compose -p tianji-share up -d
+docker compose -p zhiwen-share up -d
 powershell -ExecutionPolicy Bypass -File .\deploy\nacos\import-config.ps1
-docker compose -p tianji-share restart auth gateway system education trade customer
+docker compose -p zhiwen-share restart auth gateway system education trade customer
 ```
 
 访问地址：
@@ -158,7 +158,7 @@ docker compose -p tianji-share restart auth gateway system education trade custo
 - Gateway：`http://localhost:8080`
 - Nacos：`http://localhost:8848/nacos`
 
-演示账号密码：`admin / admin123`。当前 Docker Compose 使用公共国内镜像源，不需要登录阿里云账号；可在 `.env` 中通过 `TJ_DOCKER_REGISTRY` 替换镜像源。
+演示账号密码：`admin / admin123`。当前 Docker Compose 使用公共国内镜像源，不需要登录阿里云账号；可在 `.env` 中通过 `ZW_DOCKER_REGISTRY` 替换镜像源。
 
 ## 9. ECS CLI 热部署联调
 
@@ -169,21 +169,21 @@ docker compose -p tianji-share restart auth gateway system education trade custo
 生产服务与热服务必须按顺序切换，只允许一个 `share-customer` 实例注册到 Nacos：
 
 ```bash
-docker compose --project-directory /opt/tianji/share-parent -p tianji-share stop customer
-docker compose --project-directory /opt/tianji/share-parent \
-  -f /opt/tianji/share-parent/docker-compose.hot.yml -p tianji-hot up -d customer-hot
+docker compose --project-directory /opt/zhiwen/share-parent -p zhiwen-share stop customer
+docker compose --project-directory /opt/zhiwen/share-parent \
+  -f /opt/zhiwen/share-parent/docker-compose.hot.yml -p zhiwen-hot up -d customer-hot
 ```
 
 热服务验证完成后恢复正式容器：
 
 ```bash
-docker compose --project-directory /opt/tianji/share-parent \
-  -f /opt/tianji/share-parent/docker-compose.hot.yml -p tianji-hot stop customer-hot
-docker compose --project-directory /opt/tianji/share-parent -p tianji-share start customer
+docker compose --project-directory /opt/zhiwen/share-parent \
+  -f /opt/zhiwen/share-parent/docker-compose.hot.yml -p zhiwen-hot stop customer-hot
+docker compose --project-directory /opt/zhiwen/share-parent -p zhiwen-share start customer
 ```
 
 代码文件通过 Workbench CLI 的 `upload`/`download` 传输；不要上传服务器 `.env`，也不要把
-第三方 Pixel API Key 写入仓库。Maven 依赖缓存保存在 `tianji_maven_cache` 卷中，避免每次
+第三方 Pixel API Key 写入仓库。Maven 依赖缓存保存在 `zhiwen_maven_cache` 卷中，避免每次
 热部署重复下载。
 
 ## 10. 验收记录

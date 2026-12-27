@@ -10026,7 +10026,7 @@ INSERT IGNORE INTO `sys_user_role` (`user_id`, `role_id`) VALUES
 (5999, 2),
 (6000, 2);
 
-USE `tj_education`;
+USE `zhiwen_education`;
 
 -- 3. 批量插入 5,000 条真实 IT 用户画像到 edu_user_portrait
 INSERT INTO `edu_user_portrait` (`id`, `user_id`, `intended_role`, `skill_weights`, `preferred_difficulty`, `learning_style`, `completion_rate`, `study_frequency`, `total_study_hours`, `price_sensitivity`, `tags`, `last_calculated_time`, `create_time`, `update_time`, `del_flag`, `version`) VALUES

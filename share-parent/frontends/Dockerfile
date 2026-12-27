@@ -1,5 +1,5 @@
-ARG TJ_NODE_REGISTRY=docker.m.daocloud.io
-FROM ${TJ_NODE_REGISTRY}/library/node:20-alpine AS builder
+ARG ZW_NODE_REGISTRY=docker.m.daocloud.io
+FROM ${ZW_NODE_REGISTRY}/library/node:20-alpine AS builder
 
 ARG APP_DIR=frontends/portal
 ARG BUILD_COMMAND=build:docker
@@ -18,7 +18,7 @@ RUN cd ${APP_DIR} && pnpm install --dangerously-allow-all-builds
 COPY ${APP_DIR}/ ./${APP_DIR}/
 RUN cd ${APP_DIR} && pnpm run ${BUILD_COMMAND}
 
-FROM ${TJ_NODE_REGISTRY}/library/nginx:1.27-alpine
+FROM ${ZW_NODE_REGISTRY}/library/nginx:1.27-alpine
 COPY frontends/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /src/${APP_DIR}/dist /usr/share/nginx/html
 

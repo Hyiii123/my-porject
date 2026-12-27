@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * 客服服务启动类。
  *
- * <p>客服服务是增量业务模块，独立使用 tj_customer 数据库，
+ * <p>客服服务是增量业务模块，独立使用 zhiwen_customer 数据库，
  * 不会改写底座已有业务表。</p>
  */
 @EnableScheduling

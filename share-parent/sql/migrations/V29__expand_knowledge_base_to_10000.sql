@@ -5,7 +5,7 @@
 -- 包含 IDs: 2391 ~ 10020，知识库总条数达到 10,000 条
 -- =========================================================================
 
-USE `tj_customer`;
+USE `zhiwen_customer`;
 
 INSERT INTO `cs_knowledge` (`id`, `question`, `answer`, `keywords`, `category`, `status`, `hit_count`, `legacy_id`, `create_time`, `update_time`) VALUES
 (2391, '面试指南 JavaGuide 后端通用面试题总结：延伸资料核心原理与实践', '- [Java 优质开源项目](./open-source-project/)：精选 Gitee/GitHub 上适合学习、实战和写进简历的 Java 开源项目。
@@ -184798,16 +184798,26 @@ INSERT INTO question_practice_detail VALUES(16,6543,111,''right'',''2021-08-13''
                       
                           
                               输入
-                              DROP TABLE IF EXISTS numbers;
-CREATE TABLE `numbers` (
-  `id`    INT         NOT NULL,
-  `value` DECIMAL(10, 2) NOT NULL
-);
-INSERT INTO numbers VALUES
-(1, 3.14),
-(2, -2.71),
-(3, 1.41),
-(4, -5.67),
+                              DROP TABLE IF EXISTS numbers;
+
+CREATE TABLE `numbers` (
+
+  `id`    INT         NOT NULL,
+
+  `value` DECIMAL(10, 2) NOT NULL
+
+);
+
+INSERT INTO numbers VALUES
+
+(1, 3.14),
+
+(2, -2.71),
+
+(3, 1.41),
+
+(4, -5.67),
+
 (5, 0.99);
                           
                           
@@ -184832,17 +184842,28 @@ INSERT INTO numbers VALUES
                       
                           
                               输入
-                              drop table if exists contacts;
-CREATE TABLE `contacts` (
-  `id`           INT         NOT NULL,
-  `name`         VARCHAR(50) NOT NULL,
-  `phone_number` VARCHAR(20) NOT NULL
-);
-INSERT INTO contacts VALUES
-(1, ''Alice'', ''1234567890''),
-(2, ''Bob'', ''0123456789''),
-(3, ''Charlie'', ''123-456-7890''),
-(4, ''David'', ''123-4567-890''),
+                              drop table if exists contacts;
+
+CREATE TABLE `contacts` (
+
+  `id`           INT         NOT NULL,
+
+  `name`         VARCHAR(50) NOT NULL,
+
+  `phone_number` VARCHAR(20) NOT NULL
+
+);
+
+INSERT INTO contacts VALUES
+
+(1, ''Alice'', ''1234567890''),
+
+(2, ''Bob'', ''0123456789''),
+
+(3, ''Charlie'', ''123-456-7890''),
+
+(4, ''David'', ''123-4567-890''),
+
 (5, ''Eve'', ''9876543210'');
                           
                           
@@ -184865,17 +184886,28 @@ INSERT INTO contacts VALUES
                       
                           
                               输入
-                              DROP TABLE IF EXISTS daily_profits;
-CREATE TABLE `daily_profits` (
-  `profit_id`   INT         NOT NULL,
-  `profit_date` DATE        NOT NULL,
-  `profit`      DECIMAL(10, 2) NOT NULL
-);
-INSERT INTO daily_profits VALUES
-(1, ''2024-01-01'', 100.00),
-(2, ''2024-01-02'', 150.00),
-(3, ''2024-01-03'', 200.00),
-(4, ''2024-01-04'', 250.00),
+                              DROP TABLE IF EXISTS daily_profits;
+
+CREATE TABLE `daily_profits` (
+
+  `profit_id`   INT         NOT NULL,
+
+  `profit_date` DATE        NOT NULL,
+
+  `profit`      DECIMAL(10, 2) NOT NULL
+
+);
+
+INSERT INTO daily_profits VALUES
+
+(1, ''2024-01-01'', 100.00),
+
+(2, ''2024-01-02'', 150.00),
+
+(3, ''2024-01-03'', 200.00),
+
+(4, ''2024-01-04'', 250.00),
+
 (5, ''2024-01-05'', 300.00);
                           
                           
@@ -184900,38 +184932,70 @@ INSERT INTO daily_profits VALUES
                       
                           
                               输入
-                              drop table if exists  `loan_tb` ; 
-CREATE TABLE `loan_tb` (
-`agreement_id` int(11) NOT NULL,
-`customer_id` int(11) NOT NULL,
-`loan_amount` int(11) NOT NULL,
-`pay_amount` int(11) NOT NULL,
-`overdue_days` int(11),
-PRIMARY KEY (`agreement_id`));
-INSERT INTO loan_tb VALUES(10111,1111,20000,18000,null); 
-INSERT INTO loan_tb VALUES(10112,1112,10000,10000,null); 
-INSERT INTO loan_tb VALUES(10113,1113,15000,10000,38); 
-INSERT INTO loan_tb VALUES(10114,1114,50000,30000,null); 
-INSERT INTO loan_tb VALUES(10115,1115,60000,50000,null); 
-INSERT INTO loan_tb VALUES(10116,1116,10000,8000,null); 
-INSERT INTO loan_tb VALUES(10117,1117,50000,50000,null); 
-INSERT INTO loan_tb VALUES(10118,1118,25000,10000,5); 
-INSERT INTO loan_tb VALUES(10119,1119,20000,1000,106); 
-
-drop table if exists  `customer_tb` ; 
-CREATE TABLE `customer_tb` (
-`customer_id` int(11) NOT NULL,
-`customer_age` int(11) NOT NULL,
-`pay_ability` varchar(2) NOT NULL,
-PRIMARY KEY (`customer_id`));
-INSERT INTO customer_tb VALUES(1111,28,''B''); 
-INSERT INTO customer_tb VALUES(1112,38,''A''); 
-INSERT INTO customer_tb VALUES(1113,20,''C''); 
-INSERT INTO customer_tb VALUES(1114,30,''A''); 
-INSERT INTO customer_tb VALUES(1115,29,''B''); 
-INSERT INTO customer_tb VALUES(1116,21,''C''); 
-INSERT INTO customer_tb VALUES(1117,35,''B''); 
-INSERT INTO customer_tb VALUES(1118,36,''B''); 
+                              drop table if exists  `loan_tb` ; 
+
+CREATE TABLE `loan_tb` (
+
+`agreement_id` int(11) NOT NULL,
+
+`customer_id` int(11) NOT NULL,
+
+`loan_amount` int(11) NOT NULL,
+
+`pay_amount` int(11) NOT NULL,
+
+`overdue_days` int(11),
+
+PRIMARY KEY (`agreement_id`));
+
+INSERT INTO loan_tb VALUES(10111,1111,20000,18000,null); 
+
+INSERT INTO loan_tb VALUES(10112,1112,10000,10000,null); 
+
+INSERT INTO loan_tb VALUES(10113,1113,15000,10000,38); 
+
+INSERT INTO loan_tb VALUES(10114,1114,50000,30000,null); 
+
+INSERT INTO loan_tb VALUES(10115,1115,60000,50000,null); 
+
+INSERT INTO loan_tb VALUES(10116,1116,10000,8000,null); 
+
+INSERT INTO loan_tb VALUES(10117,1117,50000,50000,null); 
+
+INSERT INTO loan_tb VALUES(10118,1118,25000,10000,5); 
+
+INSERT INTO loan_tb VALUES(10119,1119,20000,1000,106); 
+
+
+
+drop table if exists  `customer_tb` ; 
+
+CREATE TABLE `customer_tb` (
+
+`customer_id` int(11) NOT NULL,
+
+`customer_age` int(11) NOT NULL,
+
+`pay_ability` varchar(2) NOT NULL,
+
+PRIMARY KEY (`customer_id`));
+
+INSERT INTO customer_tb VALUES(1111,28,''B''); 
+
+INSERT INTO customer_tb VALUES(1112,38,''A''); 
+
+INSERT INTO customer_tb VALUES(1113,20,''C''); 
+
+INSERT INTO customer_tb VALUES(1114,30,''A''); 
+
+INSERT INTO customer_tb VALUES(1115,29,''B''); 
+
+INSERT INTO customer_tb VALUES(1116,21,''C''); 
+
+INSERT INTO customer_tb VALUES(1117,35,''B''); 
+
+INSERT INTO customer_tb VALUES(1118,36,''B''); 
+
 INSERT INTO customer_tb VALUES(1119,25,''C''); 
                           
                           
@@ -185328,41 +185392,76 @@ INSERT INTO user_action_tb VALUES(106,''影视'',82);
                       
                           
                               输入
-                              drop table if exists products;
-CREATE TABLE products (
-    product_id INT PRIMARY KEY,
-    name VARCHAR(255),
-    category VARCHAR(255)
-);
--- 插入商品数据
-INSERT INTO products (product_id, name, category)
-VALUES
-    (1, ''Product A'', ''Category 1''),
-    (2, ''Product B'', ''Category 1''),
-    (3, ''Product C'', ''Category 2''),
-    (4, ''Product D'', ''Category 2''),
-    (5, ''Product E'', ''Category 3'');
-
-
-drop table if exists orders;
-CREATE TABLE orders (
-    order_id INT PRIMARY KEY,
-    product_id INT,
-    quantity INT,
-    order_date DATE
-);
--- 插入订单数据
-INSERT INTO orders (order_id, product_id, quantity, order_date)
-VALUES
-    (101, 1, 5, ''2023-08-01''),
-    (102, 2, 3, ''2023-08-01''),
-    (103, 3, 8, ''2023-08-02''),
-    (104, 4, 10, ''2023-08-02''),
-    (105, 5, 15, ''2023-08-03''),
-    (106, 1, 7, ''2023-08-03''),
-    (107, 2, 4, ''2023-08-04''),
-    (108, 3, 6, ''2023-08-04''),
-    (109, 4, 12, ''2023-08-05''),
+                              drop table if exists products;
+
+CREATE TABLE products (
+
+    product_id INT PRIMARY KEY,
+
+    name VARCHAR(255),
+
+    category VARCHAR(255)
+
+);
+
+-- 插入商品数据
+
+INSERT INTO products (product_id, name, category)
+
+VALUES
+
+    (1, ''Product A'', ''Category 1''),
+
+    (2, ''Product B'', ''Category 1''),
+
+    (3, ''Product C'', ''Category 2''),
+
+    (4, ''Product D'', ''Category 2''),
+
+    (5, ''Product E'', ''Category 3'');
+
+
+
+
+
+drop table if exists orders;
+
+CREATE TABLE orders (
+
+    order_id INT PRIMARY KEY,
+
+    product_id INT,
+
+    quantity INT,
+
+    order_date DATE
+
+);
+
+-- 插入订单数据
+
+INSERT INTO orders (order_id, product_id, quantity, order_date)
+
+VALUES
+
+    (101, 1, 5, ''2023-08-01''),
+
+    (102, 2, 3, ''2023-08-01''),
+
+    (103, 3, 8, ''2023-08-02''),
+
+    (104, 4, 10, ''2023-08-02''),
+
+    (105, 5, 15, ''2023-08-03''),
+
+    (106, 1, 7, ''2023-08-03''),
+
+    (107, 2, 4, ''2023-08-04''),
+
+    (108, 3, 6, ''2023-08-04''),
+
+    (109, 4, 12, ''2023-08-05''),
+
     (110, 5, 9, ''2023-08-05'');
                           
                           
