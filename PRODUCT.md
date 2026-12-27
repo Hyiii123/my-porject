@@ -21,7 +21,7 @@ web
 4. **全链路动态漂移安全水印**：结合前端画布与动态算法实时漂移学员标识，杜绝考题与教学内容非法录屏盗播，守护知识版权。
 
 ## Operating Context
-- **前端系统全景**：采用基于 pnpm workspace 的 Monorepo 统一架构，包含面向学员的业务门户 portal（课程、做题、AI考场、BKT仪表盘）、面向教务运营的 business-admin（课程管理、题库编排、学情统计）以及超级管理后台 share-ui。
+- **前端系统全景**：采用基于 pnpm workspace 的 Monorepo 统一架构，包含面向学员的业务门户 portal（课程、做题、AI考场、BKT仪表盘）、面向教务运营的 business-admin（课程管理、题库编排、学情统计）以及超级管理后台 zhiwen-ui。
 - **使用场景与终端**：以现代 PC 桌面浏览器（Chrome/Edge 等宽屏环境）为主阵地，支持高信息密度与多窗口交互；同时针对手机移动端 Web 进行轻量自适应布局，方便随时查看学情与碎片化练习。
 - **典型工作流**：学员探索课程 ➔ 学习微知识点 ➔ 接受 AI 考官问答/评测 ➔ BKT 实时反馈与记忆衰减预警 ➔ 智能定向推题闭环。
 
@@ -36,10 +36,10 @@ web
 - **界面品质准则**：拒绝泛滥的 AI 模板化紫色渐变与多重嵌套卡片，注重清晰的排版层级、精准的信息传达与工业级操作流畅度。
 
 ## Evidence on Hand
-- **项目交接与全景架构文档**：share-parent/docs/AGENT_HANDOFF.md
+- **项目交接与全景架构文档**：zhiwen-parent/docs/AGENT_HANDOFF.md
 - **重大工程交付与算法里程碑记录**：AGENT_MILESTONES.md
 - **操作规范与运维踩坑手册**：AGENT_WORKLOG.md
-- **前端单体与组件代码仓库**：share-parent/frontends
+- **前端单体与组件代码仓库**：zhiwen-parent/frontends
 
 ## Product Principles
 1. **量化驱动认知，拒绝盲目刷题**：所有学习和推荐路径均建立在贝叶斯后验概率与遗忘衰减的数学量化基础之上。

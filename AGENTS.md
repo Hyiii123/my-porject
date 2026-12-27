@@ -4,7 +4,7 @@
 Before performing any coding, file modification, server command, build, or debugging task, the agent **MUST ALWAYS read**:
 1. [`AGENT_WORKLOG.md`](file:///D:/education%20system/my-porject/AGENT_WORKLOG.md) (Worklog, environment indices, known pitfalls, checklists)
 2. [`AGENT_MILESTONES.md`](file:///D:/education%20system/my-porject/AGENT_MILESTONES.md) (Architecture evolution, completed milestones, key deliverables)
-3. [`share-parent/docs/AGENT_HANDOFF.md`](file:///D:/education%20system/my-porject/share-parent/docs/AGENT_HANDOFF.md) (Project architecture, module map, ports, route boundaries)
+3. [`zhiwen-parent/docs/AGENT_HANDOFF.md`](file:///D:/education%20system/my-porject/zhiwen-parent/docs/AGENT_HANDOFF.md) (Project architecture, module map, ports, route boundaries)
 
 Failure to read and follow these documents before acting is a violation of user rules.
 
@@ -50,7 +50,7 @@ Compare the returned IP against the recorded IP in `AGENT_WORKLOG.md` (Section ä
 - **If changed**: Immediately update ALL hardcoded IP references across the project:
   - `AGENTS.md` (Rules 5, this file)
   - `AGENT_WORKLOG.md` (Section äºŒ environment table + any references)
-  - `share-parent/docs/AGENT_HANDOFF.md`
+  - `zhiwen-parent/docs/AGENT_HANDOFF.md`
   - Smoke test scripts (e.g. `.scratch/smoke-test.ps1`)
   - Any other files referencing the old IP (use `grep -r` to find them)
   Then commit and push the IP update.

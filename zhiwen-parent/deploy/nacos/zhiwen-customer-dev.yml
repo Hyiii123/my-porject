@@ -1,0 +1,60 @@
+server:
+  tomcat:
+    threads:
+      max: 600
+      min-spare: 20
+    accept-count: 2048
+    max-connections: 20000
+
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 5000
+            read-timeout: 30000
+          remoteEducationService:
+            connect-timeout: 5000
+            read-timeout: 60000
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${ZW_MYSQL_HOST:127.0.0.1}:${ZW_MYSQL_PORT:13306}/zhiwen_customer?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${ZW_MYSQL_USERNAME:root}
+    password: ${ZW_MYSQL_PASSWORD:ZwLocalRoot@2026}
+    hikari:
+      minimum-idle: 8
+      maximum-pool-size: 30
+      connection-timeout: 10000
+      validation-timeout: 1500
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*Mapper.xml
+  type-aliases-package: com.zhiwen.customer.domain
+  configuration:
+    map-underscore-to-camel-case: true
+    call-setters-on-nulls: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: input
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+customer:
+  ai:
+    base-url: ${ZW_PIXEL_API_BASE_URL:https://ai-pixel.online}
+    endpoint-path: ${ZW_PIXEL_API_ENDPOINT:/v1/chat/completions}
+    model: ${ZW_PIXEL_API_MODEL:gpt-5.6-luna}
+    secret: ${ZW_AI_SECRET:}
+    timeout-ms: ${ZW_PIXEL_API_TIMEOUT_MS:30000}
+    max-retries: ${ZW_PIXEL_API_MAX_RETRIES:1}
+    system-prompt: ${ZW_PIXEL_API_SYSTEM_PROMPT:你是智问学伴的在线客服，请使用简洁、友好、准确的中文回答学习平台用户的问题；不确定时请明确说明，不要编造订单或账号信息。}
+  session:
+    # 活跃会话超过指定天数无对话自动删除，默认 2 天
+    expire-days: ${CUSTOMER_SESSION_EXPIRE_DAYS:2}
+    # 定时排查 Cron 表达式，默认每 2 天凌晨 2 点执行一次排查清理 (0 0 2 */2 * ?)
+    clean-cron: ${CUSTOMER_SESSION_CLEAN_CRON:0 0 2 */2 * ?}
+    # 是否开启定时自动清理任务
+    auto-clean-enabled: ${CUSTOMER_SESSION_AUTO_CLEAN_ENABLED:true}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>com.zhiwen</groupId>
+        <artifactId>zhiwen</artifactId>
+        <version>3.6.3</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <modules>
+        <module>zhiwen-common-log</module>
+        <module>zhiwen-common-core</module>
+        <module>zhiwen-common-redis</module>
+        <module>zhiwen-common-seata</module>
+        <module>zhiwen-common-security</module>
+        <module>zhiwen-common-datascope</module>
+        <module>zhiwen-common-datasource</module>
+    </modules>
+
+    <artifactId>zhiwen-common</artifactId>
+    <packaging>pom</packaging>
+
+    <description>
+        zhiwen-common通用模块
+    </description>
+
+</project>

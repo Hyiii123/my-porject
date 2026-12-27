@@ -1,0 +1,3 @@
+com.zhiwen.system.api.factory.RemoteUserFallbackFactory
+com.zhiwen.system.api.factory.RemoteLogFallbackFactory
+com.zhiwen.system.api.factory.RemoteFileFallbackFactory

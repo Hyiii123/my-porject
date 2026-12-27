@@ -36,12 +36,12 @@
                                │
    ┌──────────┬───────────┬────┴─────┬───────────┬──────────┐
    ▼          ▼           ▼          ▼           ▼          ▼
-share-auth share-system share-file share-edu  share-trade share-customer
+zhiwen-auth zhiwen-system zhiwen-file zhiwen-edu  zhiwen-trade zhiwen-customer
   (9200)     (9201)     (9300)    (9210)      (9211)       (9206)
                                      │                      │
                           ┌──────────┼──────────┐      ┌────┴─────┐
                           ▼          ▼          ▼      ▼          ▼
-                     recommend   share-mq   RocketMQ  Qdrant   embedding
+                     recommend   zhiwen-mq   RocketMQ  Qdrant   embedding
                       (5000)      (9215)     (9876)   (6333)
                   DRAG-KP4SR + EASE-MO                10k 向量知识库
 ```
@@ -92,19 +92,19 @@ share-auth share-system share-file share-edu  share-trade share-customer
 ### （三）后端微服务与工程目录
 
 ```text
-share-parent/
-├── share-gateway/                  # API 网关（鉴权、路由转发、CORS、Token L1 缓存与驱逐）
-├── share-auth/                     # 认证服务（账号/邮箱验证码登录、异步登录日志、BCrypt 摘要 L1）
-├── share-api/                      # 跨服务 Feign / DTO 契约
-├── share-common/                   # 公共核心（core / security / redis / log / datasource / seata）
-├── share-modules/
-│   ├── share-system/               # 若依基础管理（用户、角色、菜单、字典、日志、参数）
-│   ├── share-file/                 # 文件与视频媒资元数据（含 L1 缓存）
-│   ├── share-agent/                # 多智能体核心引擎（Spring AI、Graph RAG、BKT、沙箱隔离）
-│   ├── share-education/            # 课程、学习、考试、问答、评价、证书、小组、机构督学、审核监考
-│   ├── share-trade/                # 购物车、订单、优惠券、退款、电子发票、会员、分润、BI
-│   ├── share-customer/             # 智能客服、9,920 题库、802 面经、AI 面试与录音、OJ、求职看板、掌握度与配额
-│   └── share-mq/                   # RocketMQ 消息中枢（关单、异步开课、退课撤销等跨领域事件）
+zhiwen-parent/
+├── zhiwen-gateway/                  # API 网关（鉴权、路由转发、CORS、Token L1 缓存与驱逐）
+├── zhiwen-auth/                     # 认证服务（账号/邮箱验证码登录、异步登录日志、BCrypt 摘要 L1）
+├── zhiwen-api/                      # 跨服务 Feign / DTO 契约
+├── zhiwen-common/                   # 公共核心（core / security / redis / log / datasource / seata）
+├── zhiwen-modules/
+│   ├── zhiwen-system/               # 若依基础管理（用户、角色、菜单、字典、日志、参数）
+│   ├── zhiwen-file/                 # 文件与视频媒资元数据（含 L1 缓存）
+│   ├── zhiwen-agent/                # 多智能体核心引擎（Spring AI、Graph RAG、BKT、沙箱隔离）
+│   ├── zhiwen-education/            # 课程、学习、考试、问答、评价、证书、小组、机构督学、审核监考
+│   ├── zhiwen-trade/                # 购物车、订单、优惠券、退款、电子发票、会员、分润、BI
+│   ├── zhiwen-customer/             # 智能客服、9,920 题库、802 面经、AI 面试与录音、OJ、求职看板、掌握度与配额
+│   └── zhiwen-mq/                   # RocketMQ 消息中枢（关单、异步开课、退课撤销等跨领域事件）
 ├── recommend-service/              # Python 推荐服务（DRAG-KP4SR + EASE-MO + TraceJSON-v1 验链）
 ├── frontends/
 │   ├── portal/                     # 学员端 Vue 3 工程
@@ -121,24 +121,24 @@ share-parent/
 
 - **高并发与低延迟**（2C8G 阿里云 ECS 实测）：网关/公共鉴权原始 Token 原子单飞 L1 缓存（Auth Redis 回源压降 99.88%）、订单 N+1 消除、Nginx `epoll + worker_connections 8192 + access_log off`；纯动态微服务 200 并发吞吐 **1,141 QPS**，55 核心只读接口服务端 P50 中位数 **5.5 ms**（全量 < 100 ms）。
 - **安全与隐私合规**：`CustomerL1HttpCacheConfig` 按登录态严格隔离私有缓存（绕过 `/mastery`、`/recordings`、`/study-hub`、`/career`）；录音与简历属于强敏感数据，支持归属权防 IDOR 校验与用户一键永久销毁审计；内网中间件端口收敛至 `127.0.0.1`。
-- **数据库可靠性**：增量迁移统一存放 `share-parent/sql/migrations/`，通过 Flyway 追踪；每日自动备份覆盖业务库与 Qdrant 快照。
+- **数据库可靠性**：增量迁移统一存放 `zhiwen-parent/sql/migrations/`，通过 Flyway 追踪；每日自动备份覆盖业务库与 Qdrant 快照。
 
 ---
 
 ## 五、本地构建与运维规范
 
-> 详细规范见根目录 `AGENTS.md` 与 `share-parent/docs/AGENT_HANDOFF.md`。
+> 详细规范见根目录 `AGENTS.md` 与 `zhiwen-parent/docs/AGENT_HANDOFF.md`。
 
 1. **后端构建（需 JDK 17）**：
    ```powershell
-   Set-Location 'share-parent'
+   Set-Location 'zhiwen-parent'
    $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
    $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-   mvn -pl share-modules/share-customer,share-modules/share-education,share-modules/share-trade -am -DskipTests package
+   mvn -pl zhiwen-modules/zhiwen-customer,zhiwen-modules/zhiwen-education,zhiwen-modules/zhiwen-trade -am -DskipTests package
    ```
 2. **前端构建**：
    ```powershell
-   Set-Location 'share-parent\frontends\portal'
+   Set-Location 'zhiwen-parent\frontends\portal'
    npm run build
    Set-Location '..\business-admin'
    npm run build
@@ -154,4 +154,4 @@ share-parent/
 
 - 工程里程碑演进：[AGENT_MILESTONES.md](AGENT_MILESTONES.md)
 - 运维索引与踩坑手册：[AGENT_WORKLOG.md](AGENT_WORKLOG.md)
-- 架构与发布交接手册：[share-parent/docs/AGENT_HANDOFF.md](share-parent/docs/AGENT_HANDOFF.md)
+- 架构与发布交接手册：[zhiwen-parent/docs/AGENT_HANDOFF.md](zhiwen-parent/docs/AGENT_HANDOFF.md)

@@ -1,0 +1,34 @@
+# Tomcat
+server:
+  port: 9210
+
+spring:
+  application:
+    name: zhiwen-education
+  profiles:
+    active: dev
+  main:
+    allow-bean-definition-overriding: true
+  ai:
+    openai:
+      api-key: ${AI_RECOMMEND_API_KEY:dummy-key-for-spring-ai-init}
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        file-extension: yml
+        shared-configs:
+          - application-${spring.profiles.active}.${spring.cloud.nacos.config.file-extension}
+
+rocketmq:
+  name-server: ${ROCKETMQ_NAMESRV_ADDR:zhiwen-rocketmq-namesrv:9876}
+  producer:
+    group: education-producer-group
+    send-message-timeout: 3000
+

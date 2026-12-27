@@ -1,0 +1,190 @@
+server:
+  port: 18080
+  tomcat:
+    threads:
+      max: 800
+      min-spare: 50
+    accept-count: 4096
+    max-connections: 20000
+
+spring:
+  cloud:
+    loadbalancer:
+      cache:
+        enabled: true
+        ttl: 30s
+        capacity: 256
+    gateway:
+      httpclient:
+        connect-timeout: 15000
+        response-timeout: 45s
+        pool:
+          type: ELASTIC
+          max-connections: 4000
+          max-idle-time: 45s
+          acquire-timeout: 20000
+      discovery:
+        locator:
+          enabled: false
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        # 新前端仍使用原项目的 /as、/us 兼容前缀，统一转到若依认证和系统服务。
+        # 旧业务管理端从 /as/roles 读取角色列表，该接口实际由系统服务提供。
+        - id: zhiwen-system-roles-legacy
+          uri: lb://zhiwen-system
+          predicates:
+            - Path=/as/roles
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-auth-legacy
+          uri: lb://zhiwen-auth
+          predicates:
+            - Path=/as/**
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-auth
+          uri: lb://zhiwen-auth
+          predicates:
+            - Path=/auth/**
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-system
+          uri: lb://zhiwen-system
+          predicates:
+            - Path=/system/**
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-user-legacy
+          uri: lb://zhiwen-system
+          predicates:
+            - Path=/us/**
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-file
+          uri: lb://zhiwen-file
+          predicates:
+            - Path=/file/**
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-profile
+          uri: lb://zhiwen-file
+          predicates:
+            - Path=/profile/**
+        - id: zhiwen-media
+          uri: lb://zhiwen-file
+          predicates:
+            - Path=/ms/**
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-rule
+          uri: lb://zhiwen-rule
+          predicates:
+            - Path=/rule/**
+          filters:
+            - StripPrefix=1
+        - id: zhiwen-customer
+          uri: lb://zhiwen-customer
+          predicates:
+            - Path=/customer/**
+          filters:
+            - StripPrefix=1
+        # 旧客服路径必须在通用 /cs/** 之前匹配，否则会被教育服务接收。
+        - id: zhiwen-customer-legacy
+          uri: lb://zhiwen-customer
+          predicates:
+            - Path=/cs/customer-service/**
+          filters:
+            - StripPrefix=1
+        # 智问学伴教育领域的旧接口前缀，保持用户端和管理端调用契约。
+        - id: zhiwen-education-legacy
+          uri: lb://zhiwen-education
+          predicates:
+            - Path=/cs/**,/ss/**,/ls/**,/es/**,/rs/**
+          filters:
+            - StripPrefix=1
+        # 交易、营销领域的旧接口前缀。
+        - id: zhiwen-trade-legacy
+          uri: lb://zhiwen-trade
+          predicates:
+            - Path=/ts/**,/prs/**,/ps/**
+          filters:
+            - StripPrefix=1
+        # 管理工作台兼容接口由教育服务提供聚合数据。
+        - id: zhiwen-dashboard-legacy
+          uri: lb://zhiwen-education
+          predicates:
+            - Path=/ds/**
+          filters:
+            - StripPrefix=1
+
+security:
+  captcha:
+    enabled: false
+    type: math
+  xss:
+    enabled: false
+    exclude-urls: []
+  ignore:
+    whites:
+      - /auth/login
+      - /auth/register
+      - /as/accounts/login
+      - /as/accounts/admin/login
+      - /as/users/register
+      - /as/code/verifycode
+      - /as/accounts/logout
+      - /file/**
+      - /profile/**
+      - /cs/categorys/**
+      - /cs/courses/page
+      - /cs/courses/statistics
+      - /cs/courses/stats
+      - /cs/courses/portal
+      - /ss/courses/portal
+      - /cs/courses/ranking/**
+      - /cs/courses/recommendations/**
+      - /cs/courses/recommend/**
+      - /cs/user/portrait/**
+      - /cs/user/portrait
+      - /cs/courses/baseInfo/**
+      - /cs/courses/teachers/**
+      - /cs/courses/catas/**
+      - /cs/customer-service/faqs
+      - /
+      - /health
+      - /cs/courses/ai/**
+      - /cs/recommend/**
+      - /ls/questions/page
+      - /ls/notes/page
+      - /ls/questions/*
+      - /ls/notes/*
+      - /ls/replies/page
+      - /customer/faq/public
+      - /customer/question-bank/**
+      - /customer/interview-experience/**
+      - /customer/oj/problems
+      - /customer/oj/problems/**
+      - /cs/growth/reviews/**
+      - /cs/growth/certificates/verify/**
+      - /cs/growth/groups
+      - /cs/growth/search
+      - /ts/trade-growth/plans
+      - /code
+      - /error
+      - /favicon.ico
+      - /doc.html
+      - /swagger-ui/**
+      - /v3/api-docs/**
+      - /webjars/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

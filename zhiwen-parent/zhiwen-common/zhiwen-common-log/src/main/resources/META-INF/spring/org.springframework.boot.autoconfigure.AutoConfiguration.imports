@@ -1,0 +1,2 @@
+com.zhiwen.common.log.service.AsyncLogService
+com.zhiwen.common.log.aspect.LogAspect

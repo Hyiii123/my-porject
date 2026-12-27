@@ -1,0 +1,24 @@
+server:
+  tomcat:
+    threads:
+      max: 600
+      min-spare: 20
+    accept-count: 2048
+    max-connections: 20000
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${ZW_MYSQL_HOST:127.0.0.1}:${ZW_MYSQL_PORT:13306}/zhiwen_system?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&useJDBCCompliantTimezoneShift=true&useLegacyDatetimeCode=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${ZW_MYSQL_USERNAME:root}
+    password: ${ZW_MYSQL_PASSWORD:ZwLocalRoot@2026}
+    hikari:
+      minimum-idle: 8
+      maximum-pool-size: 30
+      connection-timeout: 10000
+      validation-timeout: 1500
+
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+

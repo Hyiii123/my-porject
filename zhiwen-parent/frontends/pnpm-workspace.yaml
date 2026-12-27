@@ -1,0 +1,10 @@
+packages:
+  - 'portal'
+  - 'business-admin'
+  - 'packages/*'
+  - '../zhiwen-ui'
+
+onlyBuiltDependencies:
+  - esbuild
+  - swiper
+  - vue-demi

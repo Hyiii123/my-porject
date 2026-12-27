@@ -1,0 +1,65 @@
+// base color
+$blue: #324157;
+$light-blue: #3A71A8;
+$red: #C03639;
+$pink: #E65D6E;
+$green: #30B08F;
+$tiffany: #4AB7BD;
+$yellow: #FEC171;
+$panGreen: #30B08F;
+
+// 默认菜单主题风格
+$base-menu-color: #94a3b8;
+$base-menu-color-active: #ffffff;
+$base-menu-background: #0f172a;
+$base-logo-title-color: #ffffff;
+
+$base-menu-light-color: #475569;
+$base-menu-light-background: #ffffff;
+$base-logo-light-title-color: #0f172a;
+
+$base-sub-menu-background: #0b1120;
+$base-sub-menu-hover: #1e293b;
+
+// 自定义暗色菜单风格
+/**
+$base-menu-color: #94a3b8;
+$base-menu-color-active: #ffffff;
+$base-menu-background: #0f172a;
+$base-logo-title-color: #ffffff;
+
+$base-menu-light-color: #475569;
+$base-menu-light-background: #ffffff;
+$base-logo-light-title-color: #0f172a;
+
+$base-sub-menu-background: #0b1120;
+$base-sub-menu-hover: #1e293b;
+*/
+
+$--color-primary: #2563eb;
+$--color-success: #16a34a;
+$--color-warning: #ea580c;
+$--color-danger: #dc2626;
+$--color-info: #64748b;
+
+$base-sidebar-width: 200px;
+
+// the :export directive is the magic sauce for webpack
+// https://www.bluematador.com/blog/how-to-zhiwen-variables-between-js-and-sass
+:export {
+  menuColor: $base-menu-color;
+  menuLightColor: $base-menu-light-color;
+  menuColorActive: $base-menu-color-active;
+  menuBackground: $base-menu-background;
+  menuLightBackground: $base-menu-light-background;
+  subMenuBackground: $base-sub-menu-background;
+  subMenuHover: $base-sub-menu-hover;
+  sideBarWidth: $base-sidebar-width;
+  logoTitleColor: $base-logo-title-color;
+  logoLightTitleColor: $base-logo-light-title-color;
+  primaryColor: $--color-primary;
+  successColor: $--color-success;
+  dangerColor: $--color-danger;
+  infoColor: $--color-info;
+  warningColor: $--color-warning;
+}

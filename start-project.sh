@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# 智问学伴 (Zhiwen-Share) 项目启动与状态管理脚本 (Bash / WSL / Git Bash)
+# 智问学伴 (Zhiwen) 项目启动与状态管理脚本 (Bash / WSL / Git Bash)
 # ==============================================================================
 
 set -euo pipefail
@@ -10,7 +10,7 @@ ACTION="${1:-start}"
 SERVICE="${2:-}"
 
 echo "=============================================================================="
-echo "   🌟 智问学伴 (Zhiwen-Share) 远程服务器控制台 (ECS: ${INSTANCE_ID})"
+echo "   🌟 智问学伴 (Zhiwen) 远程服务器控制台 (ECS: ${INSTANCE_ID})"
 echo "=============================================================================="
 
 # 检查 workbench
@@ -36,7 +36,7 @@ fi
 echo "      ECS 公网 IP: ${PUB_IP}"
 
 # 执行远程指令
-CMD="/opt/zhiwen/share-parent/scripts/manage-project.sh ${ACTION}"
+CMD="/opt/zhiwen/zhiwen-parent/scripts/manage-project.sh ${ACTION}"
 if [ -n "$SERVICE" ]; then
     CMD="${CMD} ${SERVICE}"
     echo "[2/2] 正在远程执行指令: [${ACTION} ${SERVICE}]..."

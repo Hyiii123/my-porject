@@ -1,0 +1,48 @@
+server:
+  tomcat:
+    threads:
+      max: 600
+      min-spare: 20
+    accept-count: 2048
+    max-connections: 20000
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${ZW_MYSQL_HOST:127.0.0.1}:${ZW_MYSQL_PORT:13306}/zhiwen_education?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
+    username: ${ZW_MYSQL_USERNAME:root}
+    password: ${ZW_MYSQL_PASSWORD:ZwLocalRoot@2026}
+    hikari:
+      minimum-idle: 8
+      maximum-pool-size: 30
+      connection-timeout: 10000
+      validation-timeout: 1500
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*Mapper.xml
+  type-aliases-package: com.zhiwen.education.domain
+  configuration:
+    map-underscore-to-camel-case: true
+    call-setters-on-nulls: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: input
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+ai:
+  recommend:
+    enabled: true
+    api-key: ${AI_API_KEY:}
+    base-url: ${AI_BASE_URL:https://api.ai-pixel.online}
+    model: ${AI_MODEL:gpt-5.6-luna}
+    temperature: 0.7
+    timeout-ms: 30000
+    cache-ttl-minutes: 15
+    python-service:
+      enabled: true
+      url: ${PYTHON_REC_SERVICE_URL:http://zhiwen-recommend:5000/api/recommend/predict}
+      timeout-ms: 2500
+
