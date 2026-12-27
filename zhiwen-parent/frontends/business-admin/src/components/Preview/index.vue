@@ -1,6 +1,6 @@
 <!-- 媒资预览。当前文件服务使用本地卷，不依赖腾讯云 TCPlayer。 -->
 <template>
-  <el-dialog
+  <el-dialog append-to-body
     :model-value="dialogFormVisible"
     :title="title || '视频预览'"
     width="800px"

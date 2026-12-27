@@ -22,6 +22,25 @@ const copySourceAssets = () => ({
   },
 });
 
+// pnpm 严格依赖隔离下，将 @zhiwen/shared 内的 peerDependency(axios) 委托回应用入口走 Vite 标准浏览器解析
+const resolveSharedPeerDeps = () => {
+  const appImporter = path.resolve(__dirname, "./src/main.js");
+  return {
+    name: "resolve-shared-peer-deps",
+    enforce: "pre",
+    resolveId(source, importer, options) {
+      const norm = importer ? importer.replace(/\\/g, "/") : "";
+      if (
+        source === "axios" &&
+        (norm.includes("/packages/shared/") || norm.includes("/@zhiwen/shared/"))
+      ) {
+        return this.resolve(source, appImporter, { ...options, skipSelf: true });
+      }
+      return null;
+    },
+  };
+};
+
 //配置参考 https://vitejs.dev/config/
 export default defineConfig((mode) => {
   const { VITE_BASE_URL } = loadEnv(mode, CWD);
@@ -33,7 +52,7 @@ export default defineConfig((mode) => {
         "@zhiwen/shared": path.resolve(__dirname, "../packages/shared/src"),
       },
     },
-    plugins: [vue(), vueJsx(), svgLoader(), copySourceAssets()],
+    plugins: [resolveSharedPeerDeps(), vue(), vueJsx(), svgLoader(), copySourceAssets()],
     // server:{
     //   port: 8081
     // }

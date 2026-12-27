@@ -258,7 +258,7 @@ public class InterviewExperienceController extends BaseController {
         if (resPage.getRecords() != null) {
             resPage.getRecords().forEach(this::hydrateQuestions);
         }
-        TableDataInfo info = toTableDataInfo(resPage);
+        TableDataInfo info = getDataTable(resPage);
         if (cacheable) {
             listCache.put(cacheKey, info);
         }
@@ -273,15 +273,6 @@ public class InterviewExperienceController extends BaseController {
         }
         hydrateQuestions(item);
         return AjaxResult.success(item);
-    }
-
-    private TableDataInfo toTableDataInfo(IPage<?> pageData) {
-        TableDataInfo rsp = new TableDataInfo();
-        rsp.setCode(com.zhiwen.common.core.constant.HttpStatus.SUCCESS);
-        rsp.setMsg("查询成功");
-        rsp.setRows(pageData.getRecords());
-        rsp.setTotal(pageData.getTotal());
-        return rsp;
     }
 
     private void hydrateQuestions(InterviewExperience item) {

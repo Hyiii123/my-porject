@@ -5,16 +5,16 @@
 @import './style/myCoupon.scss';
 @import './style/myInterral.scss';
 @import './style/mySet.scss';
-// 个人中心架构页面 样式
+// 个人中心架构页面 样式（统一宣纸柔白 × 深松石青系统风格）
 .personalWrapper{
     .personal{
-        padding: 30px 0 ;
+        padding: 24px 0 40px;
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
         > .LeftNav, > :first-child {
-            flex: 0 0 190px;
-            width: 190px;
+            flex: 0 0 196px;
+            width: 196px;
         }
         > .fx-1 {
             flex: 1 1 0%;
@@ -22,40 +22,91 @@
         }
     }
     .content{
-        padding: 30px;
-        background-color: #fff;
-        border-radius: 8px;
+        padding: 26px 28px;
+        background-color: var(--surface, #FCFCFA);
+        border: 1px solid #E2DFD6;
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+    }
+
+    // 统一所有子页面内表格、输入框与弹窗卡片的宣纸色板
+    .el-table {
+        --el-table-bg-color: #FCFCFA;
+        --el-table-tr-bg-color: #FCFCFA;
+        --el-table-header-bg-color: #F4F3EF;
+        --el-table-row-hover-bg-color: #F4F3EF;
+        --el-table-border-color: #E7E4DC;
+        --el-table-text-color: #1D232A;
+        --el-table-header-text-color: #1D232A;
+        border-radius: 12px;
+        overflow: hidden;
+    }
+
+    .el-card {
+        background-color: var(--surface, #FCFCFA);
+        border: 1px solid #E2DFD6;
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+        color: var(--ink, #1D232A);
+    }
+
+    .el-card__header {
+        border-bottom: 1px solid #EAE7DF;
     }
 }
 // 个人中心-公用样式
 .personalCards{
-    background-color: #fff;
-    padding: 20px 30px 30px;
-    margin-bottom: 20px; 
-    border-radius: 8px;
+    background-color: var(--surface, #FCFCFA);
+    border: 1px solid #E2DFD6;
+    box-shadow: var(--shadow);
+    padding: 24px 28px 28px;
+    margin-bottom: 18px;
+    border-radius: 16px;
 }
 .pageination{
-    padding-top: 30px;
+    padding-top: 24px;
     text-align: center;
     display: flex;
     justify-content: center;
 }
 .nodata{
     width: 100%;
-    height: calc(100vh - 450px);
+    min-height: 280px;
+    padding: 40px 20px;
     text-align: center;
-    line-height: 100px;
-    color:var(--color-font2)
+    color: var(--ink-muted, #5B6470);
+    background: #F4F3EF;
+    border: 1px dashed #DCD8CD;
+    border-radius: 12px;
+    margin-top: 16px;
 }
 .dialog-footer{
     display: flex;
     justify-content: flex-end;
+    gap: 12px;
     .bt{
-        width: 80px;
+        min-width: 84px;
         height: 36px;
         line-height: 36px;
-        font-size: 14px;
-        margin-left: 20px;
-        border-radius: 4px;
+        padding: 0 16px;
+        font-size: 13.5px;
+        font-weight: 500;
+        border-radius: 999px;
+        background: var(--accent, #245B63);
+        color: #FCFCFA;
+        text-align: center;
+        cursor: pointer;
+        transition: background-color 0.18s ease;
+        &:hover {
+            background: var(--accent-hover, #1B464C);
+        }
+        &.bt-grey {
+            background: #ECEAE3;
+            color: var(--ink, #1D232A);
+            border: 1px solid #DDD8CD;
+            &:hover {
+                background: #E3E0D7;
+            }
+        }
     }
 }

@@ -2,22 +2,23 @@ package com.zhiwen.trade.service.support;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.zhiwen.common.core.exception.ServiceException;
+import com.zhiwen.common.core.utils.ParamUtils;
 import com.zhiwen.common.security.utils.SecurityUtils;
-import org.springframework.util.StringUtils;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * 交易服务通用辅助工具类
+ * 交易服务通用辅助工具类（通用类型解析委托至 ParamUtils）
  */
 public final class TradeUtils {
-    private TradeUtils() {}
+
+    private TradeUtils() {
+    }
 
     public static BigDecimal cents(BigDecimal value) {
         return defaultValue(value, BigDecimal.ZERO).movePointRight(2).setScale(0, RoundingMode.HALF_UP);
@@ -43,55 +44,47 @@ public final class TradeUtils {
     }
 
     public static Long longValue(Object value) {
-        if (value == null || !StringUtils.hasText(String.valueOf(value))) return null;
-        try {
-            return Long.valueOf(String.valueOf(value));
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
+        return ParamUtils.longValue(value);
     }
 
     public static List<Long> longValues(Object value) {
-        if (value == null) return List.of();
+        if (value == null) {
+            return List.of();
+        }
         if (value instanceof List<?> list) {
-            return list.stream().map(TradeUtils::longValue).filter(java.util.Objects::nonNull).toList();
+            return list.stream().map(ParamUtils::longValue).filter(Objects::nonNull).toList();
         }
         return Arrays.stream(String.valueOf(value).split(","))
-                .map(TradeUtils::longValue)
-                .filter(java.util.Objects::nonNull)
+                .map(ParamUtils::longValue)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
     public static Integer intValue(Object value) {
-        Long valueLong = longValue(value);
-        return valueLong == null ? null : valueLong.intValue();
+        return ParamUtils.intValue(value, null);
     }
 
     public static int intValue(Object value, int fallback) {
-        Long parsed = longValue(value);
-        return parsed == null ? fallback : parsed.intValue();
+        return ParamUtils.intValue(value, fallback);
     }
 
     public static long number(Map<String, ?> map, String key, long fallback) {
-        Object value = map == null ? null : map.get(key);
-        if (value == null) return fallback;
-        try {
-            return Long.parseLong(String.valueOf(value));
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
+        Long parsed = map == null ? null : ParamUtils.longValue(map.get(key));
+        return parsed == null ? fallback : parsed;
     }
 
     public static boolean bool(Object value) {
-        return value instanceof Boolean b ? b : "true".equalsIgnoreCase(String.valueOf(value)) || "1".equals(String.valueOf(value));
+        return ParamUtils.boolValue(value);
     }
 
     public static String defaultText(Object value, String fallback) {
-        return value == null || !StringUtils.hasText(String.valueOf(value)) ? fallback : String.valueOf(value);
+        return ParamUtils.defaultText(value, fallback);
     }
 
     public static void require(boolean condition, String message) {
-        if (!condition) throw new ServiceException(message);
+        if (!condition) {
+            throw new ServiceException(message);
+        }
     }
 
     public static Long currentUserId() {

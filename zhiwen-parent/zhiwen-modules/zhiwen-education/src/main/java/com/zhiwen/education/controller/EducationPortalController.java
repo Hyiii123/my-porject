@@ -1,18 +1,22 @@
 package com.zhiwen.education.controller;
 
+import com.zhiwen.common.core.utils.ParamUtils;
 import com.zhiwen.common.core.web.controller.BaseController;
 import com.zhiwen.common.core.web.domain.AjaxResult;
-import com.zhiwen.common.security.annotation.InnerAuth;
 import com.zhiwen.common.security.annotation.RequiresLogin;
 import com.zhiwen.common.security.annotation.RequiresPermissions;
 import com.zhiwen.education.domain.EduExamRecord;
-import com.zhiwen.education.domain.EduInterest;
 import com.zhiwen.education.domain.EduLearningPlan;
 import com.zhiwen.education.domain.EduLearningRecord;
 import com.zhiwen.education.domain.EduNote;
-import com.zhiwen.education.domain.EduQuestion;
 import com.zhiwen.education.domain.EduReply;
-import com.zhiwen.education.service.IEducationService;
+import com.zhiwen.education.service.IEduCategoryService;
+import com.zhiwen.education.service.IEduCourseService;
+import com.zhiwen.education.service.IEduDashboardService;
+import com.zhiwen.education.service.IEduExamService;
+import com.zhiwen.education.service.IEduInteractionService;
+import com.zhiwen.education.service.IEduLearningService;
+import com.zhiwen.education.service.IEduRecommendService;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,76 +43,95 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 public class EducationPortalController extends BaseController {
-    private final IEducationService educationService;
 
-    public EducationPortalController(IEducationService educationService) {
-        this.educationService = educationService;
+    private final IEduCategoryService categoryService;
+    private final IEduCourseService courseService;
+    private final IEduRecommendService recommendService;
+    private final IEduLearningService learningService;
+    private final IEduInteractionService interactionService;
+    private final IEduExamService examService;
+    private final IEduDashboardService dashboardService;
+
+    public EducationPortalController(IEduCategoryService categoryService,
+                                     IEduCourseService courseService,
+                                     IEduRecommendService recommendService,
+                                     IEduLearningService learningService,
+                                     IEduInteractionService interactionService,
+                                     IEduExamService examService,
+                                     IEduDashboardService dashboardService) {
+        this.categoryService = categoryService;
+        this.courseService = courseService;
+        this.recommendService = recommendService;
+        this.learningService = learningService;
+        this.interactionService = interactionService;
+        this.examService = examService;
+        this.dashboardService = dashboardService;
     }
 
     @GetMapping({"/categorys/all", "/categorys/list"})
     public AjaxResult categories(@RequestParam(required = false, defaultValue = "false") boolean includeDisabled) {
-        return success(educationService.listCategories(includeDisabled));
+        return success(categoryService.listCategories(includeDisabled));
     }
 
     @GetMapping("/categorys/{id}")
     public AjaxResult category(@PathVariable Long id) {
-        return success(educationService.category(id));
+        return success(categoryService.category(id));
     }
 
     @PostMapping("/categorys/add")
     @RequiresPermissions("education:category:add")
     public AjaxResult addLegacyCategory(@RequestBody Map<String, Object> body) {
-        return success(educationService.saveLegacyCategory(body));
+        return success(categoryService.saveLegacyCategory(body));
     }
 
     @PutMapping("/categorys/update")
     @RequiresPermissions("education:category:edit")
     public AjaxResult updateLegacyCategory(@RequestBody Map<String, Object> body) {
-        return success(educationService.saveLegacyCategory(body));
+        return success(categoryService.saveLegacyCategory(body));
     }
 
     @PutMapping("/categorys/disableOrEnable")
     @RequiresPermissions("education:category:edit")
     public AjaxResult updateLegacyCategoryStatus(@RequestBody(required = false) Map<String, Object> body) {
-        educationService.updateLegacyCategoryStatus(body == null ? Map.of() : body);
+        categoryService.updateLegacyCategoryStatus(body == null ? Map.of() : body);
         return success();
     }
 
     @DeleteMapping("/categorys/{id}")
     @RequiresPermissions("education:category:remove")
     public AjaxResult deleteLegacyCategory(@PathVariable Long id) {
-        educationService.removeLegacyCategory(id);
+        categoryService.removeLegacyCategory(id);
         return success();
     }
 
     @GetMapping("/courses/page")
     public AjaxResult coursePage(@RequestParam Map<String, Object> params) {
-        return success(educationService.portalCourses(params));
+        return success(courseService.portalCourses(params));
     }
 
     @GetMapping({"/courses/statistics", "/courses/stats"})
     public AjaxResult courseStatistics() {
-        return success(educationService.courseStatistics());
+        return success(courseService.courseStatistics());
     }
 
     @GetMapping("/courses/simpleInfo/list")
     public AjaxResult simpleCourses() {
-        return success(educationService.simpleCourses());
+        return success(courseService.simpleCourses());
     }
 
     @GetMapping("/courses/portal")
     public AjaxResult coursePortal(@RequestParam Map<String, Object> params) {
-        return success(educationService.portalCourses(params));
+        return success(courseService.portalCourses(params));
     }
 
     @GetMapping("/courses/ranking/likes")
     public AjaxResult courseLikeRanking(@RequestParam(required = false, defaultValue = "10") int limit) {
-        return success(educationService.courseLikeRanking(limit));
+        return success(courseService.courseLikeRanking(limit));
     }
 
     @GetMapping({"/courses/recommendations", "/courses/recommend", "/courses/recommendations/personalized", "/courses/recommend/personalized"})
     public AjaxResult personalizedRecommendations(@RequestParam(required = false, defaultValue = "6") int limit) {
-        return success(educationService.personalizedRecommendations(limit));
+        return success(recommendService.personalizedRecommendations(limit));
     }
 
     @GetMapping({"/courses/recommendations/orchestrate", "/courses/recommend/orchestrate"})
@@ -118,7 +141,7 @@ public class EducationPortalController extends BaseController {
             @RequestParam(required = false, defaultValue = "4") Integer limit,
             @RequestParam(required = false) Integer difficulty,
             @RequestParam(required = false) String query) {
-        return success(educationService.orchestrateAgentRecommend(userId, targetRole, limit, difficulty, query));
+        return success(recommendService.orchestrateAgentRecommend(userId, targetRole, limit, difficulty, query));
     }
 
     /**
@@ -126,7 +149,7 @@ public class EducationPortalController extends BaseController {
      */
     @GetMapping({"/courses/recommendations/learning-path", "/courses/recommend/learning-path"})
     public AjaxResult personalizedLearningPath() {
-        return success(educationService.getPersonalizedLearningPath());
+        return success(recommendService.getPersonalizedLearningPath());
     }
 
     /**
@@ -134,7 +157,7 @@ public class EducationPortalController extends BaseController {
      */
     @PostMapping({"/courses/recommendations/refine", "/courses/recommend/refine"})
     public AjaxResult refinePersonalizedLearningPath(@RequestBody(required = false) Map<String, Object> overrides) {
-        return success(educationService.refinePersonalizedLearningPath(overrides != null ? overrides : Collections.emptyMap()));
+        return success(recommendService.refinePersonalizedLearningPath(overrides != null ? overrides : Collections.emptyMap()));
     }
 
     /**
@@ -142,7 +165,7 @@ public class EducationPortalController extends BaseController {
      */
     @GetMapping({"/courses/recommendations/probe", "/courses/recommend/probe"})
     public AjaxResult activeProbingQuestions() {
-        return success(educationService.getActiveProbingQuestions());
+        return success(recommendService.getActiveProbingQuestions());
     }
 
     /**
@@ -150,7 +173,7 @@ public class EducationPortalController extends BaseController {
      */
     @PostMapping({"/courses/recommendations/probe/submit", "/courses/recommend/probe/submit"})
     public AjaxResult submitActiveProbingAnswers(@RequestBody(required = false) Map<String, String> answers) {
-        return success(educationService.submitActiveProbingAnswers(answers != null ? answers : Collections.emptyMap()));
+        return success(recommendService.submitActiveProbingAnswers(answers != null ? answers : Collections.emptyMap()));
     }
 
     /**
@@ -296,7 +319,7 @@ public class EducationPortalController extends BaseController {
             }
         } else {
             // 自动拉取在架课程构建真实领域先修图谱
-            List<Map<String, Object>> simpleList = educationService.simpleCourses();
+            List<Map<String, Object>> simpleList = courseService.simpleCourses();
             List<Map<String, Object>> limited = simpleList != null ? simpleList.stream().limit(24).toList() : Collections.emptyList();
             for (Map<String, Object> c : limited) {
                 String id = String.valueOf(c.getOrDefault("id", ""));
@@ -520,7 +543,7 @@ public class EducationPortalController extends BaseController {
 
     @GetMapping({"/courses/recommendations/evals/metrics", "/courses/recommend/evals/metrics"})
     public AjaxResult agentEvaluationMetrics() {
-        return success(educationService.getAgentEvaluationMetrics());
+        return success(recommendService.getAgentEvaluationMetrics());
     }
 
     /**
@@ -530,41 +553,41 @@ public class EducationPortalController extends BaseController {
                 produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamPersonalizedReasoning(@RequestParam(required = false) String targetRole,
                                                  @RequestParam(required = false) String query) {
-        return educationService.streamPersonalizedReasoning(targetRole, query);
+        return recommendService.streamPersonalizedReasoning(targetRole, query);
     }
 
     @GetMapping("/user/portrait")
     public AjaxResult userPortrait() {
-        return success(educationService.getUserPortrait(null));
+        return success(recommendService.getUserPortrait(null));
     }
 
     @PutMapping("/user/portrait/preferences")
     public AjaxResult updatePortraitPreferences(@RequestBody Map<String, Object> body) {
-        return success(educationService.updateUserPortraitPreferences(null, body));
+        return success(recommendService.updateUserPortraitPreferences(null, body));
     }
 
     @GetMapping("/courses/baseInfo/{id}")
     public AjaxResult course(@PathVariable Long id) {
-        return success(educationService.legacyCourse(id));
+        return success(courseService.legacyCourse(id));
     }
 
     @PostMapping("/courses/baseInfo/save")
     @RequiresPermissions("education:course:edit")
     public AjaxResult saveCourse(@RequestBody Map<String, Object> body) {
-        return success(educationService.saveLegacyCourse(body));
+        return success(courseService.saveLegacyCourse(body));
     }
 
     /** 旧用户端课程学习页使用的目录入口。 */
     @GetMapping("/courses/{id}/catalogs")
     public AjaxResult courseCatalogs(@PathVariable Long id) {
-        return success(educationService.legacyCatalogs(id));
+        return success(courseService.legacyCatalogs(id));
     }
 
     /** 旧管理端课程删除入口，保留单个课程编号的调用契约。 */
     @DeleteMapping("/courses/delete/{id}")
     @RequiresPermissions("education:course:remove")
     public AjaxResult deleteCourse(@PathVariable Long id) {
-        educationService.removeCourses(List.of(id));
+        courseService.removeCourses(List.of(id));
         return success();
     }
 
@@ -572,236 +595,222 @@ public class EducationPortalController extends BaseController {
     @GetMapping("/courses/generator")
     @RequiresPermissions("education:catalog:add")
     public AjaxResult generateStageExam() {
-        return success(Map.of("id", educationService.generateStageExamId()));
+        return success(Map.of("id", examService.generateStageExamId()));
     }
 
     @PostMapping("/courses/catas/save/{id}/{step}")
     @RequiresPermissions("education:catalog:edit")
     public AjaxResult saveCatalog(@PathVariable Long id, @PathVariable int step,
             @RequestBody(required = false) Object body) {
-        return success(educationService.saveLegacyCatalog(id, step, body));
+        return success(courseService.saveLegacyCatalog(id, step, body));
     }
 
     @PostMapping("/courses/media/save/{id}")
     @RequiresPermissions("education:catalog:edit")
     public AjaxResult saveMedia(@PathVariable Long id, @RequestBody(required = false) Object body) {
-        return success(educationService.saveLegacyMedia(id, body));
+        return success(courseService.saveLegacyMedia(id, body));
     }
 
     @PostMapping("/courses/media/bind")
     @RequiresPermissions("education:catalog:edit")
     public AjaxResult bindMedia(@RequestBody Map<String, Object> body) {
-        Long courseId = educationServiceLong(body, "courseId", "id");
-        Long sectionId = educationServiceLong(body, "sectionId", "cataId", "catalogId");
-        Long mediaId = educationServiceLong(body, "mediaId");
-        String mediaName = educationServiceText(body, "mediaName", "videoName");
-        Integer duration = educationServiceInt(body, "durationSeconds", "duration", "mediaDuration");
-        return success(educationService.bindCatalogMedia(courseId, sectionId, mediaId, mediaName, duration));
+        Long courseId = firstLong(body, "courseId", "id");
+        Long sectionId = firstLong(body, "sectionId", "cataId", "catalogId");
+        Long mediaId = firstLong(body, "mediaId");
+        String mediaName = firstText(body, "mediaName", "videoName");
+        Integer duration = firstInt(body, "durationSeconds", "duration", "mediaDuration");
+        return success(courseService.bindCatalogMedia(courseId, sectionId, mediaId, mediaName, duration));
     }
 
     @PostMapping("/courses/media/unbind")
     @RequiresPermissions("education:catalog:edit")
     public AjaxResult unbindMedia(@RequestBody Map<String, Object> body) {
-        Long courseId = educationServiceLong(body, "courseId", "id");
-        Long sectionId = educationServiceLong(body, "sectionId", "cataId", "catalogId");
-        Long mediaId = educationServiceLong(body, "mediaId");
-        educationService.unbindCatalogMedia(courseId, sectionId, mediaId);
+        Long courseId = firstLong(body, "courseId", "id");
+        Long sectionId = firstLong(body, "sectionId", "cataId", "catalogId");
+        Long mediaId = firstLong(body, "mediaId");
+        courseService.unbindCatalogMedia(courseId, sectionId, mediaId);
         return success();
     }
 
     @GetMapping("/courses/subjects/get/{id}")
     public AjaxResult subjects(@PathVariable Long id) {
-        return success(educationService.legacySubjectGroups(id));
+        return success(courseService.legacySubjectGroups(id));
     }
 
     @PostMapping("/courses/subjects/save/{id}")
     @RequiresPermissions("education:catalog:edit")
     public AjaxResult saveSubjects(@PathVariable Long id, @RequestBody(required = false) Object body) {
-        // 旧管理端实际发送的是题目关系数组；同时兼容 {datas: [...]} 这类包装请求。
-        return success(educationService.saveLegacySubjects(id, body));
+        return success(courseService.saveLegacySubjects(id, body));
     }
 
     @PostMapping("/courses/teachers/save")
     @RequiresPermissions("education:teacher:edit")
     public AjaxResult saveTeachers(@RequestBody Map<String, Object> body) {
-        Long courseId = educationServiceLong(body, "id");
-        return success(educationService.saveLegacyTeachers(courseId, body));
+        return success(courseService.saveLegacyTeachers(firstLong(body, "id"), body));
     }
 
     @PostMapping("/courses/upShelf")
     @RequiresPermissions("education:course:edit")
     public AjaxResult upShelf(@RequestBody Map<String, Object> body) {
-        Long id = educationServiceLong(body, "id");
-        educationService.updateCourseStatus(id, 1);
+        courseService.updateCourseStatus(firstLong(body, "id"), 1);
         return success();
     }
 
     @PostMapping("/courses/downShelf")
     @RequiresPermissions("education:course:edit")
     public AjaxResult downShelf(@RequestBody Map<String, Object> body) {
-        Long id = educationServiceLong(body, "id");
-        educationService.updateCourseStatus(id, 2);
+        courseService.updateCourseStatus(firstLong(body, "id"), 2);
         return success();
     }
 
     @GetMapping("/courses/checkBeforeUpShelf/{id}")
     @RequiresPermissions("education:course:edit")
     public AjaxResult checkBeforeUpShelf(@PathVariable Long id) {
-        return success(educationService.checkBeforeUpShelf(id));
+        return success(courseService.checkBeforeUpShelf(id));
     }
 
     @GetMapping("/courses/checkName")
     @RequiresPermissions("education:course:add")
     public AjaxResult checkCourseName(@RequestParam Map<String, Object> params) {
-        return success(educationService.checkCourseName(params));
+        return success(courseService.checkCourseName(params));
     }
 
     @GetMapping("/courses/teachers")
     public AjaxResult allTeachers() {
-        return success(educationService.teachers(null));
+        return success(courseService.teachers(null));
     }
 
     @GetMapping("/courses/teachers/{id}")
     public AjaxResult courseTeachers(@PathVariable Long id) {
-        return success(educationService.teachers(id));
+        return success(courseService.teachers(id));
     }
 
     @GetMapping({"/courses/catas/{id}", "/courses/catalogs/{id}"})
     public AjaxResult catalogs(@PathVariable Long id) {
-        return success(educationService.legacyCatalogs(id));
+        return success(courseService.legacyCatalogs(id));
     }
 
     @GetMapping("/courses/catas/index/list/{id}")
     public AjaxResult lessons(@PathVariable Long id) {
-        return success(educationService.catalogs(id, true));
+        return success(courseService.catalogs(id, true));
     }
 
     @GetMapping("/recommend/{type}")
     public AjaxResult recommendations(@PathVariable String type) {
-        return success(educationService.recommendations(type));
+        return success(recommendService.recommendations(type));
     }
 
     @GetMapping("/banners")
     public AjaxResult banners() {
-        return success(educationService.banners());
+        return success(categoryService.banners());
     }
 
     @RequiresLogin
     @GetMapping("/interests")
     public AjaxResult interests() {
-        return success(educationService.interests());
+        return success(categoryService.interests());
     }
 
     @RequiresLogin
     @PostMapping("/interests")
     public AjaxResult saveInterest(@RequestBody(required = false) Map<String, Object> body,
             @RequestParam(required = false) Long categoryId) {
-        Long id = categoryId == null ? educationServiceLong(body, "categoryId") : categoryId;
-        return success(educationService.saveInterest(id));
+        Long id = categoryId == null ? firstLong(body, "categoryId") : categoryId;
+        return success(categoryService.saveInterest(id));
     }
 
     @GetMapping("/interests/{id}/courses")
     public AjaxResult interestCourses(@PathVariable Long id) {
-        return success(educationService.interestCourses(id));
+        return success(categoryService.interestCourses(id));
     }
 
     @RequiresLogin
     @GetMapping("/lessons/{courseId}")
     public AjaxResult learningCourse(@PathVariable Long courseId) {
-        return success(educationService.learningCourse(courseId));
+        return success(learningService.learningCourse(courseId));
     }
 
-    // /internal/enrollments/** 已迁移至 EducationInternalController 统一处理 (支持显式 userId 及当前登录用户兜底)
-
-    /**
-     * 重置当前用户指定课程的学习进度，保留报名关系和课程本身。
-     */
+    /** 重置当前用户指定课程的学习进度，保留报名关系和课程本身。 */
     @RequiresLogin
     @PutMapping("/lessons/{courseId}/restart")
     public AjaxResult restartLearning(@PathVariable Long courseId) {
-        return success(educationService.restartLearning(courseId));
+        return success(learningService.restartLearning(courseId));
     }
 
     @RequiresLogin
     @GetMapping("/lessons/page")
     public AjaxResult learningPage(@RequestParam(defaultValue = "1") long pageNo,
             @RequestParam(defaultValue = "10") long pageSize) {
-        return success(educationService.learningPage(pageNo, pageSize, false));
+        return success(learningService.learningPage(pageNo, pageSize, false));
     }
 
     @RequiresLogin
     @GetMapping("/lessons/now")
     public AjaxResult learningNow(@RequestParam(defaultValue = "1") long pageNo,
             @RequestParam(defaultValue = "20") long pageSize) {
-        return success(educationService.learningPage(pageNo, pageSize, true));
+        return success(learningService.learningPage(pageNo, pageSize, true));
     }
 
     @RequiresLogin
     @GetMapping({"/lessons/plans", "/plans"})
     public AjaxResult plans() {
-        return success(educationService.plans());
+        return success(learningService.plans());
     }
 
     @RequiresLogin
     @PostMapping({"/lessons/plans", "/plans"})
     public AjaxResult savePlan(@RequestBody EduLearningPlan plan) {
-        return success(educationService.savePlan(plan));
+        return success(learningService.savePlan(plan));
     }
 
     @RequiresLogin
     @DeleteMapping("/lessons/{courseId}")
     public AjaxResult removeLearning(@PathVariable Long courseId) {
-        educationService.removeLearning(courseId);
+        learningService.removeLearning(courseId);
         return success();
     }
 
     @RequiresLogin
     @GetMapping("/learning-records/lessons/{lessonId}")
     public AjaxResult learningLog(@PathVariable Long lessonId) {
-        return success(educationService.learningRecord(lessonId));
+        return success(learningService.learningRecord(lessonId));
     }
 
     @RequiresLogin
     @PostMapping("/learning-records")
     public AjaxResult saveLearning(@RequestBody EduLearningRecord record) {
-        return success(educationService.saveLearning(record));
+        return success(learningService.saveLearning(record));
     }
 
     @GetMapping("/questions/page")
     public AjaxResult questionPage(@RequestParam Map<String, Object> params) {
-        return success(educationService.questionPage(params));
+        return success(interactionService.questionPage(params));
     }
 
-    /**
-     * 兼容旧前端 Mock 适配器使用的列表别名。
-     *
-     * <p>如果没有这个固定路径，/questions/{id} 会把 list 当成 Long
-     * 解析并返回参数类型错误；真实前端和历史调用方都应得到同一分页结构。</p>
-     */
     @GetMapping("/questions/list")
     public AjaxResult questionList(@RequestParam Map<String, Object> params) {
-        return success(educationService.questionPage(params));
+        return success(interactionService.questionPage(params));
     }
 
     @GetMapping("/questions/checkName")
     public AjaxResult checkQuestionName(@RequestParam Map<String, Object> params) {
-        return success(educationService.checkQuestionName(params));
+        return success(examService.checkQuestionName(params));
     }
 
     @GetMapping("/questions/listOfBiz")
     public AjaxResult questionsOfBiz(@RequestParam(required = false) Long bizId) {
-        return success(educationService.legacyBizQuestions(bizId));
+        return success(examService.legacyBizQuestions(bizId));
     }
 
     @PostMapping({"/questions", "/questions/add"})
     @RequiresLogin
     public AjaxResult saveQuestion(@RequestBody Map<String, Object> body) {
-        return success(educationService.saveQuestionPayload(body));
+        return success(examService.saveQuestionPayload(body));
     }
 
     @GetMapping("/questions/{id}")
     public AjaxResult question(@PathVariable Long id) {
-        return success(educationService.questionOrQuestionBank(id));
+        return success(examService.questionOrQuestionBank(id));
     }
 
     @RequiresLogin
@@ -809,152 +818,152 @@ public class EducationPortalController extends BaseController {
     public AjaxResult updateQuestion(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Map<String, Object> value = new LinkedHashMap<>(body == null ? Map.of() : body);
         value.put("id", id);
-        return success(educationService.saveQuestionPayload(value));
+        return success(examService.saveQuestionPayload(value));
     }
 
     @RequiresLogin
     @DeleteMapping("/questions/{id}")
     public AjaxResult removeQuestion(@PathVariable Long id) {
-        educationService.removeQuestionPayload(id);
+        examService.removeQuestionPayload(id);
         return success();
     }
 
     @GetMapping("/replies/page")
     public AjaxResult replyPage(@RequestParam Map<String, Object> params) {
-        return success(educationService.replyPage(params));
+        return success(interactionService.replyPage(params));
     }
 
     @RequiresLogin
     @PostMapping("/replies")
     public AjaxResult saveReply(@RequestBody EduReply reply) {
-        return success(educationService.saveReply(reply));
+        return success(interactionService.saveReply(reply));
     }
 
     @GetMapping("/notes/page")
     public AjaxResult notePage(@RequestParam Map<String, Object> params) {
-        return success(educationService.notePage(params));
+        return success(interactionService.notePage(params));
     }
 
     @RequiresLogin
     @PostMapping({"/notes", "/notes/add"})
     public AjaxResult saveNote(@RequestBody EduNote note) {
-        return success(educationService.saveNote(note));
+        return success(interactionService.saveNote(note));
     }
 
     /** 用户端笔记详情，兼容原智问前端的 GET /ls/notes/{id} 调用。 */
     @RequiresLogin
     @GetMapping("/notes/{id}")
     public AjaxResult note(@PathVariable Long id) {
-        return success(educationService.note(id));
+        return success(interactionService.note(id));
     }
 
     @RequiresLogin
     @PutMapping("/notes/{id}")
     public AjaxResult updateNote(@PathVariable Long id, @RequestBody EduNote note) {
         note.setId(id);
-        return success(educationService.saveNote(note));
+        return success(interactionService.saveNote(note));
     }
 
     @RequiresLogin
     @DeleteMapping("/notes/{id}")
     public AjaxResult removeNote(@PathVariable Long id) {
-        educationService.removeNote(id);
+        interactionService.removeNote(id);
         return success();
     }
 
     @RequiresLogin
     @PostMapping({"/notes/{id}", "/notes/gathers/{id}"})
     public AjaxResult collectNote(@PathVariable Long id) {
-        return success(educationService.collectNote(id, true));
+        return success(interactionService.collectNote(id, true));
     }
 
     @RequiresLogin
     @DeleteMapping("/notes/gathers/{id}")
     public AjaxResult uncollectNote(@PathVariable Long id) {
-        return success(educationService.collectNote(id, false));
+        return success(interactionService.collectNote(id, false));
     }
 
     @RequiresLogin
     @PostMapping("/note/{id}")
     public AjaxResult likeNote(@PathVariable Long id) {
-        return success(educationService.like("NOTE", id, true));
+        return success(interactionService.like("NOTE", id, true));
     }
 
     @RequiresLogin
     @DeleteMapping("/note/{id}")
     public AjaxResult unlikeNote(@PathVariable Long id) {
-        return success(educationService.like("NOTE", id, false));
+        return success(interactionService.like("NOTE", id, false));
     }
 
     @PostMapping("/likes")
     @RequiresLogin
     public AjaxResult like(@RequestBody Map<String, Object> body) {
-        Long id = educationServiceLong(body, "bizId");
-        boolean liked = educationServiceBoolean(body, "liked");
-        return success(educationService.like(String.valueOf(body.getOrDefault("bizType", "QA")), id, liked));
+        Long id = firstLong(body, "bizId");
+        boolean liked = ParamUtils.boolValue(body == null ? null : body.get("liked"));
+        return success(interactionService.like(String.valueOf(body.getOrDefault("bizType", "QA")), id, liked));
     }
 
     @RequiresLogin
     @GetMapping("/exams/page")
     public AjaxResult examPage(@RequestParam Map<String, Object> params) {
-        return success(educationService.examsPage(params));
+        return success(examService.examsPage(params));
     }
 
     @GetMapping("/exams/{id}")
     public AjaxResult exam(@PathVariable Long id) {
-        return success(educationService.exam(id));
+        return success(examService.exam(id));
     }
 
     @RequiresLogin
     @GetMapping("/exam-records/{id}")
     public AjaxResult examRecordDetails(@PathVariable Long id) {
-        return success(educationService.examRecordDetails(id));
+        return success(examService.examRecordDetails(id));
     }
 
     @PostMapping("/exams")
     public AjaxResult examQuestions(@RequestBody(required = false) Map<String, Object> body) {
-        return success(educationService.examQuestions(body == null ? Map.of() : body));
+        return success(examService.examQuestions(body == null ? Map.of() : body));
     }
 
     @PostMapping("/exams/details")
     @RequiresLogin
     public AjaxResult submitExam(@RequestBody Map<String, Object> body) {
-        return success(educationService.submitExam(body));
+        return success(examService.submitExam(body));
     }
 
     @PostMapping("/exam-records")
     @RequiresLogin
     public AjaxResult startExam(@RequestBody EduExamRecord record) {
-        return success(educationService.startExam(record));
+        return success(examService.startExam(record));
     }
 
     @PostMapping("/exam-records/details")
     @RequiresLogin
     public AjaxResult submitExamRecord(@RequestBody Map<String, Object> body) {
-        return success(educationService.submitExam(body));
+        return success(examService.submitExam(body));
     }
 
     @GetMapping("/sign-records")
     @RequiresLogin
     public AjaxResult signInfo() {
-        return success(educationService.signInfo());
+        return success(dashboardService.signInfo());
     }
 
     @PostMapping("/sign-records")
     @RequiresLogin
     public AjaxResult sign() {
-        return success(educationService.sign());
+        return success(dashboardService.sign());
     }
 
     @GetMapping("/points/today")
     @RequiresLogin
     public AjaxResult pointsToday() {
-        return success(educationService.pointsToday());
+        return success(dashboardService.pointsToday());
     }
 
     @GetMapping("/boards")
     public AjaxResult pointsBoard(@RequestParam Map<String, Object> params) {
-        return success(educationService.pointsBoard(params));
+        return success(dashboardService.pointsBoard(params));
     }
 
     @GetMapping("/boards/seasons/list")
@@ -962,42 +971,31 @@ public class EducationPortalController extends BaseController {
         return success(List.of(Map.of("id", 0, "name", "2026 学习赛季", "value", 0)));
     }
 
-    private Long educationServiceLong(Map<String, Object> body, String... keys) {
+    private Long firstLong(Map<String, Object> body, String... keys) {
         if (body == null) return null;
         for (String key : keys) {
-            Object value = body.get(key);
-            if (value != null && StringUtils.hasText(String.valueOf(value))) {
-                try { return Long.valueOf(String.valueOf(value)); } catch (NumberFormatException ignored) { }
-            }
+            Long parsed = ParamUtils.longValue(body.get(key));
+            if (parsed != null) return parsed;
         }
         return null;
     }
 
-    private String educationServiceText(Map<String, Object> body, String... keys) {
+    private String firstText(Map<String, Object> body, String... keys) {
         if (body == null) return null;
         for (String key : keys) {
-            Object value = body.get(key);
-            if (value != null && StringUtils.hasText(String.valueOf(value))) {
-                return String.valueOf(value).trim();
-            }
+            String text = ParamUtils.defaultText(body.get(key), null);
+            if (text != null) return text;
         }
         return null;
     }
 
-    private Integer educationServiceInt(Map<String, Object> body, String... keys) {
+    private Integer firstInt(Map<String, Object> body, String... keys) {
         if (body == null) return null;
         for (String key : keys) {
-            Object value = body.get(key);
-            if (value != null && StringUtils.hasText(String.valueOf(value))) {
-                try { return Integer.valueOf(String.valueOf(value)); } catch (NumberFormatException ignored) { }
-            }
+            Integer parsed = ParamUtils.intValue(body.get(key), null);
+            if (parsed != null) return parsed;
         }
         return null;
-    }
-
-    private boolean educationServiceBoolean(Map<String, Object> body, String key) {
-        Object value = body == null ? null : body.get(key);
-        return value instanceof Boolean b ? b : "true".equalsIgnoreCase(String.valueOf(value)) || "1".equals(String.valueOf(value));
     }
 }
 

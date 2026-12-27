@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhiwen.customer.config.CustomerAiProperties;
-import com.zhiwen.customer.domain.CustomerAiConfig;
 import com.zhiwen.customer.domain.CustomerKnowledge;
 import com.zhiwen.customer.domain.interview.InterviewSession;
 import com.zhiwen.customer.domain.interview.InterviewTurn;
@@ -12,6 +11,7 @@ import com.zhiwen.customer.mapper.CustomerAiConfigMapper;
 import com.zhiwen.customer.mapper.CustomerKnowledgeMapper;
 import com.zhiwen.customer.service.CustomerAiClient;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -76,22 +76,27 @@ public class InterviewQuestionEngine {
             "基础八股考查告一段落。接下来进入第三环节【简历项目与生产实战深度追问】。";
 
     private final CustomerKnowledgeMapper knowledgeMapper;
-    private final CustomerAiConfigMapper aiConfigMapper;
-    private final CustomerAiClient aiClient;
-    private final CustomerAiProperties aiProperties;
+    private final CustomerAiHelper aiHelper;
     private final ObjectMapper objectMapper;
 
+    @Autowired
+    public InterviewQuestionEngine(
+            CustomerKnowledgeMapper knowledgeMapper,
+            CustomerAiHelper aiHelper,
+            ObjectMapper objectMapper) {
+        this.knowledgeMapper = knowledgeMapper;
+        this.aiHelper = aiHelper;
+        this.objectMapper = objectMapper;
+    }
+
+    /** 兼容单元测试直接构造的便捷重载 */
     public InterviewQuestionEngine(
             CustomerKnowledgeMapper knowledgeMapper,
             CustomerAiConfigMapper aiConfigMapper,
             CustomerAiClient aiClient,
             CustomerAiProperties aiProperties,
             ObjectMapper objectMapper) {
-        this.knowledgeMapper = knowledgeMapper;
-        this.aiConfigMapper = aiConfigMapper;
-        this.aiClient = aiClient;
-        this.aiProperties = aiProperties;
-        this.objectMapper = objectMapper;
+        this(knowledgeMapper, new CustomerAiHelper(aiConfigMapper, aiClient, aiProperties), objectMapper);
     }
 
     public static int resolveStage(int turnNum, int totalTurns) {
@@ -1193,19 +1198,6 @@ public class InterviewQuestionEngine {
         return s.replaceAll("\\s+", " ").trim();
     }
 
-    public String resolveCodingProblem(JobTrack track) {
-        return switch (track) {
-            case SYSTEMS_HIGH_PERF -> "【代码实战题】：请在右侧代码沙箱中实现一个『高并发无锁环形队列 (Lock-Free Ring Buffer) 或基于原子操作的协程池』，需保证并发安全并分析时空复杂度。";
-            case FRONTEND_MOBILE -> "【代码实战题】：请在右侧代码沙箱中手写实现一个『深度优先的虚拟 DOM Diff 算法核心逻辑』或『支持并发限制的 Promise 并发调度器』，并分析其时间与空间复杂度。";
-            case AI_LLM -> "【代码实战题】：请在右侧代码沙箱中使用 Python 实现一个『自注意力机制 Self-Attention 或滑动窗口 KV-Cache 内存管理核心逻辑』，并推导其计算时空复杂度。";
-            case BIG_DATA -> "【代码实战题】：请在右侧代码沙箱中实现一个『Top-K 热度统计（流式滑动窗口与最小堆结合）』或『海量数据布隆过滤器核心哈希映射』，并分析内存占用与复杂度。";
-            case DATABASE_STORAGE -> "【代码实战题】：请在右侧代码沙箱中实现一个『LRU / LFU 缓存淘汰算法核心数据结构』或『跳表 SkipList 插入与查找逻辑』，需保证时间复杂度达到 O(1) 或 O(logN)。";
-            case CLOUD_NATIVE_SRE -> "【代码实战题】：请在右侧代码沙箱中编写一段核心逻辑：实现一个『生产级熔断器状态机 (Closed/Open/Half-Open)』，支持滑动失败率窗口统计与自愈探活探测。";
-            case QA_SECURITY -> "【代码实战题】：请在右侧代码沙箱中实现一个『支持动态 QPS 阶梯爬坡的压测速率控制器 (Rate Limiter)』，需保证微秒级调度精度与线程安全性。";
-            default -> "【代码实战题】：请在右侧代码沙箱中实现一个『高并发限流器（支持滑动窗口计数或令牌桶算法）』，需保证多线程安全并分析时空复杂度。";
-        };
-    }
-
     public String resolveCodingStandardRef(JobTrack track) {
         return switch (track) {
             case SYSTEMS_HIGH_PERF -> "【标杆示范满分答案 (无锁环形队列 Lock-Free Ring Buffer)】\n"
@@ -1688,69 +1680,11 @@ public class InterviewQuestionEngine {
     }
 
     private String callAi(String prompt, String fallback) {
-        try {
-            CustomerAiConfig config = effectiveAiConfig();
-            String reply = aiClient.askRaw(config, "你是一位顶尖大厂技术专家兼资深面试官。", prompt);
-            if (StringUtils.hasText(reply)) {
-                return reply.trim();
-            }
-        } catch (Exception ex) {
-            log.warn("AI 接口调用异常: {}", ex.getMessage());
-        }
-        return fallback;
-    }
-
-    private CustomerAiConfig effectiveAiConfig() {
-        CustomerAiConfig config = aiConfigMapper.selectOne(
-                new LambdaQueryWrapper<CustomerAiConfig>()
-                        .eq(CustomerAiConfig::getEnabled, 1)
-                        .orderByDesc(CustomerAiConfig::getUpdateTime)
-                        .last("LIMIT 1")
-        );
-        if (config == null) {
-            config = aiConfigMapper.selectOne(
-                    new LambdaQueryWrapper<CustomerAiConfig>()
-                            .orderByDesc(CustomerAiConfig::getUpdateTime)
-                            .last("LIMIT 1")
-            );
-        }
-        if (config != null) {
-            return config;
-        }
-        CustomerAiConfig value = new CustomerAiConfig();
-        value.setId(CONFIG_ID);
-        value.setProvider("pixel");
-        value.setBaseUrl(aiProperties.getBaseUrl());
-        value.setEndpointPath(aiProperties.getEndpointPath());
-        value.setModel(aiProperties.getModel());
-        value.setEnabled(1);
-        value.setTimeoutMs(aiProperties.getTimeoutMs());
-        value.setMaxRetries(aiProperties.getMaxRetries());
-        return value;
+        return aiHelper.callInterviewerAi(prompt, fallback);
     }
 
     private String extractJson(String text) {
-        if (!StringUtils.hasText(text)) {
-            return "{}";
-        }
-        String s = text.trim();
-        if (s.startsWith("```")) {
-            int firstLine = s.indexOf('\n');
-            if (firstLine != -1) {
-                s = s.substring(firstLine + 1);
-            }
-            int lastFence = s.lastIndexOf("```");
-            if (lastFence != -1) {
-                s = s.substring(0, lastFence);
-            }
-            s = s.trim();
-        }
-        int start = s.indexOf('{');
-        int end = s.lastIndexOf('}');
-        if (start >= 0 && end > start) {
-            return s.substring(start, end + 1);
-        }
-        return s.trim();
+        return CustomerAiHelper.extractJson(text);
     }
 }
 

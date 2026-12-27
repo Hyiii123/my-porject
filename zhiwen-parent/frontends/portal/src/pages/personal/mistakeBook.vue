@@ -231,7 +231,7 @@ onMounted(loadData);
 }
 .flash-stage { max-width: 720px; margin: 16px auto; }
 .flash-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; color: #5c6670; }
-.flash-card { min-height: 240px; border-radius: 16px; border: 1px solid #d7dcd9; background: #ffffff; padding: 28px; cursor: pointer;
+.flash-card { min-height: 240px; border-radius: 16px; border: 1px solid #DCD9CE; background: #FCFCFA; padding: 28px; cursor: pointer;
   display: flex; flex-direction: column; justify-content: center; transition: transform 0.28s ease, box-shadow 0.28s ease;
   box-shadow: 0 8px 24px rgba(29, 35, 42, 0.05);
   &:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(36, 91, 99, 0.1); }

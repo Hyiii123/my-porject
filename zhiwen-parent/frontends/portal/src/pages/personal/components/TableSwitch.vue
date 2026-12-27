@@ -33,22 +33,39 @@ const checkHandle = (id) => {
 </script>
 <style lang="scss" scoped>
 .tableSwitchBar{
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    background: var(--bg, #F4F3EF);
+    border: 1px solid #E5E2D9;
+    border-radius: 999px;
+
     .title{
-      display: inline-block;
-      font-size: 14px;
-      width: 84px;
-      margin-right: 20px;
-      font-weight: 400;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      min-width: 82px;
+      padding: 6px 16px;
+      margin-right: 0;
+      font-weight: 500;
+      color: var(--ink-muted, #5B6470);
+      border-radius: 999px;
       text-align: center;
       cursor: pointer;
+      transition: all 0.2s ease;
+
+      &:hover:not(.act) {
+        color: var(--ink, #1D232A);
+      }
     }
     .act{
-      font-weight: 400;
+      font-weight: 600;
       position: relative;
-      background-color: var(--color-font1);
-      color: #fff;
-      padding: 5px 0px;
-      border-radius: 28px;
+      background-color: var(--accent, #245B63);
+      color: #FCFCFA;
+      box-shadow: 0 2px 8px rgba(36, 91, 99, 0.22);
     }
   }
 </style>

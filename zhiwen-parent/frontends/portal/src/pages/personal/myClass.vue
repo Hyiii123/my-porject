@@ -286,4 +286,3 @@ const getMylessonsData = async () => {
 }
 
 </script>
-<style lang="scss" src="./index.scss"></style>

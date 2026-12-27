@@ -22,6 +22,26 @@ const copySourceAssets = () => ({
   },
 });
 
+// pnpm 严格依赖隔离下，@zhiwen/shared 源码目录内的 peerDependency(axios)
+// 需委托回 portal 入口走 Vite 标准浏览器解析，避免目录 alias 绕过 package.json browser 字段
+const resolveSharedPeerDeps = () => {
+  const sharedDir = path.resolve(__dirname, '../packages/shared').toLowerCase();
+  const portalImporter = path.resolve(__dirname, './src/main.js');
+  return {
+    name: 'resolve-shared-peer-deps',
+    resolveId(source, importer, options) {
+      if (
+        source === 'axios' &&
+        importer &&
+        path.resolve(importer).toLowerCase().startsWith(sharedDir)
+      ) {
+        return this.resolve(source, portalImporter, { ...options, skipSelf: true });
+      }
+      return null;
+    },
+  };
+};
+
 //配置参考 https://vitejs.dev/config/
 export default defineConfig((mode) => {
   // const { VITE_BASE_URL } = loadEnv(mode, CWD);
@@ -34,6 +54,7 @@ export default defineConfig((mode) => {
       },
     },
     plugins: [
+      resolveSharedPeerDeps(),
       vue(),
       vueJsx(),
       svgLoader(),
@@ -97,6 +118,9 @@ export default defineConfig((mode) => {
               }
               if (id.includes('vue') || id.includes('pinia') || id.includes('@vue')) {
                 return 'vendor-vue';
+              }
+              if (id.includes('three')) {
+                return 'vendor-three';
               }
               if (id.includes('moment') || id.includes('nprogress') || id.includes('axios')) {
                 return 'vendor-libs';

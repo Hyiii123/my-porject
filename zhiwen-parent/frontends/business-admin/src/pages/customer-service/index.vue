@@ -43,7 +43,7 @@
             <el-table-column prop="answer" label="答案" min-width="280" show-overflow-tooltip />
             <el-table-column label="状态" width="90"><template #default="{ row }"><el-switch v-model="row.status" :active-value="1" :inactive-value="0" @change="toggleKnowledge(row)" /></template></el-table-column>
             <el-table-column prop="updateTime" label="更新时间" width="165" />
-            <el-table-column label="操作" width="130" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openKnowledge(row)">编辑</el-button><el-button link type="danger" @click="removeKnowledge(row)">删除</el-button></template></el-table-column>
+            <el-table-column label="操作" width="146" align="center" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openKnowledge(row)">编辑</el-button><el-button link type="danger" @click="removeKnowledge(row)">删除</el-button></template></el-table-column>
           </el-table>
           <el-pagination v-model:current-page="knowledgeState.page" :page-size="knowledgeState.pageSize" :total="knowledgeState.total" layout="total, prev, pager, next" @current-change="loadKnowledge" />
         </section>
@@ -58,7 +58,7 @@
             <el-table-column prop="answer" label="快捷答案" min-width="300" show-overflow-tooltip />
             <el-table-column prop="sort" label="排序" width="80" />
             <el-table-column label="状态" width="90"><template #default="{ row }"><el-switch v-model="row.enabled" :active-value="1" :inactive-value="0" @change="toggleFaq(row)" /></template></el-table-column>
-            <el-table-column label="操作" width="130" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openFaq(row)">编辑</el-button><el-button link type="danger" @click="removeFaq(row)">删除</el-button></template></el-table-column>
+            <el-table-column label="操作" width="146" align="center" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openFaq(row)">编辑</el-button><el-button link type="danger" @click="removeFaq(row)">删除</el-button></template></el-table-column>
           </el-table>
           <el-pagination v-model:current-page="faqState.page" :page-size="faqState.pageSize" :total="faqState.total" layout="total, prev, pager, next" @current-change="loadFaqs" />
         </section>
@@ -95,24 +95,24 @@
             <el-table-column prop="lastMessage" label="最近消息" min-width="270" show-overflow-tooltip />
             <el-table-column label="评价" width="110"><template #default="{ row }"><el-rate v-if="row.satisfactionScore" v-model="row.satisfactionScore" disabled size="small" /><span v-else class="muted">未评价</span></template></el-table-column>
             <el-table-column prop="updatedAt" label="更新时间" width="165" />
-            <el-table-column label="操作" width="100" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openSession(row)">查看</el-button></template></el-table-column>
+            <el-table-column label="操作" width="110" align="center" fixed="right"><template #default="{ row }"><el-button link type="primary" @click="openSession(row)">查看</el-button></template></el-table-column>
           </el-table>
           <el-pagination v-model:current-page="sessionState.page" :page-size="sessionState.pageSize" :total="sessionState.total" layout="total, prev, pager, next" @current-change="loadSessions" />
         </section>
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="knowledgeDialog" :title="knowledgeForm.id ? '编辑知识' : '新增知识'" width="620px" destroy-on-close>
+    <el-dialog append-to-body v-model="knowledgeDialog" :title="knowledgeForm.id ? '编辑知识' : '新增知识'" width="620px" destroy-on-close>
       <el-form :model="knowledgeForm" label-width="90px"><el-form-item label="问题" required><el-input v-model="knowledgeForm.question" placeholder="例如：课程支持退款吗？" /></el-form-item><el-form-item label="分类"><el-input v-model="knowledgeForm.category" placeholder="账号与登录 / 课程学习 / 订单售后" /></el-form-item><el-form-item label="关键词"><el-input v-model="knowledgeForm.keywords" placeholder="用逗号分隔，帮助 AI 匹配问题" /></el-form-item><el-form-item label="答案" required><el-input v-model="knowledgeForm.answer" type="textarea" :rows="5" placeholder="输入 AI 客服的标准回答" /></el-form-item><el-form-item label="状态"><el-switch v-model="knowledgeForm.status" :active-value="1" :inactive-value="0" /></el-form-item></el-form>
       <template #footer><el-button @click="knowledgeDialog = false">取消</el-button><el-button type="primary" @click="submitKnowledge">保存</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="faqDialog" :title="faqForm.id ? '编辑常见问题' : '新增常见问题'" width="620px" destroy-on-close>
+    <el-dialog append-to-body v-model="faqDialog" :title="faqForm.id ? '编辑常见问题' : '新增常见问题'" width="620px" destroy-on-close>
       <el-form :model="faqForm" label-width="90px"><el-form-item label="问题" required><el-input v-model="faqForm.question" /></el-form-item><el-form-item label="分类"><el-input v-model="faqForm.category" /></el-form-item><el-form-item label="快捷答案" required><el-input v-model="faqForm.answer" type="textarea" :rows="4" /></el-form-item><el-form-item label="排序"><el-input-number v-model="faqForm.sort" :min="1" :max="99" /></el-form-item><el-form-item label="状态"><el-switch v-model="faqForm.enabled" :active-value="1" :inactive-value="0" /></el-form-item></el-form>
       <template #footer><el-button @click="faqDialog = false">取消</el-button><el-button type="primary" @click="submitFaq">保存</el-button></template>
     </el-dialog>
 
-    <el-drawer v-model="sessionDrawer" title="会话详情" size="520px">
+    <el-drawer append-to-body v-model="sessionDrawer" title="会话详情" size="520px">
       <template v-if="selectedSession">
         <div class="session-summary"><div><span>会话编号</span><strong>{{ selectedSession.sessionNo }}</strong></div><div><span>用户</span><strong>{{ selectedSession.userName }}</strong></div><div><span>状态</span><el-tag :type="statusType(selectedSession.status)">{{ statusText(selectedSession.status) }}</el-tag></div></div>
         <div class="transcript"><div v-for="message in selectedSession.messages" :key="message.id" :class="['transcript-item', message.type]"><span class="sender">{{ message.senderName }} · {{ message.time }}</span><p>{{ message.content }}</p></div></div>

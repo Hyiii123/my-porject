@@ -430,44 +430,6 @@
       </div>
     </div>
 
-    <!-- 6. 逆向 1:1 IAIC 四维一体导学流程 (Workflow Steps) -->
-    <section class="home-section flow-section">
-      <div class="home-wrap">
-        <div class="home-s-head">
-          <div class="home-eyebrow">
-            <span class="idx">03</span>
-            <span class="bar"></span>
-            <span>PEDAGOGICAL PROGRESSION PIPELINE</span>
-          </div>
-          <h2>四维一体智能协同导学全流程</h2>
-          <p>从多维学情摸底到拓扑反思重排，打造最严谨的自适应工程培养闭环。</p>
-        </div>
-
-        <div class="home-flow-grid">
-          <div class="home-step">
-            <div class="home-step-num">01</div>
-            <h4>深度学情诊断</h4>
-            <p>完备度模型自动识别冷启动访客，触发 3 项主动探针，建立真实技能基线。</p>
-          </div>
-          <div class="home-step">
-            <div class="home-step-num">02</div>
-            <h4>专家圆桌博弈</h4>
-            <p>大厂总监立足岗位硬指标提案，学情导师基于 ZPD 教学法模型提出防劝退抗辩。</p>
-          </div>
-          <div class="home-step">
-            <div class="home-step-num">03</div>
-            <h4>审判法官质检</h4>
-            <p>Kahn DAG 算法审计先修时序无环，布鲁姆难度方差把控梯级平滑，低于 80 分打回。</p>
-          </div>
-          <div class="home-step">
-            <div class="home-step-num">04</div>
-            <h4>闭环方案交付</h4>
-            <p>Spring AI + RAG 胜任力知识切片强接地，生成 4 阶段个性化成长进阶图谱。</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- 学习路径弹窗 -->
     <el-dialog
       v-model="learningPathModalVisible"
@@ -1905,60 +1867,6 @@ onUnmounted(() => {
   }
 }
 
-/* --- 6. 1:1 IAIC 四维一体导学流程 --- */
-.home-flow-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
-}
-
-.home-step {
-  position: relative;
-  background: var(--card);
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  padding: 28px 24px;
-  box-shadow: 0 1px 2px rgba(19, 41, 79, 0.04);
-  transition: transform 0.2s, border-color 0.2s;
-
-  &:hover {
-    transform: translateY(-4px);
-    border-color: rgba(36, 91, 99, 0.4);
-    box-shadow: var(--shadow);
-  }
-
-  .home-step-num {
-    width: 42px;
-    height: 42px;
-    border-radius: 10px;
-    background: var(--accent-soft);
-    border: 1.5px solid var(--accent-line);
-    color: var(--accent);
-    font-family: var(--mono);
-    font-weight: 800;
-    font-size: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 16px;
-    box-shadow: 0 2px 8px rgba(36, 91, 99, 0.12);
-  }
-
-  h4 {
-    font-size: 16.5px;
-    font-weight: 800;
-    color: var(--ink);
-    margin-bottom: 8px;
-  }
-
-  p {
-    font-size: 13px;
-    color: var(--slate);
-    line-height: 1.65;
-    margin: 0;
-  }
-}
-
 /* 学习路径弹窗 */
 .learning-path-dialog {
   .path-modal-header {
@@ -2044,9 +1952,6 @@ onUnmounted(() => {
 @media (max-width: 992px) {
   .home-track-grid {
     grid-template-columns: 1fr;
-  }
-  .home-flow-grid {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 </style>

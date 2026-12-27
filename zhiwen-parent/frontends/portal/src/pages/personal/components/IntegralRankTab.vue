@@ -55,23 +55,25 @@ const props = defineProps({
 </script>
 <style lang="scss" scoped>
 .integralRankTab {
-  border-top: solid 1px #eeeeee;
-  border-left: solid 1px #eeeeee;
-  border-right: solid 1px #eeeeee;
-  border-bottom: solid 1px #eeeeee;
+  border: 1px solid #E5E2D9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #FCFCFA;
   height: calc(100% - 86.7px);
   .item {
-    padding: 0px 30px;
-    line-height: 40px;
-    height: 41px;
+    padding: 0px 24px;
+    line-height: 42px;
+    height: 43px;
+    font-size: 13.5px;
     font-weight: 400;
+    color: var(--ink, #1D232A);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: solid 1px #eeeeee;
+    border-bottom: 1px solid #ECEAE3;
     img {
-      width: 40px;
-      height: 40px;
+      width: 32px;
+      height: 32px;
     }
     span:first-child {
       display: inline-block;
@@ -81,7 +83,9 @@ const props = defineProps({
     span:last-child {
       display: inline-block;
       text-align: center;
-      width: 40px;
+      width: 52px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
     }
     .ct {
       flex: 1;
@@ -91,26 +95,26 @@ const props = defineProps({
     }
   }
   .item:last-child {
-    border-bottom: solid 1px #eeeeee;
-  }
-  .item:nth-child(10) {
     border-bottom: none;
   }
   .head {
-    height: 60px;
-    line-height: 60px;
+    height: 48px;
+    line-height: 48px;
     font-weight: 600;
+    background: #F4F3EF;
+    color: var(--ink-muted, #5B6470);
   }
   .myItem {
-    line-height: 40px;
-    background: #ecf4ff;
-    color: var(--color-main);
+    line-height: 42px;
+    background: #E6EFEF;
+    color: var(--accent, #245B63);
+    font-weight: 600;
   }
   .onData{
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #999;
+    color: var(--ink-soft, #6C7582);
     height: calc(100% - 100px);
   }
 }

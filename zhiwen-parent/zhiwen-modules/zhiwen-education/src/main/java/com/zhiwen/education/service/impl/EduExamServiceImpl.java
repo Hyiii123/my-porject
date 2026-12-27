@@ -421,7 +421,8 @@ public class EduExamServiceImpl implements IEduExamService {
         Page<EduExam> page = new Page<>(safePage(pageNo), safeSize(pageSize));
         return examMapper.selectPage(page, new LambdaQueryWrapper<EduExam>()
                 .like(StringUtils.hasText(keyword), EduExam::getExamName, keyword)
-                .eq(status != null, EduExam::getStatus, status).orderByDesc(EduExam::getCreateTime));
+                .eq(status != null, EduExam::getStatus, status)
+                .orderByDesc(EduExam::getCreateTime).orderByDesc(EduExam::getId));
     }
 
     @Override
@@ -439,7 +440,7 @@ public class EduExamServiceImpl implements IEduExamService {
                 .eq(StringUtils.hasText(questionType), EduExamQuestionBank::getQuestionType, questionType)
                 .eq(categoryId != null, EduExamQuestionBank::getCategoryId, categoryId)
                 .eq(status != null, EduExamQuestionBank::getStatus, status)
-                .orderByDesc(EduExamQuestionBank::getCreateTime));
+                .orderByDesc(EduExamQuestionBank::getCreateTime).orderByDesc(EduExamQuestionBank::getId));
     }
 
     @Override
@@ -533,42 +534,12 @@ public class EduExamServiceImpl implements IEduExamService {
 
     @Override
     public Map<String, Object> questionBankView(EduExamQuestionBank item) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("id", item.getId());
-        result.put("questionType", item.getQuestionType());
-        result.put("type", item.getQuestionType());
-        result.put("stem", item.getStem());
-        result.put("title", item.getStem());
-        result.put("options", item.getOptionsJson());
-        result.put("optionsJson", item.getOptionsJson());
-        result.put("correctAnswer", item.getCorrectAnswer());
-        result.put("analysis", item.getAnalysis());
-        result.put("score", item.getScore());
-        result.put("difficulty", item.getDifficulty());
-        result.put("categoryId", item.getCategoryId());
-        return result;
+        return com.zhiwen.education.service.support.EduQuestionViewAssembler.questionBankView(item);
     }
 
     @Override
     public Map<String, Object> legacyQuestionView(EduExamQuestionBank item) {
-        Map<String, Object> result = questionBankView(item);
-        result.put("questionType", item.getQuestionType());
-        result.put("type", legacyQuestionType(item.getQuestionType()));
-        result.put("title", item.getStem());
-        result.put("name", item.getStem());
-        result.put("answer", item.getCorrectAnswer());
-        result.put("categoryName", "题库题目");
-        result.put("createTime", item.getCreateTime());
-        List<?> options = List.of();
-        if (StringUtils.hasText(item.getOptionsJson())) {
-            try {
-                options = objectMapper.readValue(item.getOptionsJson(), List.class);
-            } catch (Exception ignored) {
-                options = List.of(item.getOptionsJson());
-            }
-        }
-        result.put("options", options);
-        return result;
+        return com.zhiwen.education.service.support.EduQuestionViewAssembler.legacyQuestionView(item);
     }
 
     @Override

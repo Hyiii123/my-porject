@@ -89,7 +89,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="180" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="196" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleEdit(row)">编辑</el-button>
             <el-button type="primary" link @click="handleView(row)">查看</el-button>
@@ -113,7 +113,7 @@
     </el-card>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="dialogVisible"
       :title="dialogTitle"
       width="700px"
@@ -166,7 +166,7 @@
     </el-dialog>
 
     <!-- 查看弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="viewDialogVisible"
       title="题目详情"
       width="600px"

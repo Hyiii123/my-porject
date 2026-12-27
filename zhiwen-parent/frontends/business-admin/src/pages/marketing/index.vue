@@ -67,7 +67,7 @@
             <el-tag :type="row.status === 1 ? 'success' : 'danger'">{{ row.status === 1 ? '有效' : '已过期' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="196" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleEdit(row)">编辑</el-button>
             <el-button type="primary" link @click="handleGrant(row)">发放</el-button>
@@ -91,7 +91,7 @@
     </el-card>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="dialogVisible"
       :title="dialogTitle"
       width="600px"
@@ -144,7 +144,7 @@
     </el-dialog>
 
     <!-- 发放弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="grantDialogVisible"
       title="发放优惠券"
       width="500px"

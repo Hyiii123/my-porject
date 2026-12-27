@@ -202,7 +202,7 @@ public class EduCourseServiceImpl implements IEduCourseService {
         }
         List<Map<String, Object>> list = courseMapper.selectList(new LambdaQueryWrapper<EduCourse>()
                 .select(EduCourse::getId, EduCourse::getCourseName, EduCourse::getStatus)
-                .orderByAsc(EduCourse::getSortNum).orderByDesc(EduCourse::getCreateTime))
+                .orderByAsc(EduCourse::getSortNum).orderByAsc(EduCourse::getId))
                 .stream().map(item -> {
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("id", item.getId());
@@ -450,15 +450,17 @@ public class EduCourseServiceImpl implements IEduCourseService {
                     }
                 });
         if ("price".equalsIgnoreCase(sortBy) || "priceAsc".equalsIgnoreCase(sortBy)) {
-            wrapper.orderByAsc(EduCourse::getPrice);
+            wrapper.orderByAsc(EduCourse::getPrice).orderByAsc(EduCourse::getId);
         } else if ("priceDesc".equalsIgnoreCase(sortBy)) {
-            wrapper.orderByDesc(EduCourse::getPrice);
+            wrapper.orderByDesc(EduCourse::getPrice).orderByAsc(EduCourse::getId);
         } else if ("learners".equalsIgnoreCase(sortBy) || "hot".equalsIgnoreCase(sortBy)) {
-            wrapper.orderByDesc(EduCourse::getLearnerCount);
+            wrapper.orderByDesc(EduCourse::getLearnerCount).orderByAsc(EduCourse::getId);
         } else if ("newest".equalsIgnoreCase(sortBy) || "new".equalsIgnoreCase(sortBy)) {
-            wrapper.orderByDesc(EduCourse::getPublishTime).orderByDesc(EduCourse::getCreateTime);
+            wrapper.orderByDesc(EduCourse::getPublishTime).orderByDesc(EduCourse::getCreateTime).orderByDesc(EduCourse::getId);
+        } else if (isAdmin) {
+            wrapper.orderByAsc(EduCourse::getId);
         } else {
-            wrapper.orderByAsc(EduCourse::getSortNum).orderByDesc(EduCourse::getCreateTime);
+            wrapper.orderByAsc(EduCourse::getSortNum).orderByAsc(EduCourse::getId);
         }
         // 1. 高频课程分页与关键词多维检索全量接入双层多级缓存 (Caffeine L1 + Redis L2)
         if (!isAdmin && twoLevelCacheService != null) {
@@ -470,13 +472,13 @@ public class EduCourseServiceImpl implements IEduCourseService {
                     + kwKey;
             return twoLevelCacheService.get(cacheKey, Map.class, () -> {
                 courseMapper.selectPage(page, wrapper);
-                List<Map<String, Object>> views = page.getRecords().stream().map(this::courseView).toList();
+                List<Map<String, Object>> views = courseViews(page.getRecords());
                 return pageView(page.getTotal(), views);
             }, 60L, TimeUnit.SECONDS);
         }
 
         courseMapper.selectPage(page, wrapper);
-        List<Map<String, Object>> views = page.getRecords().stream().map(this::courseView).toList();
+        List<Map<String, Object>> views = courseViews(page.getRecords());
         return pageView(page.getTotal(), views);
     }
 
@@ -523,7 +525,7 @@ public class EduCourseServiceImpl implements IEduCourseService {
                 .like(StringUtils.hasText(keyword), EduCourse::getCourseName, keyword)
                 .eq(categoryId != null, EduCourse::getCategoryId, categoryId)
                 .eq(status != null, EduCourse::getStatus, status)
-                .orderByAsc(EduCourse::getSortNum).orderByDesc(EduCourse::getCreateTime));
+                .orderByAsc(EduCourse::getSortNum).orderByAsc(EduCourse::getId));
     }
 
     @Override
@@ -586,13 +588,13 @@ public class EduCourseServiceImpl implements IEduCourseService {
             List<EduTeacher> teachers;
             if (cid < 0) {
                 teachers = teacherMapper.selectList(new LambdaQueryWrapper<EduTeacher>()
-                        .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating));
+                        .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating).orderByAsc(EduTeacher::getId));
             } else {
                 List<Long> ids = courseTeacherMapper.selectList(new LambdaQueryWrapper<EduCourseTeacher>()
                         .eq(EduCourseTeacher::getCourseId, cid).orderByAsc(EduCourseTeacher::getSortNum))
                         .stream().map(EduCourseTeacher::getTeacherId).toList();
                 teachers = ids.isEmpty() ? teacherMapper.selectList(new LambdaQueryWrapper<EduTeacher>()
-                        .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating))
+                        .eq(EduTeacher::getStatus, ENABLED).orderByDesc(EduTeacher::getRating).orderByAsc(EduTeacher::getId))
                         : teacherMapper.selectBatchIds(ids);
             }
             return teachers.stream().map(this::teacherView).toList();
@@ -606,7 +608,7 @@ public class EduCourseServiceImpl implements IEduCourseService {
         return teacherMapper.selectPage(page, new LambdaQueryWrapper<EduTeacher>()
                 .like(StringUtils.hasText(keyword), EduTeacher::getTeacherName, keyword)
                 .eq(status != null, EduTeacher::getStatus, status)
-                .orderByDesc(EduTeacher::getRating));
+                .orderByDesc(EduTeacher::getRating).orderByAsc(EduTeacher::getId));
     }
 
     @Override
@@ -789,12 +791,16 @@ public class EduCourseServiceImpl implements IEduCourseService {
                     .filter(c -> Integer.valueOf(ENABLED).equals(c.getStatus()))
                     .collect(Collectors.toMap(EduCourse::getId, Function.identity(), (a, b) -> a));
 
-            int rank = 1;
+            List<EduCourse> ordered = new ArrayList<>(courseIds.size());
             for (Long cId : courseIds) {
                 EduCourse c = courseMap.get(cId);
-                if (c == null) continue;
-                Map<String, Object> view = courseView(c);
-                view.put("rank", rank++);
+                if (c != null) ordered.add(c);
+            }
+            List<Map<String, Object>> views = courseViews(ordered);
+            for (int i = 0; i < views.size(); i++) {
+                Map<String, Object> view = views.get(i);
+                Long cId = ordered.get(i).getId();
+                view.put("rank", i + 1);
                 long likes = scoreMap.getOrDefault(cId, 0L);
                 view.put("likes", likes);
                 view.put("likeCount", likes);
@@ -808,8 +814,152 @@ public class EduCourseServiceImpl implements IEduCourseService {
         return result;
     }
 
+    /**
+     * 批量构建课程视图（彻底消除分类、讲师与点赞数的 N+1 MySQL/Redis 查询）
+     */
+    private List<Map<String, Object>> courseViews(List<EduCourse> items) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        if (items.size() == 1) {
+            return List.of(courseView(items.get(0)));
+        }
+
+        // 1. 批量加载课程分类（1 次 SQL）
+        Set<Long> categoryIds = items.stream()
+                .map(EduCourse::getCategoryId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, String> categoryNameMap = new HashMap<>();
+        if (!categoryIds.isEmpty()) {
+            List<EduCategory> cats = categoryMapper.selectBatchIds(categoryIds);
+            if (cats != null) {
+                for (EduCategory cat : cats) {
+                    if (cat != null && cat.getId() != null) {
+                        categoryNameMap.put(cat.getId(), cat.getCategoryName());
+                    }
+                }
+            }
+        }
+
+        // 2. 批量加载课程点赞数（1 次 ZREVRANGE WITHSCORES）与当前用户点赞态（1 次 Pipeline）
+        Map<Long, Long> likesMap = new HashMap<>();
+        if (redisService != null) {
+            try {
+                Set<TypedTuple<Object>> tuples = redisService.zReverseRangeWithScores("edu:course:likes:zset", 0, -1);
+                if (tuples != null) {
+                    for (TypedTuple<Object> t : tuples) {
+                        Long cid = longValue(t.getValue());
+                        if (cid != null) {
+                            likesMap.put(cid, t.getScore() != null ? Math.max(0L, t.getScore().longValue()) : 0L);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        Map<Long, Boolean> likedMap = new HashMap<>();
+        Long currentUid = null;
+        try {
+            currentUid = SecurityUtils.getUserId();
+        } catch (Exception ignored) {}
+        if (redisService != null && currentUid != null && currentUid > 0) {
+            try {
+                List<String> keys = items.stream()
+                        .map(c -> "edu:course:likes:users:" + c.getId())
+                        .toList();
+                List<Object> flags = redisService.sIsMemberBatch(keys, String.valueOf(currentUid));
+                if (flags != null) {
+                    for (int i = 0; i < Math.min(items.size(), flags.size()); i++) {
+                        likedMap.put(items.get(i).getId(), Boolean.TRUE.equals(flags.get(i)));
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // 3. 批量加载关联主讲教师（最多 2-3 次 SQL，并复用 teachersLocalCache）
+        List<Long> missingCourseIds = new ArrayList<>();
+        Map<Long, List<Map<String, Object>>> courseTeachersMap = new HashMap<>();
+        for (EduCourse item : items) {
+            List<Map<String, Object>> cached = teachersLocalCache.getIfPresent(item.getId());
+            if (cached != null) {
+                courseTeachersMap.put(item.getId(), cached);
+            } else {
+                missingCourseIds.add(item.getId());
+            }
+        }
+        if (!missingCourseIds.isEmpty()) {
+            List<EduCourseTeacher> relations = courseTeacherMapper.selectList(
+                    new LambdaQueryWrapper<EduCourseTeacher>()
+                            .in(EduCourseTeacher::getCourseId, missingCourseIds)
+                            .orderByAsc(EduCourseTeacher::getSortNum));
+            Map<Long, List<Long>> relMap = new LinkedHashMap<>();
+            Set<Long> teacherIds = new HashSet<>();
+            if (relations != null) {
+                for (EduCourseTeacher rel : relations) {
+                    relMap.computeIfAbsent(rel.getCourseId(), k -> new ArrayList<>()).add(rel.getTeacherId());
+                    if (rel.getTeacherId() != null) teacherIds.add(rel.getTeacherId());
+                }
+            }
+            Map<Long, Map<String, Object>> teacherViewMap = new HashMap<>();
+            if (!teacherIds.isEmpty()) {
+                List<EduTeacher> teacherRows = teacherMapper.selectBatchIds(teacherIds);
+                if (teacherRows != null) {
+                    for (EduTeacher t : teacherRows) {
+                        teacherViewMap.put(t.getId(), teacherView(t));
+                    }
+                }
+            }
+            List<Map<String, Object>> defaultTeachers = null;
+            for (Long cid : missingCourseIds) {
+                List<Long> tids = relMap.get(cid);
+                List<Map<String, Object>> resolved = new ArrayList<>();
+                if (tids != null && !tids.isEmpty()) {
+                    for (Long tid : tids) {
+                        Map<String, Object> tv = teacherViewMap.get(tid);
+                        if (tv != null) resolved.add(tv);
+                    }
+                } else {
+                    if (defaultTeachers == null) {
+                        defaultTeachers = teachers(-1L);
+                    }
+                    resolved = defaultTeachers;
+                }
+                teachersLocalCache.put(cid, resolved);
+                courseTeachersMap.put(cid, resolved);
+            }
+        }
+
+        List<Map<String, Object>> views = new ArrayList<>(items.size());
+        for (EduCourse item : items) {
+            String categoryName = categoryNameMap.getOrDefault(item.getCategoryId(), "未分类");
+            long likes = likesMap.getOrDefault(item.getId(), 0L);
+            boolean isLiked = Boolean.TRUE.equals(likedMap.get(item.getId()));
+            List<Map<String, Object>> teacherList = courseTeachersMap.getOrDefault(item.getId(), List.of());
+            views.add(buildCourseView(item, categoryName, likes, isLiked, teacherList));
+        }
+        return views;
+    }
+
     @Override
     public Map<String, Object> courseView(EduCourse item) {
+        EduCategory category = categoryMapper.selectById(item.getCategoryId());
+        String categoryName = category == null ? "未分类" : category.getCategoryName();
+        Double zScore = redisService.zScore("edu:course:likes:zset", String.valueOf(item.getId()));
+        long likes = zScore != null ? Math.max(0, zScore.longValue()) : 0L;
+        boolean isLiked = false;
+        try {
+            Long currentUid = SecurityUtils.getUserId();
+            if (currentUid != null && currentUid > 0) {
+                isLiked = Boolean.TRUE.equals(redisService.sIsMember("edu:course:likes:users:" + item.getId(), String.valueOf(currentUid)));
+            }
+        } catch (Exception ignored) {}
+        return buildCourseView(item, categoryName, likes, isLiked, teachers(item.getId()));
+    }
+
+    private Map<String, Object> buildCourseView(EduCourse item, String categoryName,
+                                                long likes, boolean isLiked,
+                                                List<Map<String, Object>> teacherList) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", item.getId());
         result.put("title", item.getCourseName());
@@ -817,8 +967,7 @@ public class EduCourseServiceImpl implements IEduCourseService {
         result.put("cover", item.getCoverUrl());
         result.put("coverUrl", item.getCoverUrl());
         result.put("categoryId", item.getCategoryId());
-        EduCategory category = categoryMapper.selectById(item.getCategoryId());
-        result.put("categoryName", category == null ? "未分类" : category.getCategoryName());
+        result.put("categoryName", categoryName);
         result.put("price", moneyCents(item.getPrice()));
         result.put("originalPrice", moneyCents(item.getOriginalPrice()));
         result.put("lessons", item.getLessonCount());
@@ -842,20 +991,10 @@ public class EduCourseServiceImpl implements IEduCourseService {
         result.put("description", cleanHtmlTags(rawDesc));
         result.put("shortDescription", cleanHtmlTags(item.getShortDescription()));
         result.put("createTime", item.getCreateTime());
-        Double zScore = redisService.zScore("edu:course:likes:zset", String.valueOf(item.getId()));
-        long likes = zScore != null ? Math.max(0, zScore.longValue()) : 0L;
         result.put("likeCount", likes);
         result.put("likes", likes);
-        boolean isLiked = false;
-        try {
-            Long currentUid = SecurityUtils.getUserId();
-            if (currentUid != null && currentUid > 0) {
-                isLiked = Boolean.TRUE.equals(redisService.sIsMember("edu:course:likes:users:" + item.getId(), String.valueOf(currentUid)));
-            }
-        } catch (Exception ignored) {}
         result.put("isLiked", isLiked);
-        List<Map<String, Object>> teacherList = teachers(item.getId());
-        if (!teacherList.isEmpty()) {
+        if (teacherList != null && !teacherList.isEmpty()) {
             result.put("teacherId", teacherList.get(0).get("id"));
             result.put("teacherName", teacherList.get(0).get("name"));
         }
@@ -1023,41 +1162,11 @@ public class EduCourseServiceImpl implements IEduCourseService {
     }
 
     private Map<String, Object> questionBankView(EduExamQuestionBank item) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("id", item.getId());
-        result.put("questionType", item.getQuestionType());
-        result.put("type", item.getQuestionType());
-        result.put("stem", item.getStem());
-        result.put("title", item.getStem());
-        result.put("options", item.getOptionsJson());
-        result.put("optionsJson", item.getOptionsJson());
-        result.put("correctAnswer", item.getCorrectAnswer());
-        result.put("analysis", item.getAnalysis());
-        result.put("score", item.getScore());
-        result.put("difficulty", item.getDifficulty());
-        result.put("categoryId", item.getCategoryId());
-        return result;
+        return com.zhiwen.education.service.support.EduQuestionViewAssembler.questionBankView(item);
     }
 
     private Map<String, Object> legacyQuestionView(EduExamQuestionBank item) {
-        Map<String, Object> result = questionBankView(item);
-        result.put("questionType", item.getQuestionType());
-        result.put("type", legacyQuestionType(item.getQuestionType()));
-        result.put("title", item.getStem());
-        result.put("name", item.getStem());
-        result.put("answer", item.getCorrectAnswer());
-        result.put("categoryName", "题库题目");
-        result.put("createTime", item.getCreateTime());
-        List<?> options = List.of();
-        if (StringUtils.hasText(item.getOptionsJson())) {
-            try {
-                options = objectMapper.readValue(item.getOptionsJson(), List.class);
-            } catch (Exception ignored) {
-                options = List.of(item.getOptionsJson());
-            }
-        }
-        result.put("options", options);
-        return result;
+        return com.zhiwen.education.service.support.EduQuestionViewAssembler.legacyQuestionView(item);
     }
 
     private List<String> extractSearchTerms(String kw) {

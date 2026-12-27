@@ -178,11 +178,6 @@ public class CustomerAdminController extends BaseController {
     }
 
     private TableDataInfo page(IPage<?> page) {
-        TableDataInfo result = new TableDataInfo();
-        result.setCode(HttpStatus.SUCCESS);
-        result.setMsg("查询成功");
-        result.setRows(page.getRecords());
-        result.setTotal(page.getTotal());
-        return result;
+        return getDataTable(page);
     }
 }

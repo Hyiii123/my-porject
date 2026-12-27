@@ -88,7 +88,7 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
         return couponMapper.selectPage(page, new LambdaQueryWrapper<MktCoupon>()
                 .like(StringUtils.hasText(keyword), MktCoupon::getCouponName, keyword)
                 .eq(status != null, MktCoupon::getStatus, status)
-                .orderByDesc(MktCoupon::getCreateTime));
+                .orderByDesc(MktCoupon::getCreateTime).orderByDesc(MktCoupon::getId));
     }
 
     @Override
@@ -154,7 +154,7 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
                         longValue(params == null ? null : params.get("couponId")))
                 .eq(params != null && params.get("status") != null, MktCouponCode::getStatus,
                         intValue(params == null ? null : params.get("status"), 0))
-                .orderByDesc(MktCouponCode::getCreateTime));
+                .orderByDesc(MktCouponCode::getCreateTime).orderByDesc(MktCouponCode::getId));
         List<Map<String, Object>> rows = page.getRecords().stream().map(this::couponCodeView).toList();
         return pageView(page.getTotal(), rows);
     }
@@ -197,7 +197,7 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
             int dbStatus = status == 1 ? 0 : status == 2 ? 1 : 2;
             wrapper.eq(MktUserCoupon::getStatus, dbStatus);
         }
-        wrapper.orderByDesc(MktUserCoupon::getReceivedAt);
+        wrapper.orderByDesc(MktUserCoupon::getReceivedAt).orderByDesc(MktUserCoupon::getId);
         userCouponMapper.selectPage(page, wrapper);
         return pageView(page.getTotal(), page.getRecords().stream().map(this::userCouponView).toList());
     }
@@ -364,6 +364,7 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
                 .eq(MktUserCoupon::getUserId, userId)
                 .eq(MktUserCoupon::getStatus, 0)
                 .orderByDesc(MktUserCoupon::getReceivedAt)
+                .orderByDesc(MktUserCoupon::getId)
                 .last("limit 1"));
     }
 

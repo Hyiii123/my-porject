@@ -1,55 +1,68 @@
-// 我的优惠券-列表
+// 我的优惠券-列表（宣纸柔白 × 深松石青）
 .couponWrapper{
     .personalCards{
-        padding-bottom: 0px;
+        padding-bottom: 24px;
     }
     .headTop{
+        align-items: center;
+        .cardsTitle {
+            flex: 1;
+            margin-right: 16px;
+        }
         .fx{
+            gap: 16px;
             span{
                 display: inline-block;
-                width: 140px;
                 text-align: right;
                 line-height: 28px;
+                color: var(--accent, #245B63);
+                font-weight: 500;
+                cursor: pointer;
+                &:hover { color: var(--accent-hover, #1B464C); }
             }
         }
     }
     .myCouponItems{
-        padding-top:40px;
+        padding-top: 24px;
         display: flex;
         flex-wrap: wrap;
         justify-content: space-between;
+        gap: 16px;
     }
     .exchangeCoupon{
+        align-items: center;
         span{
             display: inline-block;
             width: 100px;
             line-height: 40px;
+            color: var(--ink-muted, #5B6470);
         }
     }
 }
 // 使用说明
 .couponWrapperExplain{
     .personalCards{
-        padding-bottom: 60px;
+        padding-bottom: 48px;
     }
     .title{
-        font-weight: 600;
-        font-size: 20px;
-        border-bottom: 1px solid #EEEEEE;
-        margin-bottom: 30px;
-        padding: 4px 0px 25px 0px;
+        font-weight: 700;
+        font-size: 19px;
+        color: var(--ink, #1D232A);
+        border-bottom: 1px solid #EAE7DF;
+        margin-bottom: 24px;
+        padding: 4px 0px 18px 0px;
     }
     .cont{
         font-size: 14px;
         font-weight: 400;
-        color: #7F878C;
+        color: var(--ink-muted, #5B6470);
         line-height: 28px;
         .tit{
             font-weight: 600;
-            font-size: 16px;
-            color: #19232B;
+            font-size: 15.5px;
+            color: var(--ink, #1D232A);
             margin-top: 20px;
-            margin-bottom: 20px;
+            margin-bottom: 12px;
         }
     }
 }

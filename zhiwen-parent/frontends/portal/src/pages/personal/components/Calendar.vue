@@ -2,8 +2,8 @@
 <template>
   <div class="calendar">
     <div class="label">
-      <div class="fx marg-rt-20"><span></span> 未打卡 </div>
-      <div class="fx"><span style="background: #ECF4FF;"></span>已打卡</div>
+      <div class="fx marg-rt-20"><span class="dot-miss"></span> 未打卡 </div>
+      <div class="fx"><span class="dot-done"></span>已打卡</div>
     </div>
     <div class="calendarHead">
       <span v-for="item in week" :key="item">{{item}}</span>
@@ -99,55 +99,83 @@ const getSignRecordsHandel = async () => {
 <style lang="scss" scoped>
 .calendar{
   .label{
-    margin-bottom: 20px;
+    margin-bottom: 14px;
     line-height: 18px;
     font-size: 12px;
+    color: var(--ink-muted, #5B6470);
     display: flex;
+    align-items: center;
     span{
       display: inline-block;
-      width: 18px;
-      height: 18px;
-      background-color:#E8E8E8;
-      margin-right: 10px;
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      margin-right: 8px;
+    }
+    .dot-miss {
+      background-color: #ECEAE3;
+      border: 1px solid #DDD8CD;
+    }
+    .dot-done {
+      background-color: #E6EFEF;
+      border: 1px solid rgba(36, 91, 99, 0.3);
     }
   }
   .calendarHead{
     display: flex;
-    border-top: solid 1px #eeeeee;
-    border-left: solid 1px #eeeeee;
+    background: #F4F3EF;
+    border: 1px solid #E5E2D9;
+    border-radius: 12px 12px 0 0;
+    overflow: hidden;
     span{
       flex: 1;
       text-align: center;
       line-height: 40px;
-      border-right: solid 1px #eeeeee;
-      border-bottom: solid 1px #eeeeee;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink, #1D232A);
+      border-right: 1px solid #E7E4DC;
+      &:last-child { border-right: none; }
     }
   }
   .calendarCont{
       display:flex;
       flex-wrap: wrap;
-      border-left: solid 1px #eeeeee;
+      background: #FCFCFA;
+      border-left: 1px solid #E5E2D9;
+      border-right: 1px solid #E5E2D9;
+      border-bottom: 1px solid #E5E2D9;
+      border-radius: 0 0 12px 12px;
+      overflow: hidden;
       .day{
           width: calc(100% / 7);
           text-align: center;
-          line-height: 40px;
-          border-right: solid 1px #eeeeee;
-          border-bottom: solid 1px #eeeeee;
+          line-height: 42px;
+          font-size: 13px;
+          color: var(--ink, #1D232A);
+          border-right: 1px solid #ECEAE3;
+          border-bottom: 1px solid #ECEAE3;
+          &:nth-child(7n) { border-right: none; }
       }
       .taday{
-        background-color: var(--color-main);
-        color: #fff;
+        background-color: var(--accent, #245B63);
+        color: #FCFCFA;
+        font-weight: 600;
         cursor: pointer;
+        transition: background-color 0.18s ease;
+        &:hover { background-color: var(--accent-hover, #1B464C); }
       }
       .noMonth{
-        color: #ccc;
+        color: #B4B9C0;
       }
       .records{
-        background: #ECF4FF;
-        color: var(--color-main);
+        background: #E6EFEF;
+        color: var(--accent, #245B63);
+        font-weight: 600;
       }
       .noRecords{
-        background: #E8E8E8;
+        background: #F4F3EF;
+        color: var(--ink-soft, #6C7582);
       }
   }
 }

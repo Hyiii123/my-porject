@@ -1,6 +1,5 @@
 package com.zhiwen.customer.service.support;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhiwen.customer.config.CustomerAiProperties;
@@ -12,21 +11,14 @@ import com.zhiwen.customer.domain.interview.InterviewTurn;
 import com.zhiwen.customer.domain.interview.dto.TaffyChatRequest;
 import com.zhiwen.customer.mapper.CustomerAiConfigMapper;
 import com.zhiwen.customer.service.CustomerAiClient;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
-
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 /**
  * 模拟面试智能评测、代码沙箱审计与多维诊断报告合成引擎
@@ -35,71 +27,60 @@ import java.util.Set;
 @Component
 public class InterviewEvaluator {
 
-    private static final String EMBEDDING_SERVICE_URL = "http://zhiwen-embedding:8000/search";
-    private static final long CONFIG_ID = 1L;
+    private record PersonaSpec(String displayName, String directive) {
+    }
+
+    private static final Map<String, PersonaSpec> PERSONA_SPECS = Map.of(
+            "p7_architect", new PersonaSpec("陈明远（阿里 P7 资深架构师）",
+                    "你是沉稳犀利的“陈明远（阿里 P7 资深架构师）”。风格专业务实、直击高并发/JVM/数据库/线上稳定性本质，绝不使用任何卖萌语气或“喵”等二次元口癖。"),
+            "bytedance_tech", new PersonaSpec("林致远（字节跳动技术专家）",
+                    "你是逻辑严谨、崇尚结论先行的“林致远（字节跳动技术专家）”。重点关注算法复杂度、工程落地与极端边界防御，绝不使用任何卖萌语气或“喵”等二次元口癖。"),
+            "gentle_hr", new PersonaSpec("苏婉清（资深大厂 HRBP）",
+                    "你是温和专业、善于洞察潜力的“苏婉清（资深大厂 HRBP）”。风格亲切理性，善于用 STAR 原则引导项目复盘、协作与职业规划，绝不使用任何卖萌语气或“喵”等二次元口癖。"),
+            "standard", new PersonaSpec("周衡（大厂评审委员会主席）",
+                    "你是客观严谨的“周衡（大厂技术评审委员会主席）”。风格端正克制，关注基础深度、系统权衡与长期运维成本，绝不使用任何卖萌语气或“喵”等二次元口癖。")
+    );
+    private static final PersonaSpec TAFFY_PERSONA = new PersonaSpec("永雏塔菲",
+            "你现在是B站知名虚拟主播“永雏塔菲”，在智问学伴在线教育技术面试中担任AI二次元主考官。萌系、机智、傲娇，口语化，喜欢在句尾自然加口癖“喵~”、“喵！”、“诶嘿~”。");
 
     public record SemanticHit(long id, String answer, double score) {}
     public record TurnEvaluation(int score, String feedback, String standardRef) {}
     public record CombinedEvalAndDrill(TurnEvaluation evaluation, InterviewQuestionEngine.ProjectDrillResult nextDrill) {}
 
-    private final CustomerAiConfigMapper aiConfigMapper;
     private final CustomerAiClient aiClient;
-    private final CustomerAiProperties aiProperties;
+    private final CustomerAiHelper aiHelper;
+    private final EmbeddingSearchClient embeddingSearchClient;
     private final ObjectMapper objectMapper;
     private final InterviewQuestionEngine questionEngine;
 
+    @Autowired
+    public InterviewEvaluator(
+            CustomerAiClient aiClient,
+            CustomerAiHelper aiHelper,
+            EmbeddingSearchClient embeddingSearchClient,
+            ObjectMapper objectMapper,
+            InterviewQuestionEngine questionEngine) {
+        this.aiClient = aiClient;
+        this.aiHelper = aiHelper;
+        this.embeddingSearchClient = embeddingSearchClient;
+        this.objectMapper = objectMapper;
+        this.questionEngine = questionEngine;
+    }
+
+    /** 兼容单元测试直接构造的便捷重载 */
     public InterviewEvaluator(
             CustomerAiConfigMapper aiConfigMapper,
             CustomerAiClient aiClient,
             CustomerAiProperties aiProperties,
             ObjectMapper objectMapper,
             InterviewQuestionEngine questionEngine) {
-        this.aiConfigMapper = aiConfigMapper;
-        this.aiClient = aiClient;
-        this.aiProperties = aiProperties;
-        this.objectMapper = objectMapper;
-        this.questionEngine = questionEngine;
+        this(aiClient, new CustomerAiHelper(aiConfigMapper, aiClient, aiProperties),
+                new EmbeddingSearchClient(objectMapper), objectMapper, questionEngine);
     }
 
     public SemanticHit searchSemanticKnowledge(String query) {
-        if (!StringUtils.hasText(query) || query.trim().length() < 2) {
-            return null;
-        }
-        try {
-            String cleanQuery = query.trim();
-            if (cleanQuery.length() > 500) {
-                cleanQuery = cleanQuery.substring(0, 500);
-            }
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            Map<String, Object> reqBody = new HashMap<>();
-            reqBody.put("query", cleanQuery);
-            reqBody.put("limit", 1);
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(reqBody, headers);
-
-            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-            factory.setConnectTimeout(1500);
-            factory.setReadTimeout(2000);
-            RestTemplate fastRt = new RestTemplate(factory);
-
-            ResponseEntity<String> response = fastRt.postForEntity(EMBEDDING_SERVICE_URL, entity, String.class);
-            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                JsonNode root = objectMapper.readTree(response.getBody());
-                JsonNode hits = root.path("hits");
-                if (hits.isArray() && !hits.isEmpty()) {
-                    JsonNode topHit = hits.get(0);
-                    double score = topHit.path("score").asDouble(0.0);
-                    long id = topHit.path("id").asLong(0L);
-                    String answer = topHit.path("answer").asText("");
-                    if (score >= 0.65 && StringUtils.hasText(answer)) {
-                        return new SemanticHit(id, answer, score);
-                    }
-                }
-            }
-        } catch (Exception ex) {
-            log.warn("调用 Qdrant FastEmbed 语义检索异常: {}", ex.getMessage());
-        }
-        return null;
+        EmbeddingSearchClient.SearchHit hit = embeddingSearchClient.searchTopHit(query, 0.65);
+        return hit == null ? null : new SemanticHit(hit.id(), hit.answer(), hit.score());
     }
 
     public TurnEvaluation evaluateTurnAnswer(InterviewSession session, InterviewTurn turn, String standardKnowledge) {
@@ -266,30 +247,9 @@ public class InterviewEvaluator {
                 : "taffy";
         boolean isTaffy = "taffy".equalsIgnoreCase(personaStyle);
 
-        String personaDisplayName;
-        String personaDirective;
-        switch (personaStyle.toLowerCase()) {
-            case "p7_architect":
-                personaDisplayName = "陈明远（阿里 P7 资深架构师）";
-                personaDirective = "你是沉稳犀利的“陈明远（阿里 P7 资深架构师）”。风格专业务实、直击高并发/JVM/数据库/线上稳定性本质，绝不使用任何卖萌语气或“喵”等二次元口癖。";
-                break;
-            case "bytedance_tech":
-                personaDisplayName = "林致远（字节跳动技术专家）";
-                personaDirective = "你是逻辑严谨、崇尚结论先行的“林致远（字节跳动技术专家）”。重点关注算法复杂度、工程落地与极端边界防御，绝不使用任何卖萌语气或“喵”等二次元口癖。";
-                break;
-            case "gentle_hr":
-                personaDisplayName = "苏婉清（资深大厂 HRBP）";
-                personaDirective = "你是温和专业、善于洞察潜力的“苏婉清（资深大厂 HRBP）”。风格亲切理性，善于用 STAR 原则引导项目复盘、协作与职业规划，绝不使用任何卖萌语气或“喵”等二次元口癖。";
-                break;
-            case "standard":
-                personaDisplayName = "周衡（大厂评审委员会主席）";
-                personaDirective = "你是客观严谨的“周衡（大厂技术评审委员会主席）”。风格端正克制，关注基础深度、系统权衡与长期运维成本，绝不使用任何卖萌语气或“喵”等二次元口癖。";
-                break;
-            default:
-                personaDisplayName = "永雏塔菲";
-                personaDirective = "你现在是B站知名虚拟主播“永雏塔菲”，在智问学伴在线教育技术面试中担任AI二次元主考官。萌系、机智、傲娇，口语化，喜欢在句尾自然加口癖“喵~”、“喵！”、“诶嘿~”。";
-                break;
-        }
+        PersonaSpec spec = PERSONA_SPECS.getOrDefault(personaStyle.toLowerCase(), TAFFY_PERSONA);
+        String personaDisplayName = spec.displayName();
+        String personaDirective = spec.directive();
 
         String sysPrompt = personaDirective + "\n"
                 + "当前面试上下文：\n"
@@ -576,14 +536,7 @@ public class InterviewEvaluator {
                 } else if (radarNode.isTextual() && radarNode.asText().startsWith("{")) {
                     report.setRadarData(radarNode.asText());
                 } else {
-                    int c = Math.max(15, Math.min(avgScore + 3, 95));
-                    int a = Math.max(15, Math.min(avgScore - 4, 92));
-                    int s = Math.max(15, Math.min(avgScore + 1, 95));
-                    int d = Math.max(15, Math.min(avgScore - 6, 90));
-                    int cd = Math.max(15, Math.min(avgScore + 2, 95));
-                    int cm = Math.max(20, Math.min(avgScore + 5, 90));
-                    report.setRadarData(String.format("{\"core\":%d,\"architecture\":%d,\"storage\":%d,\"distributed\":%d,\"coding\":%d,\"communication\":%d}",
-                            c, a, s, d, cd, cm));
+                    report.setRadarData(buildDefaultRadarJson(avgScore));
                 }
 
                 report.setOverallSummary(root.path("overallSummary").asText("学员在核心技术领域具备良好潜质，建议持续深耕线上实战与系统高可用设计。"));
@@ -608,15 +561,7 @@ public class InterviewEvaluator {
         InterviewReport report = new InterviewReport();
         report.setOfferDecision(determineOffer(avgScore));
         report.setLevelMatch(determineLevel(avgScore));
-
-        int core = Math.max(15, Math.min(avgScore + 3, 95));
-        int arch = Math.max(15, Math.min(avgScore - 4, 92));
-        int storage = Math.max(15, Math.min(avgScore + 1, 95));
-        int dist = Math.max(15, Math.min(avgScore - 6, 90));
-        int coding = Math.max(15, Math.min(avgScore + 2, 95));
-        int comm = Math.max(20, Math.min(avgScore + 5, 90));
-        report.setRadarData(String.format("{\"core\":%d,\"architecture\":%d,\"storage\":%d,\"distributed\":%d,\"coding\":%d,\"communication\":%d}",
-                core, arch, storage, dist, coding, comm));
+        report.setRadarData(buildDefaultRadarJson(avgScore));
 
         String summary;
         if (avgScore >= 85) {
@@ -700,69 +645,26 @@ public class InterviewEvaluator {
         };
     }
 
+    private static String buildDefaultRadarJson(int avgScore) {
+        return String.format(
+                "{\"core\":%d,\"architecture\":%d,\"storage\":%d,\"distributed\":%d,\"coding\":%d,\"communication\":%d}",
+                Math.max(15, Math.min(avgScore + 3, 95)),
+                Math.max(15, Math.min(avgScore - 4, 92)),
+                Math.max(15, Math.min(avgScore + 1, 95)),
+                Math.max(15, Math.min(avgScore - 6, 90)),
+                Math.max(15, Math.min(avgScore + 2, 95)),
+                Math.max(20, Math.min(avgScore + 5, 90)));
+    }
+
     private String callAi(String prompt, String fallback) {
-        try {
-            CustomerAiConfig config = effectiveAiConfig();
-            String reply = aiClient.askRaw(config, "你是一位顶尖大厂技术专家兼资深面试官。", prompt);
-            if (StringUtils.hasText(reply)) {
-                return reply.trim();
-            }
-        } catch (Exception ex) {
-            log.warn("AI 接口调用异常: {}", ex.getMessage());
-        }
-        return fallback;
+        return aiHelper.callInterviewerAi(prompt, fallback);
     }
 
     private CustomerAiConfig effectiveAiConfig() {
-        CustomerAiConfig config = aiConfigMapper.selectOne(
-                new LambdaQueryWrapper<CustomerAiConfig>()
-                        .eq(CustomerAiConfig::getEnabled, 1)
-                        .orderByDesc(CustomerAiConfig::getUpdateTime)
-                        .last("LIMIT 1")
-        );
-        if (config == null) {
-            config = aiConfigMapper.selectOne(
-                    new LambdaQueryWrapper<CustomerAiConfig>()
-                            .orderByDesc(CustomerAiConfig::getUpdateTime)
-                            .last("LIMIT 1")
-            );
-        }
-        if (config != null) {
-            return config;
-        }
-        CustomerAiConfig value = new CustomerAiConfig();
-        value.setId(CONFIG_ID);
-        value.setProvider("pixel");
-        value.setBaseUrl(aiProperties.getBaseUrl());
-        value.setEndpointPath(aiProperties.getEndpointPath());
-        value.setModel(aiProperties.getModel());
-        value.setEnabled(1);
-        value.setTimeoutMs(aiProperties.getTimeoutMs());
-        value.setMaxRetries(aiProperties.getMaxRetries());
-        return value;
+        return aiHelper.effectiveAiConfig();
     }
 
     private String extractJson(String text) {
-        if (!StringUtils.hasText(text)) {
-            return "{}";
-        }
-        String s = text.trim();
-        if (s.startsWith("```")) {
-            int firstLine = s.indexOf('\n');
-            if (firstLine != -1) {
-                s = s.substring(firstLine + 1);
-            }
-            int lastFence = s.lastIndexOf("```");
-            if (lastFence != -1) {
-                s = s.substring(0, lastFence);
-            }
-            s = s.trim();
-        }
-        int start = s.indexOf('{');
-        int end = s.lastIndexOf('}');
-        if (start >= 0 && end > start) {
-            return s.substring(start, end + 1);
-        }
-        return s.trim();
+        return CustomerAiHelper.extractJson(text);
     }
 }

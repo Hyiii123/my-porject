@@ -424,11 +424,6 @@ public class InterviewController extends BaseController {
     }
 
     private TableDataInfo page(IPage<InterviewSession> page) {
-        TableDataInfo result = new TableDataInfo();
-        result.setCode(com.zhiwen.common.core.constant.HttpStatus.SUCCESS);
-        result.setMsg("查询成功");
-        result.setRows(page.getRecords());
-        result.setTotal(page.getTotal());
-        return result;
+        return getDataTable(page);
     }
 }

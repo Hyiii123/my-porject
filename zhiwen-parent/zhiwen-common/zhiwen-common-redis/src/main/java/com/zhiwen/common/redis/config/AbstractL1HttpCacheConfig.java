@@ -1,0 +1,165 @@
+package com.zhiwen.common.redis.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.MethodParameter;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConverter;
+import org.springframework.http.server.ServerHttpRequest;
+import org.springframework.http.server.ServerHttpResponse;
+import org.springframework.http.server.ServletServerHttpRequest;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
+
+/**
+ * 全局 HTTP 读请求 L1 本地缓存抽象模板 (Template Method Pattern)
+ * <p>统一封装 Caffeine L1 缓存拦截器（HIT-L1 短路返回 + 写操作 2xx 自动全量失效）
+ * 及 ResponseBodyAdvice 回填逻辑；各微服务只需覆写 {@link #resolveCacheKey(HttpServletRequest)} 声明缓存隔离策略。</p>
+ */
+public abstract class AbstractL1HttpCacheConfig implements WebMvcConfigurer {
+
+    protected final Cache<String, String> l1Cache;
+
+    protected AbstractL1HttpCacheConfig() {
+        this(2000, 15);
+    }
+
+    protected AbstractL1HttpCacheConfig(long maximumSize, long expireSeconds) {
+        this.l1Cache = Caffeine.newBuilder()
+                .maximumSize(maximumSize)
+                .expireAfterWrite(expireSeconds, TimeUnit.SECONDS)
+                .build();
+    }
+
+    public Cache<String, String> getL1Cache() {
+        return l1Cache;
+    }
+
+    /**
+     * 子类定制缓存键策略：返回 null 表示跳过 L1 缓存
+     */
+    protected abstract String resolveCacheKey(HttpServletRequest request);
+
+    /**
+     * 工具方法：构造基础 URI + Query 缓存键（非 GET 请求直接返回 null）
+     */
+    protected static String baseGetKey(HttpServletRequest request) {
+        if (!"GET".equalsIgnoreCase(request.getMethod())) {
+            return null;
+        }
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return null;
+        }
+        String query = request.getQueryString();
+        return uri + (query != null ? "?" + query : "");
+    }
+
+    /**
+     * 工具方法：为包含用户私有状态的接口追加用户隔离后缀
+     *
+     * @param requireIdentity 为 true 时若无 user_id 与 Authorization 则返回 null（禁止匿名共享私有接口）
+     */
+    protected static String appendUserKey(String key, HttpServletRequest request,
+                                          int authSuffixLen, boolean requireIdentity) {
+        String uid = request.getHeader("user_id");
+        String auth = request.getHeader("Authorization");
+        if (uid != null && !uid.isBlank()) {
+            return key + ":u=" + uid;
+        }
+        if (auth != null && !auth.isBlank()) {
+            return key + ":auth=" + (auth.length() > authSuffixLen
+                    ? auth.substring(auth.length() - authSuffixLen)
+                    : auth);
+        }
+        return requireIdentity ? null : key;
+    }
+
+    /**
+     * 子类可覆写：判断写操作完成后是否需要失效 L1 缓存（默认跳过只读型 POST 推演/校验/流接口）
+     */
+    protected boolean shouldInvalidateOnWrite(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return true;
+        }
+        return !uri.contains("/stream/")
+                && !uri.contains("/recommend")
+                && !uri.contains("/validate-dag")
+                && !uri.contains("/evaluate");
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+                String key = resolveCacheKey(request);
+                if (key != null) {
+                    String cached = l1Cache.getIfPresent(key);
+                    if (cached != null) {
+                        response.setContentType("application/json;charset=UTF-8");
+                        response.setHeader("X-Cache", "HIT-L1");
+                        response.getWriter().write(cached);
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
+                String method = request.getMethod();
+                if ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method)) {
+                    if (response.getStatus() >= 200 && response.getStatus() < 300 && shouldInvalidateOnWrite(request)) {
+                        l1Cache.invalidateAll();
+                    }
+                }
+            }
+        }).addPathPatterns("/**");
+    }
+
+    /**
+     * 可复用响应体回填 Advice 基类，各服务子配置仅需 1 行 @ControllerAdvice 子类绑定即可生效
+     */
+    public abstract static class AbstractL1HttpCacheAdvice implements ResponseBodyAdvice<Object> {
+
+        private final AbstractL1HttpCacheConfig owner;
+
+        @Autowired
+        private ObjectMapper objectMapper;
+
+        protected AbstractL1HttpCacheAdvice(AbstractL1HttpCacheConfig owner) {
+            this.owner = owner;
+        }
+
+        @Override
+        public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
+            return true;
+        }
+
+        @Override
+        public Object beforeBodyWrite(Object body, MethodParameter returnType, MediaType selectedContentType,
+                                      Class<? extends HttpMessageConverter<?>> selectedConverterType,
+                                      ServerHttpRequest request, ServerHttpResponse response) {
+            if (body != null && request instanceof ServletServerHttpRequest servletReq) {
+                String key = owner.resolveCacheKey(servletReq.getServletRequest());
+                if (key != null) {
+                    try {
+                        String json = (body instanceof String str) ? str : objectMapper.writeValueAsString(body);
+                        owner.l1Cache.put(key, json);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            return body;
+        }
+    }
+}

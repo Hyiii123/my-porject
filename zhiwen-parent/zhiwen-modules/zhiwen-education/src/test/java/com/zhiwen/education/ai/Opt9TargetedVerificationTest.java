@@ -10,7 +10,13 @@ import com.zhiwen.education.ai.tools.sandbox.CodeExecutionRequest;
 import com.zhiwen.education.ai.tools.sandbox.CodeExecutionResult;
 import com.zhiwen.education.ai.tools.sandbox.JavaSandboxRunner;
 import com.zhiwen.education.controller.EducationPortalController;
-import com.zhiwen.education.service.IEducationService;
+import com.zhiwen.education.service.IEduCategoryService;
+import com.zhiwen.education.service.IEduCourseService;
+import com.zhiwen.education.service.IEduDashboardService;
+import com.zhiwen.education.service.IEduExamService;
+import com.zhiwen.education.service.IEduInteractionService;
+import com.zhiwen.education.service.IEduLearningService;
+import com.zhiwen.education.service.IEduRecommendService;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -98,8 +104,14 @@ class Opt9TargetedVerificationTest {
     @Test
     @SuppressWarnings("unchecked")
     void testKahnDagValidatorValidAndCyclicGraphs() {
-        IEducationService eduMock = mock(IEducationService.class);
-        EducationPortalController controller = new EducationPortalController(eduMock);
+        EducationPortalController controller = new EducationPortalController(
+                mock(IEduCategoryService.class),
+                mock(IEduCourseService.class),
+                mock(IEduRecommendService.class),
+                mock(IEduLearningService.class),
+                mock(IEduInteractionService.class),
+                mock(IEduExamService.class),
+                mock(IEduDashboardService.class));
 
         // 1. 合法 DAG：A -> B -> C
         Map<String, Object> validBody = Map.of(

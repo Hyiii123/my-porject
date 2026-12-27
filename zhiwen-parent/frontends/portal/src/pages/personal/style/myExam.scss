@@ -1,82 +1,96 @@
 
-// 我的考试 - 列表
+// 我的考试 - 列表（宣纸柔白 × 深松石青）
 .myExamWrapper{
     .el-table, .el-table thead{
-        color: var(--color-font1);
+        color: var(--ink, #1D232A);
     }
 }
 // 我的考试 - 详情
 .myExamDetails{
-    background-color: #fff;
-    padding: 30px;
+    background-color: var(--surface, #FCFCFA);
+    border: 1px solid #E2DFD6;
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 26px 28px;
     .examHeadle{
         .tit{
-            font-weight: 600;
-            font-size: 20px; 
-            margin-bottom: 20px;
+            font-weight: 700;
+            font-size: 19px;
+            color: var(--ink, #1D232A);
+            margin-bottom: 18px;
         }
         .table{
-            border-top: 1px solid #EEEEEE;
-            border-left: 1px solid #EEEEEE;
+            border-top: 1px solid #E5E2D9;
+            border-left: 1px solid #E5E2D9;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #F8F7F3;
             .td{
                 font-size: 14px;
-                padding:20px;
-                border-right: 1px solid #EEEEEE;
-                border-bottom: 1px solid #EEEEEE;
+                color: var(--ink, #1D232A);
+                padding: 16px 20px;
+                border-right: 1px solid #E5E2D9;
+                border-bottom: 1px solid #E5E2D9;
             }
         }
     }
     .answerCardTitle{
         font-weight: 600;
-        font-size: 16px;
-        margin: 30px 0 20px 0;
+        font-size: 15.5px;
+        color: var(--ink, #1D232A);
+        margin: 26px 0 16px 0;
     }
     .answerCards{
-        margin-bottom: 30px;
+        margin-bottom: 26px;
         span{
             display: inline-block;
-            width: 22px;
-            line-height: 22px;
+            width: 26px;
+            line-height: 26px;
             text-align: center;
-            color: #fff;
-            font-size: 14px;
-            background: #A0A9B2;
-            border-radius: 2px;
+            color: #FCFCFA;
+            font-size: 13px;
+            font-weight: 600;
+            background: #9AA2AC;
+            border-radius: 6px;
             margin-right: 10px;
             margin-bottom: 10px;
         }
         .right{
-            background: #26BA9B;
+            background: #2E7D5B;
         }
         .wrong{
-            background: #FF4C4C;
+            background: #B4413C;
         }
     }
     .examCont{
         .item{
-            margin-bottom: 47px;
+            margin-bottom: 36px;
+            padding-bottom: 24px;
+            border-bottom: 1px dashed #E5E2D9;
         }
         .examTitle{
             display: flex;
-            line-height: '32';
-            margin:20px 0 10px 0;
+            align-items: center;
+            margin: 16px 0 12px 0;
             img{
-                width: 32px;
-                height: 32px;
-                margin-right: 25px;
+                width: 28px;
+                height: 28px;
+                margin-right: 18px;
             }
             .quest{
-                line-height: 32px;
-                font-size: 22px;
-                
+                line-height: 30px;
+                font-size: 18px;
+                font-weight: 600;
+                color: var(--ink, #1D232A);
             }
         }
         .answer{
-            line-height: 34px;
-            padding-left: 80px;
-            margin-bottom: 10px;
+            line-height: 32px;
+            padding-left: 64px;
+            margin-bottom: 12px;
+            color: var(--ink, #1D232A);
             li{
-                list-style-type:upper-alpha;
+                list-style-type: upper-alpha;
                 span{
                     p,  div, li {
                         display: inline-block;
@@ -85,16 +99,19 @@
             }
         }
         .analysis{
-            margin-left: 60px;
-            font-size: 14px;
-            border-radius: 4px;
-            background: #F5F6F9;
-            padding: 20px 20px 30px 20px;
+            margin-left: 46px;
+            font-size: 13.5px;
+            border-radius: 12px;
+            background: #F4F3EF;
+            border: 1px solid #E5E2D9;
+            color: var(--ink-muted, #5B6470);
+            padding: 18px 20px;
             .col{
-                margin-right: 40px;
+                margin-right: 36px;
             }
             .rt{
-                color: #26BA9B;
+                color: #2E7D5B;
+                font-weight: 600;
             }
             .fx:last-child{
                 margin-bottom: 0;

@@ -3,7 +3,9 @@ package com.zhiwen.education.controller;
 import com.zhiwen.common.core.web.controller.BaseController;
 import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.common.security.annotation.InnerAuth;
-import com.zhiwen.education.service.IEducationService;
+import com.zhiwen.education.service.IEduCourseService;
+import com.zhiwen.education.service.IEduLearningService;
+import com.zhiwen.education.service.IEduRecommendService;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,28 +20,35 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/internal")
 public class EducationInternalController extends BaseController {
-    private final IEducationService educationService;
 
-    public EducationInternalController(IEducationService educationService) {
-        this.educationService = educationService;
+    private final IEduCourseService courseService;
+    private final IEduRecommendService recommendService;
+    private final IEduLearningService learningService;
+
+    public EducationInternalController(IEduCourseService courseService,
+                                       IEduRecommendService recommendService,
+                                       IEduLearningService learningService) {
+        this.courseService = courseService;
+        this.recommendService = recommendService;
+        this.learningService = learningService;
     }
 
     @InnerAuth
     @GetMapping("/teachers/by-user/{userId}")
     public AjaxResult teacherByUser(@PathVariable Long userId) {
-        return success(educationService.teacherProfile(userId));
+        return success(courseService.teacherProfile(userId));
     }
 
     @InnerAuth
     @PostMapping("/teachers/profile")
     public AjaxResult saveTeacher(@RequestBody Map<String, Object> profile) {
-        return success(educationService.saveTeacherProfile(profile));
+        return success(courseService.saveTeacherProfile(profile));
     }
 
     @InnerAuth
     @DeleteMapping("/teachers/by-user/{userId}")
     public AjaxResult deleteTeacher(@PathVariable Long userId) {
-        educationService.deleteTeacherProfile(userId);
+        courseService.deleteTeacherProfile(userId);
         return success();
     }
 
@@ -51,7 +60,7 @@ public class EducationInternalController extends BaseController {
             @RequestParam(value = "targetRole", required = false) String targetRole,
             @RequestParam(value = "limit", required = false, defaultValue = "4") Integer limit,
             @RequestParam(value = "difficulty", required = false) Integer difficulty) {
-        return success(educationService.orchestrateAgentRecommend(userId, targetRole, limit, difficulty));
+        return success(recommendService.orchestrateAgentRecommend(userId, targetRole, limit, difficulty));
     }
 
     /** 供 Zhiwen-MQ / 内部微服务调用：为指定用户开通课程学习权限 (受 @InnerAuth 保护) */
@@ -61,9 +70,9 @@ public class EducationInternalController extends BaseController {
             @PathVariable Long courseId,
             @RequestParam(value = "userId", required = false) Long userId) {
         if (userId != null) {
-            return success(educationService.enrollCourseForUser(userId, courseId));
+            return success(learningService.enrollCourseForUser(userId, courseId));
         }
-        return success(educationService.enrollCourse(courseId));
+        return success(learningService.enrollCourse(courseId));
     }
 
     /** 供 Zhiwen-MQ / 内部微服务调用：为指定用户撤销课程学习权限与学情 (受 @InnerAuth 保护) */
@@ -73,8 +82,8 @@ public class EducationInternalController extends BaseController {
             @PathVariable Long courseId,
             @RequestParam(value = "userId", required = false) Long userId) {
         if (userId != null) {
-            return success(educationService.revokeCourseForUser(userId, courseId));
+            return success(learningService.revokeCourseForUser(userId, courseId));
         }
-        return success(educationService.revokeCourse(courseId));
+        return success(learningService.revokeCourse(courseId));
     }
 }

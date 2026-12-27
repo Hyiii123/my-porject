@@ -76,7 +76,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="课程信息" min-width="180" show-overflow-tooltip>
+        <el-table-column label="课程信息" min-width="200" header-align="center" align="center">
           <template #default="{ row }">
             <div class="course-info">
               <img :src="row.courseCover || defaultCover" class="course-cover" @error="handleImgError($event, row)" />
@@ -123,7 +123,7 @@
             <span class="tabular-nums" style="color: #5B6470; font-size: 12.5px;">{{ formatDateTime(row.createTime) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="150" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleView(row)">详情</el-button>
             <el-button v-if="row.status === 'paid'" type="warning" link @click="handleRefund(row)">退款</el-button>
@@ -146,7 +146,7 @@
     </el-card>
 
     <!-- 订单详情弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="detailDialogVisible"
       title="订单详情"
       width="700px"
@@ -223,7 +223,7 @@
     </el-dialog>
 
     <!-- 退款弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="refundDialogVisible"
       title="确认退款"
       width="500px"
@@ -507,12 +507,14 @@ onMounted(() => {
 .course-info {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
 .course-cover {
   width: 40px;
   height: 22px;
+  flex-shrink: 0;
   border-radius: 4px;
   object-fit: cover;
 }

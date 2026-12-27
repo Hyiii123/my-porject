@@ -80,7 +80,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="180" />
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="操作" width="270" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleView(row)">查看</el-button>
             <el-button type="primary" link @click="handleEdit(row)">编辑</el-button>
@@ -102,7 +102,7 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="620px" destroy-on-close>
+    <el-dialog append-to-body v-model="dialogVisible" :title="dialogTitle" width="620px" destroy-on-close>
       <el-form ref="formRef" :model="formData" :rules="formRules" label-width="92px">
         <el-form-item label="登录账号" prop="username">
           <el-input v-model="formData.username" :disabled="Boolean(formData.id)" placeholder="请输入登录账号" />
@@ -143,7 +143,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" title="用户详情" width="560px">
+    <el-dialog append-to-body v-model="detailVisible" title="用户详情" width="560px">
       <div v-if="currentUser" class="user-detail">
         <div class="detail-header">
           <img class="detail-avatar" :src="currentUser.avatar || defaultAvatar" alt="" />

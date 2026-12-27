@@ -66,16 +66,26 @@
       </div>
     </div>
 
-    <!-- 全局 Command Palette 快捷弹窗 -->
-    <el-dialog v-model="commandDialogVisible" title="全局指令导航 (Command Palette)" width="540px" top="18vh" destroy-on-close :show-close="true">
+    <!-- 全局 Command Palette 快捷弹窗（append-to-body 避免被 header 的 backdrop-filter 裁剪） -->
+    <el-dialog
+      v-model="commandDialogVisible"
+      append-to-body
+      title="全局指令导航 (Command Palette)"
+      width="540px"
+      top="14vh"
+      destroy-on-close
+      :show-close="true"
+      @opened="focusCommandInput"
+    >
       <div class="command-dialog-body">
         <el-input
+          ref="commandInputRef"
           v-model="commandSearch"
           placeholder="输入页面、功能关键词（如：课程、订单、教师、题库）"
           prefix-icon="Search"
           clearable
           size="large"
-          autofocus
+          @keydown.enter.prevent="jumpToFirst"
         />
         <div class="command-list">
           <div
@@ -93,6 +103,7 @@
             </div>
             <span class="jump-hint">跳转 ↵</span>
           </div>
+          <div v-if="!filteredNavs.length" class="command-empty">未匹配到相关页面</div>
         </div>
       </div>
     </el-dialog>
@@ -100,7 +111,7 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref, computed, watchEffect } from "vue";
+import { onMounted, onUnmounted, ref, computed, watchEffect, nextTick } from "vue";
 import defaultImage from "@/assets/icon.jpeg";
 import { useUserStore } from "@/store";
 import router from "@/router";
@@ -114,19 +125,27 @@ const route = useRoute();
 
 const commandDialogVisible = ref(false);
 const commandSearch = ref("");
+const commandInputRef = ref(null);
 
 const allNavs = [
   { title: "工作台协同大盘", desc: "总览访问趋势、今日营收与实时指标", path: "/main/index", icon: "📊" },
   { title: "课程管理", desc: "查看全站课程、价格上架与课时编排", path: "/curriculum/index", icon: "📚" },
-  { title: "教师管理", desc: "教师账号、10分制教学评分与资质管理", path: "/user/teacher", icon: "👨‍🏫" },
-  { title: "订单与交易管理", desc: "订单流水、支付渠道与退款审批", path: "/order/index", icon: "💳" },
-  { title: "退款审批管理", desc: "处理学员退款申请与原路逆向退款", path: "/order/refund", icon: "🔄" },
-  { title: "课程分类设置", desc: "IT研发八大核心技术分类与权重", path: "/curriculum/type", icon: "🏷️" },
+  { title: "课程分类设置", desc: "IT研发核心技术分类与权重", path: "/curriculum/type", icon: "🏷️" },
   { title: "媒资视频管理", desc: "高清课时视频库与1080P资源池", path: "/curriculum/media", icon: "🎬" },
   { title: "题目与题库管理", desc: "各领域专项题目与测评题库", path: "/title/index", icon: "📝" },
   { title: "互动问答社区", desc: "学员答疑交流与高质量题解管理", path: "/interactive/index", icon: "💬" },
+  { title: "笔记管理", desc: "审核和维护学习者课程笔记", path: "/interactive/note", icon: "📒" },
   { title: "营销中心 (优惠券)", desc: "优惠券发行、满减面额与核销追踪", path: "/marketing/index", icon: "🎟️" },
-  { title: "学员用户管理", desc: "全站学员账号状态与认证管理", path: "/user/index", icon: "👥" }
+  { title: "订单与交易管理", desc: "订单流水、支付渠道与退款审批", path: "/order/index", icon: "💳" },
+  { title: "退款审批管理", desc: "处理学员退款申请与原路逆向退款", path: "/order/refund", icon: "🔄" },
+  { title: "学员用户管理", desc: "全站学员账号状态与认证管理", path: "/user/index", icon: "👥" },
+  { title: "教师管理", desc: "教师账号、10分制教学评分与资质管理", path: "/user/teacher", icon: "👨‍🏫" },
+  { title: "后台用户管理", desc: "管理员与运营人员账号管理", path: "/user/users", icon: "🛡️" },
+  { title: "AI客服工作台", desc: "知识库、FAQ 与客服会话记录", path: "/customer-service/index", icon: "🤖" },
+  { title: "面试运营台", desc: "面经库、模拟面试与编程题运营", path: "/interview-ops/index", icon: "🎯" },
+  { title: "班级与督学", desc: "机构组织、班级进度与督学提醒", path: "/institution/index", icon: "🏫" },
+  { title: "审核与风控", desc: "内容审核、评价管理与敏感词配置", path: "/governance/index", icon: "⚖️" },
+  { title: "BI 与财务", desc: "营收分析、发票开具与讲师结算", path: "/commerce-bi/index", icon: "💹" }
 ];
 
 const filteredNavs = computed(() => {
@@ -134,6 +153,10 @@ const filteredNavs = computed(() => {
   const kw = commandSearch.value.trim().toLowerCase();
   return allNavs.filter(item => item.title.toLowerCase().includes(kw) || item.desc.toLowerCase().includes(kw));
 });
+
+const focusCommandInput = () => {
+  nextTick(() => commandInputRef.value?.focus?.());
+};
 
 const openCommandPalette = () => {
   commandSearch.value = "";
@@ -143,6 +166,12 @@ const openCommandPalette = () => {
 const jumpTo = (path) => {
   commandDialogVisible.value = false;
   router.push(path);
+};
+
+const jumpToFirst = () => {
+  if (filteredNavs.value.length > 0) {
+    jumpTo(filteredNavs.value[0].path);
+  }
 };
 
 // 全局快捷键监听 Ctrl+K / Cmd+K
@@ -374,6 +403,13 @@ header {
         color: #6C7582;
         font-weight: 500;
       }
+    }
+
+    .command-empty {
+      padding: 28px 0;
+      text-align: center;
+      font-size: 13px;
+      color: var(--ink-muted, #6C7582);
     }
   }
 }

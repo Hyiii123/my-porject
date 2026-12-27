@@ -1,11 +1,22 @@
 <!-- 个人中心 - 左侧导航  -->
 <template>
-  <div class="LeftNav">
-    <router-link class="fx-sb font-bt2" :class="{'active': activeClass(item)}" v-for="item in personalRoute" :key="item.name || item.path" :to="item.path">
-      {{item.meta.title}}<i class="iconfont" v-html="item.meta.icon"></i>
-    </router-link>
-    <a  class="fx-sb font-bt2" @click="logout">退出<i class="iconfont">&#xe60c;</i></a>
-  </div>
+  <aside class="LeftNav">
+    <div class="nav-brand-cap">
+      <span class="cap-dot"></span>
+      <span class="cap-text">个人中心</span>
+    </div>
+    <div class="nav-links">
+      <router-link class="nav-link fx-sb" :class="{'active': activeClass(item)}" v-for="item in personalRoute" :key="item.name || item.path" :to="item.path">
+        <span class="nav-label">{{item.meta.title}}</span>
+        <i class="iconfont" v-html="item.meta.icon"></i>
+      </router-link>
+    </div>
+    <div class="nav-divider"></div>
+    <a class="nav-link nav-logout fx-sb" @click="logout">
+      <span class="nav-label">退出登录</span>
+      <i class="iconfont">&#xe60c;</i>
+    </a>
+  </aside>
 </template>
 <script setup>
 import { onMounted, ref, watchEffect, computed } from 'vue'
@@ -63,26 +74,104 @@ const logout = () => {
 </script>
 <style lang="scss" scoped>
 .LeftNav{
-  width: 190px;
-  min-width: 190px;
+  width: 196px;
+  min-width: 196px;
   flex-shrink: 0;
-  height:fit-content;
-  background: #FFFFFF;
-  border-radius: 8px;
+  height: fit-content;
+  background: var(--surface, #FCFCFA);
+  border: 1px solid #E2DFD6;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 14px 10px 10px;
   margin-right: 20px;
-  a{
-    width: 100%;
-    white-space: nowrap;
-    padding: 13px 15px 13px 20px;
-    border-bottom: 1px solid #EEEEEE;
-    font-size: 14px;
-    line-height: 32px;
-    i{
-      font-size: 30px;
+
+  .nav-brand-cap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 12px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid #EAE7DF;
+
+    .cap-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent, #245B63);
+      box-shadow: 0 0 0 3px rgba(36, 91, 99, 0.14);
+    }
+
+    .cap-text {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted, #5B6470);
     }
   }
-  .active{
-    color: var(--color-main);
+
+  .nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .nav-link {
+    width: 100%;
+    white-space: nowrap;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 22px;
+    color: var(--ink-muted, #5B6470);
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+
+    i {
+      font-size: 18px;
+      opacity: 0.72;
+      transition: opacity 0.18s ease, color 0.18s ease;
+    }
+
+    &:hover {
+      background: var(--bg, #F4F3EF);
+      color: var(--ink, #1D232A);
+      i {
+        opacity: 1;
+        color: var(--accent, #245B63);
+      }
+    }
+  }
+
+  .active {
+    background: var(--accent-soft, rgba(36, 91, 99, 0.10));
+    border-color: rgba(36, 91, 99, 0.18);
+    color: var(--accent, #245B63);
+    font-weight: 600;
+
+    i {
+      opacity: 1;
+      color: var(--accent, #245B63);
+    }
+  }
+
+  .nav-divider {
+    height: 1px;
+    background: #EAE7DF;
+    margin: 10px 6px 8px;
+  }
+
+  .nav-logout {
+    color: var(--ink-soft, #6C7582);
+    &:hover {
+      background: rgba(180, 65, 60, 0.08);
+      color: #B4413C;
+      i {
+        color: #B4413C;
+      }
+    }
   }
 }
 </style>

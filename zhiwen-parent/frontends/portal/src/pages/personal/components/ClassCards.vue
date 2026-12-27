@@ -85,37 +85,48 @@ const planActive = (it, type) => {
   img{
     width: 236px;
     height: 132px;
-    border-radius: 8px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid #E2DFD6;
+    cursor: pointer;
+    transition: transform 0.22s ease, box-shadow 0.22s ease;
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(24, 28, 32, 0.10);
+    }
   }
   .info{
-    line-height: 30px;
-    font-size: 14px;
+    line-height: 28px;
+    font-size: 13.5px;
+    color: var(--ink, #1D232A);
     em{
       font-style: normal;
-      color: var(--color-main);
+      color: var(--accent, #245B63);
+      font-weight: 700;
     }
     span{
       display: inline-block;
-      color: var(--color-font3);
-      min-width: 85px;
+      color: var(--ink-muted, #5B6470);
+      min-width: 82px;
     }
     .tit{
-      font-size: 20px;
-      font-weight: 500;
-      line-height: 40px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink, #1D232A);
+      line-height: 32px;
+      margin-bottom: 6px;
     }
   }
   
   .btnCont{
     display: flex;
     flex-direction: column;
-    flex-wrap: wrap;
+    gap: 8px;
      .btn{
         width: 114px;
-        height: 40px;
+        height: 36px;
         display: flex;
         align-items: center;
-        margin: 10px 0;
       }
   }
   

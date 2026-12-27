@@ -1,7 +1,7 @@
 ﻿<!--回复弹层-->
 <template>
   <div class="dialogBox">
-    <el-dialog
+    <el-dialog append-to-body
       :model-value="dialogVisible"
       title="我来回复"
       :before-close="handleClose"

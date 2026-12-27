@@ -342,7 +342,7 @@ import { useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getInterviewExperienceStats, getInterviewExperienceList } from '@/api/interviewBank.js'
-import { getMasteryMap } from '@/api/studyMastery.js'
+import { useMasteryMap } from '@/composables/useMasteryMap.js'
 import MasteryTagBar from '@/components/MasteryTagBar.vue'
 
 const router = useRouter()
@@ -391,28 +391,13 @@ const loading = ref(false)
 
 const drawerVisible = ref(false)
 const activeItem = ref(null)
-const masteryMap = reactive({})
+const { masteryMap, loadMasteryForPage, onMasteryUpdated } = useMasteryMap('experience')
 
 const formatExpCategory = (item) => {
   if (!item) return ''
   const dirLabel = directionShortLabel(item.direction)
   const base = `${dirLabel}${item.subTrack ? ' · ' + item.subTrack : ''}`
   return item.company && item.company !== '未标注公司' ? `${item.company} · ${base}` : base
-}
-
-const loadMasteryForPage = async (rows) => {
-  const token = sessionStorage.getItem('token')
-  if (!token || !Array.isArray(rows) || !rows.length) return
-  try {
-    const res = await getMasteryMap('experience', rows.map(r => r.id))
-    if (res && res.code === 200 && res.data) {
-      Object.assign(masteryMap, res.data)
-    }
-  } catch (e) {}
-}
-
-const onMasteryUpdated = ({ targetId, record }) => {
-  masteryMap[String(targetId)] = record
 }
 
 const loadStats = async () => {

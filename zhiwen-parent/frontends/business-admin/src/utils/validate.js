@@ -1,104 +1,36 @@
-// 手机校验
-export function validatePhone (rule, value, callback) {
-  const reg = /^(13[0-9]|14[01456879]|15[0-35-9]|16[2567]|17[0-8]|18[0-9]|19[0-35-9])\d{8}$/
-  if (value === "" || value === undefined || value === null) {
-    if (rule.required) {
-      callback("教师手机号为空，请输入教师手机号")
-    } else {
-      callback()
-    }
-  } else {
-    if (!reg.test(value) && value !== "") {
-      callback("教师手机号格式错误，请重新输入")
-    } else {
-      callback()
-    }
-  }
-}
-// 用户手机校验
-export function validateuserPhone (rule, value, callback) {
-  const reg = /^(13[0-9]|14[01456879]|15[0-35-9]|16[2567]|17[0-8]|18[0-9]|19[0-35-9])\d{8}$/
-  if (value === "" || value === undefined || value === null) {
-    if (rule.required) {
-      callback("后台用户手机号为空，请输入后台用户手机号")
-    } else {
-      callback()
-    }
-  } else {
-    if (!reg.test(value) && value !== "") {
-      callback("后台用户手机号格式错误，请重新输入")
-    } else {
-      callback()
-    }
-  }
-}
-// 学生手机校验
-export function validatestudentsPhone (rule, value, callback) {
-  const reg = /^(13[0-9]|14[01456879]|15[0-35-9]|16[2567]|17[0-8]|18[0-9]|19[0-35-9])\d{8}$/
-  if (value === "" || value === undefined || value === null) {
-    if (rule.required) {
-      callback("学员手机号为空，请输入学员手机号")
-    } else {
-      callback()
-    }
-  } else {
-    if (!reg.test(value) && value !== "") {
-      callback("学员手机号格式错误，请重新输入")
-    } else {
-      callback()
-    }
-  }
-}
-// 只能输入中英文
-// 教师
-export const validateContacts = (rule, value, callback) => {
-  const reg = /[^\a-\z\A-\Z\u4E00-\u9FA5]$/g
-  if (value === "" || value === undefined || value == null) {
-    callback(new Error("教师名称为空，请输入教师名称"))
-  } else {
-    if (reg.test(value)) {
-      callback(new Error("教师名称格式错误，请输入中、英文"))
-    } else {
-      callback()
-    }
-  }
-}
-// 员工
-export const validatestaffs = (rule, value, callback) => {
-  const reg = /[^\a-\z\A-\Z\u4E00-\u9FA5]$/g
-  if (value === "" || value === undefined || value == null) {
-    callback(new Error("员工名称为空，请输入员工名称"))
-  } else {
-    if (reg.test(value)) {
-      callback(new Error("员工名称格式错误，请输入中、英文"))
-    } else {
-      callback()
-    }
-  }
-}
-// 学生
-export const validatestudents = (rule, value, callback) => {
-  const reg = /[^\a-\z\A-\Z\u4E00-\u9FA5]$/g
-  if (value === "" || value === undefined || value == null) {
-    callback(new Error("学员名称为空，请输入学员名称"))
+const PHONE_REG = /^(13[0-9]|14[01456879]|15[0-35-9]|16[2567]|17[0-8]|18[0-9]|19[0-35-9])\d{8}$/
+const CN_EN_REG = /[^\a-\z\A-\Z\u4E00-\u9FA5]$/g
+
+// 手机号校验器工厂 (Factory Pattern)
+const createPhoneValidator = (label) => (rule, value, callback) => {
+  if (value === '' || value === undefined || value === null) {
+    callback(rule.required ? `${label}为空，请输入${label}` : undefined)
+  } else if (!PHONE_REG.test(value)) {
+    callback(`${label}格式错误，请重新输入`)
   } else {
     callback()
   }
 }
-// 后台用户
-export const validateuser = (rule, value, callback) => {
-  const reg = /[^\a-\z\A-\Z\u4E00-\u9FA5]$/g
-  if (value === "" || value === undefined || value == null) {
-    callback(new Error("后台用户名称为空，请输入后台用户名称"))
+
+// 名称校验器工厂 (Factory Pattern)
+const createNameValidator = (label, checkFormat = true) => (_rule, value, callback) => {
+  if (value === '' || value === undefined || value == null) {
+    callback(new Error(`${label}为空，请输入${label}`))
+  } else if (checkFormat && CN_EN_REG.test(value)) {
+    callback(new Error(`${label}格式错误，请输入中、英文`))
   } else {
-    // if (reg.test(value)) {
-    //   callback(new Error("后台用户名称格式错误，请输入中文、英文"))
-    // } 
-    // else {
     callback()
-    // }
   }
 }
+
+export const validatePhone = createPhoneValidator('教师手机号')
+export const validateuserPhone = createPhoneValidator('后台用户手机号')
+export const validatestudentsPhone = createPhoneValidator('学员手机号')
+export const validateContacts = createNameValidator('教师名称', true)
+export const validatestaffs = createNameValidator('员工名称', true)
+export const validatestudents = createNameValidator('学员名称', true)
+export const validateuser = createNameValidator('后台用户名称', false)
+
 // 只能输入中、英文、数字
 export const validateContent = (rule, value, callback) => {
   const reg = /[^\a-\z\A-\Z0-9\u4E00-\u9FA5]$/g

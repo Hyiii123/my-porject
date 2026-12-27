@@ -1,5 +1,5 @@
 ﻿<template>
-  <el-dialog
+  <el-dialog append-to-body
     :model-value="dialogFormVisible"
     :before-close="handleClose"
     title="选择退款原因"

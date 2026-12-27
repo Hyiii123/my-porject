@@ -67,7 +67,6 @@ public class CustomerServiceImpl implements ICustomerService {
     private static final int MESSAGE_USER = 1;
     private static final int MESSAGE_AI = 2;
     private static final int MESSAGE_SYSTEM = 4;
-    private static final String EMBEDDING_SERVICE_URL = "http://zhiwen-embedding:8000/search";
 
     private final CustomerKnowledgeMapper knowledgeMapper;
     private final CustomerFaqMapper faqMapper;
@@ -85,6 +84,8 @@ public class CustomerServiceImpl implements ICustomerService {
     private final RemoteEducationService remoteEducationService;
     private final CustomerSecurityShield securityShield;
     private final CustomerActionCardAssembler cardAssembler;
+    private final com.zhiwen.customer.service.support.CustomerAiHelper aiHelper;
+    private final com.zhiwen.customer.service.support.EmbeddingSearchClient embeddingSearchClient;
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
@@ -106,6 +107,33 @@ public class CustomerServiceImpl implements ICustomerService {
             RemoteEducationService remoteEducationService,
             CustomerSecurityShield securityShield,
             CustomerActionCardAssembler cardAssembler) {
+        this(knowledgeMapper, faqMapper, sessionMapper, messageMapper, evaluationMapper,
+                aiConfigMapper, aiCallLogMapper, aiClient, aiProperties, sessionProperties,
+                redisService, objectMapper, restTemplate, remoteEducationService, securityShield, cardAssembler,
+                aiConfigMapper != null ? new com.zhiwen.customer.service.support.CustomerAiHelper(aiConfigMapper, aiClient, aiProperties) : null,
+                objectMapper != null ? new com.zhiwen.customer.service.support.EmbeddingSearchClient(objectMapper) : null);
+    }
+
+    @Autowired
+    public CustomerServiceImpl(
+            CustomerKnowledgeMapper knowledgeMapper,
+            CustomerFaqMapper faqMapper,
+            CustomerSessionMapper sessionMapper,
+            CustomerMessageMapper messageMapper,
+            CustomerEvaluationMapper evaluationMapper,
+            CustomerAiConfigMapper aiConfigMapper,
+            CustomerAiCallLogMapper aiCallLogMapper,
+            CustomerAiClient aiClient,
+            CustomerAiProperties aiProperties,
+            CustomerSessionProperties sessionProperties,
+            RedisService redisService,
+            ObjectMapper objectMapper,
+            RestTemplate restTemplate,
+            RemoteEducationService remoteEducationService,
+            CustomerSecurityShield securityShield,
+            CustomerActionCardAssembler cardAssembler,
+            com.zhiwen.customer.service.support.CustomerAiHelper aiHelper,
+            com.zhiwen.customer.service.support.EmbeddingSearchClient embeddingSearchClient) {
         this.knowledgeMapper = knowledgeMapper;
         this.faqMapper = faqMapper;
         this.sessionMapper = sessionMapper;
@@ -122,6 +150,8 @@ public class CustomerServiceImpl implements ICustomerService {
         this.remoteEducationService = remoteEducationService;
         this.securityShield = securityShield;
         this.cardAssembler = cardAssembler;
+        this.aiHelper = aiHelper;
+        this.embeddingSearchClient = embeddingSearchClient;
     }
 
     @Override
@@ -182,7 +212,7 @@ public class CustomerServiceImpl implements ICustomerService {
                 wrapper.ne(CustomerSession::getStatus, 4);
             }
         }
-        wrapper.orderByDesc(CustomerSession::getUpdatedAt);
+        wrapper.orderByDesc(CustomerSession::getUpdatedAt).orderByDesc(CustomerSession::getId);
         return sessionMapper.selectPage(page, wrapper);
     }
 
@@ -227,20 +257,34 @@ public class CustomerServiceImpl implements ICustomerService {
 
     @Override
     public CustomerChatResult sendMessage(Long sessionId, String content, String requestApiKey, String requestModel) {
+        return sendMessage(sessionId, content, requestApiKey, requestModel, null, null);
+    }
+
+    @Override
+    public CustomerChatResult sendMessage(Long sessionId, String content, String requestApiKey, String requestModel,
+                                          String imageUrl, String imageBase64) {
         CustomerSession session = getMySession(sessionId);
         if (SESSION_CLOSED == session.getStatus()) {
             throw new ServiceException("会话已结束，请新建会话后继续咨询");
         }
         String cleanContent = content == null ? "" : content.trim();
-        if (!StringUtils.hasText(cleanContent)) {
+        String safeImageUrl = sanitizeImageUrl(imageUrl);
+        String safeImageData = sanitizeImageBase64(imageBase64);
+        boolean hasImage = StringUtils.hasText(safeImageUrl) || StringUtils.hasText(safeImageData);
+        if (!StringUtils.hasText(cleanContent) && !hasImage) {
             throw new ServiceException("消息内容不能为空");
         }
         securityShield.enforceAskRateLimit(currentUserId());
 
+        String persistedUserContent = buildPersistedUserContent(cleanContent, safeImageUrl, hasImage);
+        String effectivePrompt = StringUtils.hasText(cleanContent)
+                ? cleanContent
+                : "请仔细识别并分析我上传的图片内容（如代码报错、题目、架构图、订单截图或界面问题），给出清晰实用的解答与操作建议。";
+
         List<CustomerMessage> history = listMessages(session.getId());
         LocalDateTime now = LocalDateTime.now();
         CustomerMessage userMessage = newMessage(session.getId(), MESSAGE_USER, currentUserId(), currentUserName(),
-                cleanContent, null, 0);
+                persistedUserContent, null, 0);
         userMessage.setCreateTime(now);
         messageMapper.insert(userMessage);
 
@@ -253,38 +297,51 @@ public class CustomerServiceImpl implements ICustomerService {
         String aiModelUsed = null;
         boolean fallback = false;
 
-        // 1. 优先尝试智能体自主操作意图识别与执行
-        String actionReply = cardAssembler.tryDispatchAgentAction(cleanContent, currentUserId(), currentUserName());
-        if (StringUtils.hasText(actionReply)) {
-            answer = actionReply;
-            isAgentDeliberation = true;
-            aiModelUsed = "agent-copilot-action";
-        }
+        // 1. 优先尝试智能体自主操作意图识别与执行（纯图文识图场景跳过机械卡片拦截，直通多模态大模型）
+        if (!hasImage) {
+            String actionReply = cardAssembler.tryDispatchAgentAction(cleanContent, currentUserId(), currentUserName());
+            if (StringUtils.hasText(actionReply)) {
+                answer = actionReply;
+                isAgentDeliberation = true;
+                aiModelUsed = "agent-copilot-action";
+            }
 
-        // 2. 尝试多智能体协同导学意图识别与跨微服务推演分发
-        if (!isAgentDeliberation && cardAssembler.isAgentDeliberationIntent(cleanContent)) {
-            String targetRole = cardAssembler.extractTargetRole(cleanContent);
-            Integer difficulty = cardAssembler.extractTargetDifficulty(cleanContent);
-            try {
-                AjaxResult agentRes = remoteEducationService.orchestrateAgentRecommend(currentUserId(), targetRole, 4, difficulty, SecurityConstants.INNER);
-                if (agentRes != null && agentRes.isSuccess() && agentRes.get("data") != null) {
-                    answer = cardAssembler.formatAgentDeliberationReply(targetRole, agentRes.get("data"));
-                    if (StringUtils.hasText(answer)) {
-                        isAgentDeliberation = true;
-                        aiModelUsed = "multi-agent-cluster";
+            // 2. 尝试多智能体协同导学意图识别与跨微服务推演分发
+            if (!isAgentDeliberation && cardAssembler.isAgentDeliberationIntent(cleanContent)) {
+                String targetRole = cardAssembler.extractTargetRole(cleanContent);
+                Integer difficulty = cardAssembler.extractTargetDifficulty(cleanContent);
+                try {
+                    AjaxResult agentRes = remoteEducationService.orchestrateAgentRecommend(currentUserId(), targetRole, 4, difficulty, SecurityConstants.INNER);
+                    if (agentRes != null && agentRes.isSuccess() && agentRes.get("data") != null) {
+                        answer = cardAssembler.formatAgentDeliberationReply(targetRole, agentRes.get("data"));
+                        if (StringUtils.hasText(answer)) {
+                            isAgentDeliberation = true;
+                            aiModelUsed = "multi-agent-cluster";
+                        }
                     }
+                } catch (Exception ex) {
+                    log.warn("调度教育多智能体推演异常，自动降级至通用大模型/FAQ: {}", ex.getMessage());
                 }
-            } catch (Exception ex) {
-                log.warn("调度教育多智能体推演异常，自动降级至通用大模型/FAQ: {}", ex.getMessage());
             }
         }
 
-        // 3. 若未触发多智能体规划，则执行标准 AI 客服 / FAQ 知识库答疑
+        // 3. 标准 AI 客服 / 多模态识图 / FAQ 知识库答疑
         if (!isAgentDeliberation) {
-            remoteReply = aiClient.ask(requestConfig, history, cleanContent, requestApiKey);
+            if (hasImage) {
+                String visionPayload = StringUtils.hasText(safeImageData) ? safeImageData : safeImageUrl;
+                remoteReply = aiClient.askWithImage(requestConfig, history, effectivePrompt, visionPayload, requestApiKey);
+            } else {
+                remoteReply = aiClient.ask(requestConfig, history, effectivePrompt, requestApiKey);
+            }
             fallback = remoteReply == null || !StringUtils.hasText(remoteReply.getContent());
-            answer = fallback ? findLocalAnswer(cleanContent) : remoteReply.getContent();
-            aiModelUsed = fallback ? "local-knowledge" : remoteReply.getModel();
+            if (fallback) {
+                answer = hasImage
+                        ? "已收到您上传的图片 📷。当前多模态识图通道暂时繁忙，若图片为代码报错或知识点截图，欢迎补充几句关键报错文字，我可立刻结合知识库为您深度排查！"
+                        : findLocalAnswer(effectivePrompt);
+            } else {
+                answer = remoteReply.getContent();
+            }
+            aiModelUsed = fallback ? "local-knowledge" : (hasImage ? remoteReply.getModel() + "-vision" : remoteReply.getModel());
         }
 
         CustomerMessage reply = newMessage(session.getId(), MESSAGE_AI, null, "智问学伴", answer,
@@ -294,7 +351,7 @@ public class CustomerServiceImpl implements ICustomerService {
         messageMapper.insert(reply);
 
         session.setStatus(0);
-        session.setLastMessage(formatLastMessagePreview(answer));
+        session.setLastMessage(formatLastMessagePreview(hasImage && !StringUtils.hasText(cleanContent) ? "[图片咨询] " + answer : answer));
         session.setUpdatedAt(LocalDateTime.now());
         session.setUpdateTime(LocalDateTime.now());
         sessionMapper.updateById(session);
@@ -317,6 +374,39 @@ public class CustomerServiceImpl implements ICustomerService {
 
         session.setMessages(listMessages(session.getId()));
         return new CustomerChatResult(session, reply);
+    }
+
+    private String sanitizeImageUrl(String imageUrl) {
+        if (!StringUtils.hasText(imageUrl)) {
+            return null;
+        }
+        String trimmed = imageUrl.trim();
+        if (trimmed.contains("]") || trimmed.contains("\n") || trimmed.contains("\r") || trimmed.contains("\"")) {
+            return null;
+        }
+        if (trimmed.startsWith("/file/") || trimmed.startsWith("/ms/") || trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+            return trimmed;
+        }
+        return null;
+    }
+
+    private String sanitizeImageBase64(String imageBase64) {
+        if (!StringUtils.hasText(imageBase64)) {
+            return null;
+        }
+        String trimmed = imageBase64.trim();
+        if (trimmed.matches("^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\\r\\n]+$")) {
+            return trimmed;
+        }
+        return null;
+    }
+
+    private String buildPersistedUserContent(String cleanContent, String safeImageUrl, boolean hasImage) {
+        if (!hasImage) {
+            return cleanContent;
+        }
+        String prefix = StringUtils.hasText(safeImageUrl) ? "[IMG_ATTACHMENT:" + safeImageUrl + "]" : "[图片消息]";
+        return StringUtils.hasText(cleanContent) ? prefix + "\n" + cleanContent : prefix;
     }
 
     private CustomerAiConfig requestConfig(CustomerAiConfig base, String requestApiKey, String requestModel) {
@@ -395,6 +485,7 @@ public class CustomerServiceImpl implements ICustomerService {
         List<CustomerFaq> result = faqMapper.selectList(new LambdaQueryWrapper<CustomerFaq>()
                 .eq(CustomerFaq::getEnabled, 1)
                 .orderByAsc(CustomerFaq::getSortNum)
+                .orderByAsc(CustomerFaq::getId)
                 .last("limit " + safeLimit));
         try {
             redisService.setCacheObject(cacheKey, result, 5L, TimeUnit.MINUTES);
@@ -422,7 +513,8 @@ public class CustomerServiceImpl implements ICustomerService {
                 .like(StringUtils.hasText(keyword), CustomerKnowledge::getQuestion, keyword)
                 .eq(StringUtils.hasText(category), CustomerKnowledge::getCategory, category)
                 .eq(status != null, CustomerKnowledge::getStatus, status)
-                .orderByDesc(CustomerKnowledge::getUpdateTime);
+                .orderByDesc(CustomerKnowledge::getUpdateTime)
+                .orderByDesc(CustomerKnowledge::getId);
         IPage<CustomerKnowledge> result = knowledgeMapper.selectPage(page, wrapper);
         knowledgePageCache.put(cacheKey, result);
         return result;
@@ -509,7 +601,8 @@ public class CustomerServiceImpl implements ICustomerService {
                 .like(StringUtils.hasText(keyword), CustomerFaq::getQuestion, keyword)
                 .eq(StringUtils.hasText(category), CustomerFaq::getCategory, category)
                 .eq(status != null, CustomerFaq::getEnabled, status)
-                .orderByAsc(CustomerFaq::getSortNum);
+                .orderByAsc(CustomerFaq::getSortNum)
+                .orderByAsc(CustomerFaq::getId);
         return faqMapper.selectPage(page, wrapper);
     }
 
@@ -563,7 +656,8 @@ public class CustomerServiceImpl implements ICustomerService {
         Page<CustomerSession> page = new Page<>(safePage(pageNum), safeSize(pageSize));
         LambdaQueryWrapper<CustomerSession> wrapper = new LambdaQueryWrapper<CustomerSession>()
                 .eq(status != null, CustomerSession::getStatus, status)
-                .orderByDesc(CustomerSession::getUpdatedAt);
+                .orderByDesc(CustomerSession::getUpdatedAt)
+                .orderByDesc(CustomerSession::getId);
         if (StringUtils.hasText(keyword)) {
             wrapper.and(item -> item.like(CustomerSession::getSessionNo, keyword)
                     .or().like(CustomerSession::getUserName, keyword)
@@ -833,7 +927,7 @@ public class CustomerServiceImpl implements ICustomerService {
         String normalized = normalize(input);
         LocalAnswer best = null;
         List<CustomerFaq> faqs = faqMapper.selectList(new LambdaQueryWrapper<CustomerFaq>()
-                .eq(CustomerFaq::getEnabled, 1).orderByAsc(CustomerFaq::getSortNum).last("limit 200"));
+                .eq(CustomerFaq::getEnabled, 1).orderByAsc(CustomerFaq::getSortNum).orderByAsc(CustomerFaq::getId).last("limit 200"));
         for (CustomerFaq faq : faqs) {
             int score = matchScore(normalized, faq.getQuestion(), null);
             if (score > 0 && (best == null || score > best.score)) {
@@ -841,7 +935,7 @@ public class CustomerServiceImpl implements ICustomerService {
             }
         }
         List<CustomerKnowledge> knowledge = knowledgeMapper.selectList(new LambdaQueryWrapper<CustomerKnowledge>()
-                .eq(CustomerKnowledge::getStatus, 1).orderByDesc(CustomerKnowledge::getUpdateTime).last("limit 2000"));
+                .eq(CustomerKnowledge::getStatus, 1).orderByDesc(CustomerKnowledge::getUpdateTime).orderByDesc(CustomerKnowledge::getId).last("limit 2000"));
         for (CustomerKnowledge item : knowledge) {
             int score = matchScore(normalized, item.getQuestion(), item.getKeywords());
             if (score > 0 && (best == null || score > best.score)) {
@@ -868,49 +962,25 @@ public class CustomerServiceImpl implements ICustomerService {
     }
 
     private String findSemanticAnswer(String input) {
-        if (!StringUtils.hasText(input) || input.trim().length() < 2) {
+        if (embeddingSearchClient == null) {
+            return null;
+        }
+        com.zhiwen.customer.service.support.EmbeddingSearchClient.SearchHit hit =
+                embeddingSearchClient.searchTopHit(input, 0.70);
+        if (hit == null) {
             return null;
         }
         try {
-            String cleanQuery = input.trim();
-            if (cleanQuery.length() > 500) {
-                cleanQuery = cleanQuery.substring(0, 500);
-            }
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            Map<String, Object> reqBody = new HashMap<>();
-            reqBody.put("query", cleanQuery);
-            reqBody.put("limit", 1);
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(reqBody, headers);
-
-            ResponseEntity<String> response = restTemplate.postForEntity(
-                    EMBEDDING_SERVICE_URL, entity, String.class);
-            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                JsonNode root = objectMapper.readTree(response.getBody());
-                JsonNode hits = root.path("hits");
-                if (hits.isArray() && !hits.isEmpty()) {
-                    JsonNode topHit = hits.get(0);
-                    double score = topHit.path("score").asDouble(0.0);
-                    String answer = topHit.path("answer").asText("");
-                    long id = topHit.path("id").asLong(0L);
-                    if (score >= 0.70 && StringUtils.hasText(answer)) {
-                        try {
-                            if (id > 0) {
-                                CustomerKnowledge item = knowledgeMapper.selectById(id);
-                                if (item != null) {
-                                    item.setHitCount((item.getHitCount() == null ? 0 : item.getHitCount()) + 1);
-                                    knowledgeMapper.updateById(item);
-                                }
-                            }
-                        } catch (Exception ignored) {
-                        }
-                        return answer;
-                    }
+            if (hit.id() > 0) {
+                CustomerKnowledge item = knowledgeMapper.selectById(hit.id());
+                if (item != null) {
+                    item.setHitCount((item.getHitCount() == null ? 0 : item.getHitCount()) + 1);
+                    knowledgeMapper.updateById(item);
                 }
             }
-        } catch (Exception ex) {
+        } catch (Exception ignored) {
         }
-        return null;
+        return hit.answer();
     }
 
     private String formatLastMessagePreview(String answer) {
@@ -947,33 +1017,7 @@ public class CustomerServiceImpl implements ICustomerService {
     }
 
     private CustomerAiConfig effectiveAiConfig() {
-        CustomerAiConfig config = aiConfigMapper.selectOne(
-                new LambdaQueryWrapper<CustomerAiConfig>()
-                        .eq(CustomerAiConfig::getEnabled, 1)
-                        .orderByDesc(CustomerAiConfig::getUpdateTime)
-                        .last("LIMIT 1")
-        );
-        if (config == null) {
-            config = aiConfigMapper.selectOne(
-                    new LambdaQueryWrapper<CustomerAiConfig>()
-                            .orderByDesc(CustomerAiConfig::getUpdateTime)
-                            .last("LIMIT 1")
-            );
-        }
-        if (config != null) {
-            return config;
-        }
-        CustomerAiConfig value = new CustomerAiConfig();
-        value.setId(CONFIG_ID);
-        value.setProvider("pixel");
-        value.setBaseUrl(aiProperties.getBaseUrl());
-        value.setEndpointPath(aiProperties.getEndpointPath());
-        value.setModel(aiProperties.getModel());
-        value.setEnabled(StringUtils.hasText(securityShield.resolveSecret()) ? 1 : 0);
-        value.setTimeoutMs(aiProperties.getTimeoutMs());
-        value.setMaxRetries(aiProperties.getMaxRetries());
-        value.setSystemPrompt(aiProperties.getSystemPrompt());
-        return value;
+        return aiHelper.effectiveAiConfig(StringUtils.hasText(securityShield.resolveSecret()), true);
     }
 
     private Long currentUserId() {
@@ -1001,38 +1045,25 @@ public class CustomerServiceImpl implements ICustomerService {
     @Override
     @Transactional
     public int cleanExpiredActiveSessions(int expireDays) {
-        int defaultDays = sessionProperties != null && sessionProperties.getExpireDays() > 0
-                ? sessionProperties.getExpireDays() : 2;
-        int days = expireDays > 0 ? expireDays : defaultDays;
-        LocalDateTime cutoff = LocalDateTime.now().minusDays(days);
-        List<Long> expiredIds = sessionMapper.selectExpiredActiveSessionIds(cutoff, null);
-        if (expiredIds == null || expiredIds.isEmpty()) {
-            log.debug("【客服活跃会话治理】无超过 {} 天无对话的活跃会话需要清理", days);
-            return 0;
-        }
-        int totalDeleted = 0;
-        int batchSize = 200;
-        for (int i = 0; i < expiredIds.size(); i += batchSize) {
-            List<Long> subList = expiredIds.subList(i, Math.min(i + batchSize, expiredIds.size()));
-            deleteSessionCascade(subList);
-            totalDeleted += subList.size();
-        }
-        log.info("【客服活跃会话治理】成功自动清理 {} 个超过 {} 天无对话的活跃会话: {}", totalDeleted, days, expiredIds);
-        return totalDeleted;
+        return cleanExpiredActiveSessionsInternal(null, expireDays);
     }
 
     @Override
     @Transactional
     public int cleanExpiredActiveSessionsForUser(Long userId, int expireDays) {
-        if (userId == null) {
-            return 0;
-        }
+        return userId == null ? 0 : cleanExpiredActiveSessionsInternal(userId, expireDays);
+    }
+
+    private int cleanExpiredActiveSessionsInternal(Long userId, int expireDays) {
         int defaultDays = sessionProperties != null && sessionProperties.getExpireDays() > 0
                 ? sessionProperties.getExpireDays() : 2;
         int days = expireDays > 0 ? expireDays : defaultDays;
         LocalDateTime cutoff = LocalDateTime.now().minusDays(days);
         List<Long> expiredIds = sessionMapper.selectExpiredActiveSessionIds(cutoff, userId);
         if (expiredIds == null || expiredIds.isEmpty()) {
+            if (userId == null) {
+                log.debug("【客服活跃会话治理】无超过 {} 天无对话的活跃会话需要清理", days);
+            }
             return 0;
         }
         int totalDeleted = 0;
@@ -1042,8 +1073,12 @@ public class CustomerServiceImpl implements ICustomerService {
             deleteSessionCascade(subList);
             totalDeleted += subList.size();
         }
-        log.info("【客服活跃会话治理】已自动清理学员 (userId: {}) 的 {} 个超过 {} 天无对话的活跃会话: {}",
-                userId, totalDeleted, days, expiredIds);
+        if (userId == null) {
+            log.info("【客服活跃会话治理】成功自动清理 {} 个超过 {} 天无对话的活跃会话: {}", totalDeleted, days, expiredIds);
+        } else {
+            log.info("【客服活跃会话治理】已自动清理学员 (userId: {}) 的 {} 个超过 {} 天无对话的活跃会话: {}",
+                    userId, totalDeleted, days, expiredIds);
+        }
         return totalDeleted;
     }
 

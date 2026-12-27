@@ -38,6 +38,9 @@
         <router-link :to="{ name: 'customerServiceIndex' }" :class="{ active: route.path.startsWith('/customer-service') }">
           智能客服
         </router-link>
+        <router-link :to="{ name: 'personalOverview' }" :class="{ active: route.path.startsWith('/personal') }">
+          个人中心
+        </router-link>
       </nav>
 
       <!-- 磨砂微型搜索框 -->
@@ -103,27 +106,6 @@
                   </div>
                 </div>
                 <div class="home-user-dropdown-divider"></div>
-                <el-dropdown-item command="personal">
-                  <el-icon><User /></el-icon>
-                  <span>个人中心</span>
-                </el-dropdown-item>
-                <el-dropdown-item command="myClass">
-                  <el-icon><Reading /></el-icon>
-                  <span>我的课表</span>
-                </el-dropdown-item>
-                <el-dropdown-item command="notes">
-                  <el-icon><Edit /></el-icon>
-                  <span>我的笔记</span>
-                </el-dropdown-item>
-                <el-dropdown-item command="points">
-                  <el-icon><Star /></el-icon>
-                  <span>我的积分</span>
-                </el-dropdown-item>
-                <el-dropdown-item command="orders">
-                  <el-icon><Collection /></el-icon>
-                  <span>我的订单</span>
-                </el-dropdown-item>
-                <div class="home-user-dropdown-divider"></div>
                 <el-dropdown-item command="logout" class="logout-item">
                   <el-icon><SwitchButton /></el-icon>
                   <span>退出登录</span>
@@ -144,8 +126,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from "vue";
 import {
-  Search, ShoppingCart, Reading, User, Edit, Star,
-  Collection, SwitchButton
+  Search, ShoppingCart, Reading, SwitchButton
 } from "@element-plus/icons-vue";
 import { useRouter, useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
@@ -229,29 +210,12 @@ const checkLoginStatus = async () => {
 };
 
 const handleCommand = (command) => {
-  switch (command) {
-    case 'personal':
-      router.push({ name: 'personalOverview' });
-      break;
-    case 'myClass':
-      router.push('/my-class/index');
-      break;
-    case 'notes':
-      router.push({ name: 'notes' });
-      break;
-    case 'points':
-      router.push({ name: 'myIntegral' });
-      break;
-    case 'orders':
-      router.push({ name: 'myOrder' });
-      break;
-    case 'logout':
-      sessionStorage.clear();
-      isLoggedIn.value = false;
-      cartCount.value = 0;
-      ElMessage.success('已安全退出登录');
-      router.push('/');
-      break;
+  if (command === 'logout') {
+    sessionStorage.clear();
+    isLoggedIn.value = false;
+    cartCount.value = 0;
+    ElMessage.success('已安全退出登录');
+    router.push('/');
   }
 };
 

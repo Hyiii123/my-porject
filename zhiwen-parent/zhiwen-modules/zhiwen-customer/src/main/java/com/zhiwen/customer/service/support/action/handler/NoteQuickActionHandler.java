@@ -1,68 +1,65 @@
 package com.zhiwen.customer.service.support.action.handler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zhiwen.customer.service.support.action.CustomerActionHandler;
-import lombok.extern.slf4j.Slf4j;
+import com.zhiwen.customer.service.support.action.AbstractActionCardHandler;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-import java.util.HashMap;
-import java.util.Map;
-
 /**
- * 随堂速记与个人笔记动作处理器
+ * 随堂速记与个人笔记动作处理器（支持带正文直接自动存入个人笔记本）
  */
-@Slf4j
 @Component
-public class NoteQuickActionHandler implements CustomerActionHandler {
+public class NoteQuickActionHandler extends AbstractActionCardHandler {
 
-    private final ObjectMapper objectMapper;
+    private static final String[] NOTE_PREFIXES = {"记一条笔记", "帮我记笔记", "给我记笔记", "做笔记", "记笔记", "写笔记"};
 
     public NoteQuickActionHandler(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
+        super(objectMapper);
     }
 
     @Override
     public boolean supports(String content, String lower) {
-        return lower.contains("记笔记") || lower.contains("做笔记") || lower.contains("我的笔记")
-                || lower.contains("记一条笔记") || lower.contains("帮我记笔记") || lower.contains("写笔记") || lower.contains("查看笔记");
+        return containsAny(lower, "记笔记", "做笔记", "我的笔记", "记一条笔记", "帮我记笔记", "给我记笔记", "写笔记", "查看笔记");
     }
 
     @Override
     public String handle(String content, String lower, Long userId, String userName) {
-        try {
-            String noteText = "";
-            if (content.contains("：")) {
-                noteText = content.substring(content.indexOf("：") + 1).trim();
-            } else if (content.contains(":")) {
-                noteText = content.substring(content.indexOf(":") + 1).trim();
-            } else {
-                for (String prefix : new String[]{"记一条笔记", "帮我记笔记", "做笔记", "记笔记", "写笔记"}) {
-                    if (content.contains(prefix)) {
-                        noteText = content.substring(content.indexOf(prefix) + prefix.length()).trim();
-                        break;
-                    }
-                }
-            }
+        String noteText = extractNoteText(content);
+        boolean autoExecute = StringUtils.hasText(noteText)
+                && containsAny(lower, "帮我", "给我", "记一条", "记笔记", "写笔记", "做笔记");
+        Map<String, Object> card = new LinkedHashMap<>();
+        card.put("action", "note_quick");
+        card.put("noteContent", noteText);
+        card.put("autoExecute", autoExecute);
 
-            Map<String, Object> card = new HashMap<>();
-            card.put("action", "note_quick");
-            card.put("noteContent", noteText);
-            String cardJson = objectMapper.writeValueAsString(card);
-
-            StringBuilder sb = new StringBuilder();
-            sb.append("📒 **随堂速记与个人技术知识库**\n\n");
-            sb.append("• **私密知识空间**：笔记内容已开启个人强隔离（归属用户 ID: ").append(userId).append("），沉淀专属技术心得。\n");
-            if (StringUtils.hasText(noteText)) {
-                sb.append("• **识别笔记内容**：").append(noteText).append("\n");
-            }
-            sb.append("\n点击下方卡片即可快速将要点存入您的笔记库，或查看历史笔记：\n\n");
-            sb.append("[AGENT_ACTION_CARD:").append(cardJson).append("]");
-            return sb.toString();
-        } catch (Exception ex) {
-            log.error("生成笔记卡片失败: {}", ex.getMessage(), ex);
-            return null;
+        StringBuilder sb = new StringBuilder();
+        sb.append("📒 **随堂速记与个人技术知识库**\n\n");
+        sb.append("• **私密知识空间**：笔记内容已开启个人强隔离（归属用户 ID: ").append(userId).append("），沉淀专属技术心得。\n");
+        if (StringUtils.hasText(noteText)) {
+            sb.append("• **识别笔记内容**：").append(noteText).append("\n");
+            sb.append(autoExecute ? "\n正在自动为您存入个人笔记本，稍后可在笔记大厅随时查阅：\n\n"
+                    : "\n点击下方卡片即可快速将要点存入您的笔记库，或查看历史笔记：\n\n");
+        } else {
+            sb.append("\n点击下方卡片即可打开您的个人笔记库，或直接输入「帮我记笔记：要点内容」让我代您速记：\n\n");
         }
+        return renderCard(sb.toString(), card);
+    }
+
+    private String extractNoteText(String content) {
+        if (content.contains("：")) {
+            return content.substring(content.indexOf("：") + 1).trim();
+        }
+        if (content.contains(":")) {
+            return content.substring(content.indexOf(":") + 1).trim();
+        }
+        for (String prefix : NOTE_PREFIXES) {
+            if (content.contains(prefix)) {
+                return content.substring(content.indexOf(prefix) + prefix.length()).trim();
+            }
+        }
+        return "";
     }
 
     @Override

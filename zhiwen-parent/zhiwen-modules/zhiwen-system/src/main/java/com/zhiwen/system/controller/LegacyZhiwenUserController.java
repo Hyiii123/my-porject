@@ -94,34 +94,7 @@ public class LegacyZhiwenUserController extends BaseController {
                               @RequestParam(defaultValue = "1") int pageNum,
                               @RequestParam(defaultValue = "10") int pageSize) {
         applyLegacyType(query, type);
-        String cacheKey = null;
-        if (redisService != null && !StringUtils.isNotEmpty(query.getUserName()) && !StringUtils.isNotEmpty(query.getNickName()) && !StringUtils.isNotEmpty(query.getPhonenumber())) {
-            cacheKey = "sys:user:legacy:page:" + type + ":" + query.getStatus() + ":" + pageNum + ":" + pageSize;
-            TableDataInfo l1Hit = userPageLocalCache.getIfPresent(cacheKey);
-            if (l1Hit != null) {
-                return l1Hit;
-            }
-            try {
-                Object raw = redisService.getCacheObject(cacheKey);
-                TableDataInfo cached = parseCachedTable(raw);
-                if (cached != null && cached.getRows() != null && !cached.getRows().isEmpty()) {
-                    userPageLocalCache.put(cacheKey, cached);
-                    return cached;
-                }
-            } catch (Exception ignored) {}
-        }
-        com.github.pagehelper.PageHelper.startPage(pageNum, Math.min(pageSize, 100));
-        List<SysUser> users = userService.selectUserList(query);
-        TableDataInfo result = table(users);
-        if (cacheKey != null && result.getRows() != null && !result.getRows().isEmpty()) {
-            userPageLocalCache.put(cacheKey, result);
-            if (redisService != null) {
-                try {
-                    redisService.setCacheObject(cacheKey, com.alibaba.fastjson2.JSON.toJSONString(result), 120L, java.util.concurrent.TimeUnit.SECONDS);
-                } catch (Exception ignored) {}
-            }
-        }
-        return result;
+        return loadPagedUsers(query, "sys:user:legacy:page:" + type, pageNum, pageSize);
     }
 
     @RequiresPermissions("system:user:list")
@@ -130,48 +103,62 @@ public class LegacyZhiwenUserController extends BaseController {
                                   @RequestParam(defaultValue = "1") int pageNum,
                                   @RequestParam(defaultValue = "10") int pageSize) {
         String path = request.getRequestURI();
+        String roleBucket;
         if (path.endsWith("/students/page")) {
             query.setUserType("01");
+            roleBucket = "students";
         } else if (path.endsWith("/teachers/page")) {
             query.setUserType("02");
-        } else if (path.endsWith("/staffs/page")) {
+            roleBucket = "teachers";
+        } else {
             query.setUserType("03");
+            roleBucket = "staffs";
         }
-        // 智问端 1/0 表示启用/禁用，若依字段 0/1 表示正常/停用。
-        if ("1".equals(query.getStatus())) {
-            query.setStatus("0");
-        } else if ("0".equals(query.getStatus())) {
-            query.setStatus("1");
-        }
+        normalizeLegacyStatus(query);
+        return loadPagedUsers(query, "sys:user:role:page:" + roleBucket, pageNum, pageSize);
+    }
+
+    private TableDataInfo loadPagedUsers(SysUser query, String cachePrefix, int pageNum, int pageSize) {
         String cacheKey = null;
-        if (redisService != null && !StringUtils.isNotEmpty(query.getUserName()) && !StringUtils.isNotEmpty(query.getNickName()) && !StringUtils.isNotEmpty(query.getPhonenumber())) {
-            cacheKey = "sys:user:role:page:" + (path.endsWith("/teachers/page") ? "teachers" : (path.endsWith("/students/page") ? "students" : "staffs"))
-                    + ":" + query.getStatus() + ":" + pageNum + ":" + pageSize;
+        if (redisService != null && !StringUtils.isNotEmpty(query.getUserName())
+                && !StringUtils.isNotEmpty(query.getNickName()) && !StringUtils.isNotEmpty(query.getPhonenumber())) {
+            cacheKey = cachePrefix + ":" + query.getStatus() + ":" + pageNum + ":" + pageSize;
             TableDataInfo l1Hit = userPageLocalCache.getIfPresent(cacheKey);
             if (l1Hit != null) {
                 return l1Hit;
             }
             try {
-                Object raw = redisService.getCacheObject(cacheKey);
-                TableDataInfo cached = parseCachedTable(raw);
+                TableDataInfo cached = parseCachedTable(redisService.getCacheObject(cacheKey));
                 if (cached != null && cached.getRows() != null && !cached.getRows().isEmpty()) {
                     userPageLocalCache.put(cacheKey, cached);
                     return cached;
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
         com.github.pagehelper.PageHelper.startPage(pageNum, Math.min(pageSize, 100));
-        List<SysUser> users = userService.selectUserList(query);
-        TableDataInfo result = table(users);
+        TableDataInfo result = table(userService.selectUserList(query));
         if (cacheKey != null && result.getRows() != null && !result.getRows().isEmpty()) {
             userPageLocalCache.put(cacheKey, result);
             if (redisService != null) {
                 try {
-                    redisService.setCacheObject(cacheKey, com.alibaba.fastjson2.JSON.toJSONString(result), 120L, java.util.concurrent.TimeUnit.SECONDS);
-                } catch (Exception ignored) {}
+                    redisService.setCacheObject(cacheKey, com.alibaba.fastjson2.JSON.toJSONString(result), 120L, TimeUnit.SECONDS);
+                } catch (Exception ignored) {
+                }
             }
         }
         return result;
+    }
+
+    private void invalidateUserCaches(Long... userIds) {
+        if (userIds != null) {
+            for (Long id : userIds) {
+                if (id != null) {
+                    userProfileLocalCache.invalidate(id);
+                }
+            }
+        }
+        userPageLocalCache.invalidateAll();
     }
 
     @RequiresPermissions("system:user:query")
@@ -192,8 +179,7 @@ public class LegacyZhiwenUserController extends BaseController {
         user.setCreateBy(SecurityUtils.getUsername());
         int rows = userService.insertUser(user);
         if (rows > 0) {
-            userProfileLocalCache.invalidate(user.getUserId());
-            userPageLocalCache.invalidateAll();
+            invalidateUserCaches(user.getUserId());
             syncTeacherProfile(user, body);
         }
         return toAjax(rows);
@@ -222,8 +208,7 @@ public class LegacyZhiwenUserController extends BaseController {
                 ? userService.updateUser(user)
                 : userService.updateUserProfile(user);
         if (rows > 0) {
-            userProfileLocalCache.invalidate(user.getUserId());
-            userPageLocalCache.invalidateAll();
+            invalidateUserCaches(user.getUserId());
             syncTeacherProfile(user, body);
         }
         return toAjax(rows);
@@ -246,8 +231,7 @@ public class LegacyZhiwenUserController extends BaseController {
                 .toList();
         int rows = userService.deleteUserByIds(ids);
         if (rows > 0) {
-            for (Long id : ids) userProfileLocalCache.invalidate(id);
-            userPageLocalCache.invalidateAll();
+            invalidateUserCaches(ids);
             teacherIds.forEach(this::deleteTeacherProfile);
         }
         return toAjax(rows);
@@ -274,8 +258,7 @@ public class LegacyZhiwenUserController extends BaseController {
         if (existing != null) user.setUserType(existing.getUserType());
         int rows = userService.updateUserStatus(user);
         if (rows > 0) {
-            userProfileLocalCache.invalidate(userId);
-            userPageLocalCache.invalidateAll();
+            invalidateUserCaches(userId);
             syncTeacherProfile(user, Map.of());
         }
         return toAjax(rows);
@@ -295,8 +278,7 @@ public class LegacyZhiwenUserController extends BaseController {
         }
         int rows = userService.updateUserProfile(user);
         if (rows > 0 && user.getUserId() != null) {
-            userProfileLocalCache.invalidate(user.getUserId());
-            userPageLocalCache.invalidateAll();
+            invalidateUserCaches(user.getUserId());
         }
         return toAjax(rows);
     }
@@ -643,6 +625,11 @@ public class LegacyZhiwenUserController extends BaseController {
         if (userType != null) {
             query.setUserType(userType);
         }
+        normalizeLegacyStatus(query);
+    }
+
+    /** 智问端 1/0 表示启用/禁用，若依字段 0/1 表示正常/停用。 */
+    private void normalizeLegacyStatus(SysUser query) {
         if ("1".equals(query.getStatus())) {
             query.setStatus("0");
         } else if ("0".equals(query.getStatus())) {

@@ -31,11 +31,10 @@ import Header from "./components/Header.vue";
 
   .contain {
     position: relative;
-    z-index: 1;
     padding-left: 226px;
     width: 100%;
     min-width: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   .mainWrapper {
     padding-top: 64px;

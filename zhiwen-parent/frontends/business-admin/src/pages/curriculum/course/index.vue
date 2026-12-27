@@ -50,7 +50,7 @@
 
       <el-table :data="courseList" stripe style="width: 100%" v-loading="loading">
         <el-table-column prop="id" label="ID" min-width="190" show-overflow-tooltip class-name="tabular-nums" />
-        <el-table-column label="课程信息" min-width="300">
+        <el-table-column label="课程信息" min-width="300" header-align="center" align="center">
           <template #default="{ row }">
             <div class="course-info">
               <img :src="row.cover || defaultCover" class="course-cover" @error="handleImgError($event, row)" />
@@ -87,7 +87,7 @@
             <span class="tabular-nums" style="color: #5B6470; font-size: 12.5px;">{{ formatDateTime(row.createTime) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="196" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleEdit(row)">编辑</el-button>
             <el-button v-if="row.status === 0 || row.status === 2" type="success" link @click="handlePublish(row)">上架</el-button>
@@ -112,7 +112,7 @@
     </el-card>
 
     <!-- 新增/编辑弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="dialogVisible"
       :title="dialogTitle"
       width="600px"
@@ -155,7 +155,7 @@
     </el-dialog>
 
     <!-- 上架确认弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="publishDialogVisible"
       title="课程上架确认"
       width="400px"
@@ -172,7 +172,7 @@
     </el-dialog>
 
     <!-- 课程先修知识图谱 Kahn DAG 可视化与环路检测弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="dagDialogVisible"
       title="🔗 课程先修知识图谱可视化与 Kahn DAG 环路质检"
       width="820px"
@@ -435,23 +435,7 @@ const loadCourseStats = async () => {
       return
     }
   } catch (error) {
-    console.warn('获取课程统计接口未响应，采用聚合查询兜底', error)
-  }
-  try {
-    const [totalRes, pubRes, pendRes, offRes, finRes] = await Promise.all([
-      getCoursesPage({ pageNo: 1, pageSize: 1, admin: true }),
-      getCoursesPage({ pageNo: 1, pageSize: 1, status: 1, admin: true }),
-      getCoursesPage({ pageNo: 1, pageSize: 1, status: 0, admin: true }),
-      getCoursesPage({ pageNo: 1, pageSize: 1, status: 2, admin: true }),
-      getCoursesPage({ pageNo: 1, pageSize: 1, status: 3, admin: true })
-    ])
-    courseStats.total = Number(totalRes.data?.total ?? 0)
-    courseStats.published = Number(pubRes.data?.total ?? 0)
-    courseStats.pending = Number(pendRes.data?.total ?? 0)
-    courseStats.offline = Number(offRes.data?.total ?? 0)
-    courseStats.finished = Number(finRes.data?.total ?? 0)
-  } catch (e) {
-    console.error('兜底统计加载失败', e)
+    console.warn('获取课程统计接口未响应', error)
   }
 }
 
@@ -658,11 +642,15 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 12px;
+  max-width: 340px;
+  margin: 0 auto;
+  text-align: left;
 }
 
 .course-cover {
   width: 80px;
   height: 45px;
+  flex-shrink: 0;
   border-radius: 6px;
   object-fit: cover;
 }

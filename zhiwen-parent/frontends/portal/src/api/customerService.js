@@ -30,3 +30,9 @@ export const archiveServiceSession = (sessionId, archive = true) =>
 
 export const getServiceFaqs = (params) =>
   request({ url: '/customer/faq/public', method: 'get', params })
+
+export const uploadCustomerImage = (file) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return request({ url: '/ms/files', method: 'post', data: formData, timeout: 30000 })
+}

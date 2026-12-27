@@ -1,51 +1,71 @@
-// 我的课程样式
+// 我的课程样式（宣纸柔白 × 深松石青）
 .myClassWrapper{
    .personalCards {
     em{
       font-style: normal;
-      color: var(--color-main);
+      color: var(--accent, #245B63);
+      font-weight: 600;
      }
      .item{
-      border-bottom: solid 2px #eeeeee;
-      padding-bottom: 20px;
+      border-bottom: 1px solid #EAE7DF;
+      padding: 18px 0;
      }
      .item:last-child{
-      border: none;  
+      border: none;
+      padding-bottom: 0;
     }
    }
     .dialogCont{
         line-height: 40px;
         padding: 0 10px;
+        color: var(--ink, #1D232A);
         span{
           display: inline-block;
           min-width: 100px;
+          color: var(--ink-muted, #5B6470);
         }
         .lastTime{
-          border:solid 1px #D9D9D9;
+          border: 1px solid #E2DFD6;
+          background: #F4F3EF;
+          color: var(--ink, #1D232A);
           width: 100%;
-          padding: 0 10px;
-          border-radius: 4px;
+          padding: 0 12px;
+          border-radius: 8px;
         }
       }
       .dialogFooter{
         display: flex;
         justify-content: flex-end;
+        gap: 12px;
         div{
-          width: 80px;
+          min-width: 84px;
           height: 36px;
           .bt{
-            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            font-size: 13.5px;
+            font-weight: 500;
             line-height: 36px;
-            border-radius: 4px;
+            border-radius: 999px;
+            background: var(--accent, #245B63);
+            color: #FCFCFA;
+            cursor: pointer;
+            &.bt-grey {
+              background: #ECEAE3;
+              color: var(--ink, #1D232A);
+              border: 1px solid #DDD8CD;
+            }
           }
-          margin-left: 20px;
         }
       }
    .empty-state {
-     background: #ffffff;
-     border-radius: 8px;
+     background: var(--surface, #FCFCFA);
+     border: 1px solid #E2DFD6;
+     border-radius: 16px;
      padding: 60px 20px;
      text-align: center;
-     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+     box-shadow: var(--shadow);
    }
 }

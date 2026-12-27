@@ -14,6 +14,47 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-28 00:08:00 - 全栈源码设计模式深度重构（净减 `22,754` 行冗余代码）+ 智能客服全端用户代办 Copilot 与语音/图片多模态能力上线
+
+* **演进主题**：全面审查前后端源码，综合应用 **Template Method、Strategy + OCP Registry、Facade/Factory、Observer/Sink、Config-Table、Shared Package** 等设计模式清理死代码并抽取跨服务公共基座；同步将智能客服板块升级为**全端用户操作代办 Copilot + 实时中文语音听写 + 多模态图片上传/粘贴/拖拽识图**并完成界面精简净化，全部严格串行部署至 ECS 并通过后端定向接口与真机浏览器验收（遵循 Rule 1/2/3/4/5/6/7/8）。
+* **核心成果**：
+  1. **前端 Wave A 死代码清理与共享层建设（净减 `20,927` 行，不含并发 3D 资产）**：
+     - 清理门户与业务管理端 127 个未被引用的历史孤立文件与冗余 Mock/样式；
+     - 构建共享包 `@zhiwen/shared`（统一 `request.js` Axios 工厂、`motion.js` 动效工具、`format.js` 格式化/封面兜底工具）；
+     - 抽取 `useAdminTable.js`、`SegmentedFilterBar.vue`、`useMasteryMap.js` 复用原 5+ 页面重复分页/导出/掌握度逻辑；
+     - 修复 `AgentReasoningHUD.vue` `onError` 作用域 `ReferenceError`，并将 `customerService/index.vue` 中 14+ 组硬编码交互卡片重构为配置注册表 `actionCardRegistry.js` + `AgentActionCard.vue`。
+  2. **后端 Wave B 设计模式与跨微服务复用重构（跨 8 模块净减 `1,827` 行，含新增多模态/代办代码）**：
+     - **`zhiwen-common-core` & `zhiwen-common-redis`**：新增 `AbstractL1HttpCacheConfig`（Template Method，统一替换 `education`/`customer`/`trade`/`system` 4 份重复 L1 缓存拦截器并完整保留客服按用户隔离安全策略）、`BaseController.getDataTable(IPage<?>/Map)`（清理 9 个 Controller 重复分页包装）、`CsvExportUtils`（统一替换 3 处重复 CSV 导出）、`SsrfGuard` + `AiResilienceExecutor`（统一 `ThirdPartyAiClient` 与 `CustomerAiClient` 的 SSRF 校验/熔断/并发信号量/LRU 缓存）、`ParamUtils`；
+     - **`zhiwen-mq`**：抽取 `AbstractJsonMqConsumer` 与 `AbstractCourseFulfillmentConsumer`（Template Method），统一重构 6 个 RocketMQ 消费者；
+     - **`zhiwen-education` & `zhiwen-trade` & `zhiwen-system`**：删除纯透传的 `IEducationService`/`EducationServiceImpl` 与 `ITradeService`/`TradeServiceImpl` 冗余中间层；提取 `DisciplineDomainRules`、`AbstractDebateNode`、`EduQuestionViewAssembler`、Observer 模式 `WorkflowEventSink`（统一 `CompositeMultiAgentGraphEngine` 同步与 SSE 双轨）以及 `LegacyZhiwenUserController` 分页/缓存公共方法；
+     - **`zhiwen-customer`**：引入 `AbstractActionCardHandler` + 声明式 `StaticActionCardConfig` + OCP `CustomerActionHandler.semanticIntent()` 替换 8 个静态 Handler 类；合并 `CustomerAiHelper` + `EmbeddingSearchClient`；表驱动重构 `ResumeScoringEngine` 与 `SemanticIntentRouter`。
+  3. **智能客服全端用户代办 + 实时语音听写 + 图片多模态问答 + 界面极简化**：
+     - **全端操作覆盖**：扩展至 19 类交互卡片与 25 个全端路由穿梭，支持对话自动代执行（签到 `+10` 分、一键领券/兑换码兑券、随堂记笔记、消息全部已读、薄弱题同步错题本）及卡片内实时查改面板（查/付/取消待付款订单、查/移出/清空购物车、在学课程续播、未读通知与复习提醒、会员配额与电子发票、学习周报与电子证书、刷题/面经/OJ/求职看板），顶部配备 12 项「⚡ 一键代办」快捷指令栏；
+     - **多模态输入**：新增 `useVoiceInput.js`（Web Speech API `zh-CN` 实时语音听写与动态声波计时条）与 `useImageComposer.js`（选图/`Ctrl+V` 粘贴/拖拽 + `<canvas>` 压缩 + `/ms/files` 持久化与气泡 `el-image` 大图灯箱），后端 `SendMessageRequest` / `CustomerServiceImpl` / `CustomerAiClient.askWithImage` 接入 OpenAI Vision / Responses 多模态协议与 400 非熔断文本平滑降级；
+     - **界面精简化**：移除聊天区「AI 客服可以即时为您解答」状态条（将「结束并评价」收纳至顶栏右侧）及冗余的「你可能想问」区块，仅保留右侧「常见问题」百科栏。
+  4. **单测、串行部署与双端定向验收全绿**：
+     - 本地 JDK 17 单元测试：`zhiwen-customer` **27/27 PASS**、`zhiwen-education` 核心回归（含 `GoldenBenchmarkRegressionTest` 50/50 100% DAG 与 `Opt9TargetedVerificationTest` 4/4）**PASS**；
+     - ECS 严格串行发布 `system → trade → mq → education → customer` 全部 5 微服务容器（启动零 ERROR、零重启）及门户最新静态产物（`index.a6a56e77.js`，`follow-redirects=0`），并同步对齐 `105` 份源码与 `127` 份删除清理；
+     - 定向 API 验收：教育 L1 缓存二次命中 `X-Cache: HIT-L1`、交易渠道/套餐 `200`、系统 `/us/users/me` 与分页 `200`、客服签到/记笔记/兑换码 `VIP2026`/会员发票/图片多模态全部 `HTTP 200`；
+     - 真机浏览器验收（`https://zhiwenedu.online/#/customer-service/index`）：确认「AI 客服可以即时为您解答」与「你可能想问」均已彻底移除、12 项一键代办栏与传图/语音按钮布局清爽、图片预览与语音听写横幅开关正常，全程 **0 控制台报错、0 4xx/5xx**。
+
+### 2026-12-27 17:20:00 - AI 模拟面试主考官 1:1 3D 实时数字人重构、真实 3D 开口唇形同步与主考官矩阵精简（陈明远 · 阿里 P7 架构师：Blender 5.3.1 真实切唇/口腔/牙齿/舌体 + `1.47 MB` 绑定 GLB + Three.js 多口型驱动 + 移除第 5 位冗余考官卡片）
+
+* **演进主题**：打通 Antigravity × Blender 5.3.1 MCP（`ahujasid/mcp-for-blender` + `arjun988/blender-skills` 95 项技能插件化封装），在不依赖第三方商业 3D 网站、无云端 API 费用、无服务端 GPU 的纯本地 CPU 管线下，将面试模块「陈明远 · 阿里 P7 架构师（`p7_architect`）」1:1 写实皮克斯风 3D 重构并集成至学员门户（`zhiwen-portal-ui`）Three.js WebGL 实时舞台；随后完成真实 3D 切唇开口/口腔/牙齿/舌体与多口型（`A/E/O`）说话驱动升级，并精简移除「大厂评审委员会」第 5 张孤立卡片，全部部署至线上并完成定向验收（严格遵循 Rule 1/2/6/7/8）。
+* **核心成果**：
+  1. **Blender 5.3.1 1:1 角色 3D 资产与真实 3D 开口唇形构建（`1.47 MB` GLB）**：
+     - 采用双视图正/背对齐 + 本地 CPU `Depth-Anything-V2-Small` ONNX 深度融合算法重建 360° 封闭四边面胸像网格，完成鬓角背景修复与 2K glTF 标准 PBR 贴图（`tex_albedo` + `tex_orm` + `1024×512` 切线空间 `tex_normal`）；
+     - 沿精确弧形微笑唇缝切开 31 条边并向内挤出 `5.5 mm` 立体唇缘，内置防穿模口腔暗腔、弧形上排牙齿与下颌联动舌体（共 `57,728` 顶点、`4` 材质槽），绑定 4 根骨骼（`ARM_Char_Chen`：`root` / `spine_01` / `neck` / `head`）与 5 组面部形态键（`Smile_Warm`、`Mouth_Open_A`、`Mouth_Open_O`、`Mouth_Wide_E`、`Blink`，Draco 解码实测顶点索引 100% 对齐），导出为 **`chen_mingyuan_3d.glb`（`1,540,404` 字节 / `1.47 MB`）**。
+  2. **Three.js WebGL 实时交互舞台与自然中文语流多口型驱动**：
+     - 新增 `frontends/portal/src/components/DigitalHuman3DStage.vue` 并升级 `DigitalHumanStage.vue`、`interviewPersonas.js`、`interview/index.vue` 与 `room.vue`：引入 `three@^0.188.0` 独立懒加载分包 `vendor-three` 与自托管 `/draco/` WASM 解码器，实现 ACESFilmic 棚拍三点光、光标凝视追踪、呼吸微动、自然单/双眨眼、4.6 音节/秒自适应 `A/E/O` 说话张合唇形驱动（兼容浏览器中文 TTS 不触发 `onboundary` 的场景）、左键拖拽 `±55°` 立体旋转平滑回弹及无 WebGL 自动回退 2.5D Canvas；
+     - 从 `interviewPersonas.js` 移除第 5 位「大厂评审委员会（`standard`）」卡片，大厅回归对称 2×2 四位主考官布局，同时保留历史 `standard` 会话优雅兜底回退至 `p7_architect`。
+  3. **两处关键生产缺陷定位与彻底根治**：
+     - **Vite 打包白屏根治**：定位 `vite.config.js` 中对 `axios` 的目录 alias 绕过 `package.json` `"browser"` 字段映射、将 Node 端 `follow-redirects` 打入浏览器 `vendor-common` 触发 `Writable.prototype` 报错的问题；重构为标准 `resolveSharedPeerDeps` Vite `resolveId` 插件委托回 Portal 入口解析，实测 `dist/assets/*.js` `follow-redirects` 命中数归 `0`；
+     - **3D 回退 2.5D 根治**：通过线上浏览器实机排查发现 Blender 5.3 导出 `ShaderNodeBump` 时产生了缺失 `source` 索引的空 `normalTexture`（`textures[0]`），导致 Three.js `GLTFLoader.loadTexture(0)` 抛异常并触发 2.5D 回退；将材质替换为标准切线空间 `ShaderNodeNormalMap`（`tex_normal.png`）并增加导出后全贴图索引完整性断言校验，重新导出后体积由 `2.13 MB` 降至 `1.40 MB` 且一次加载成功。
+  4. **线上实机浏览器定向验收全绿（`https://zhiwenedu.online`）**：
+     - 面试大厅（`#/interview/index`）确认显示「陈明远 · P7 架构师 · 3D数字人」及 3D 头像（`HTTP 200`）；
+     - 考场（`#/interview/room/1`）确认 `.dh3d-stage-root.is-ready` 稳定驻留（缓存切换 `715 ms`、`.dh-stage-root` 2.5D 回退数为 `0`），`chen_mingyuan_3d.glb`（`1,462,960` B）与 `/draco/` 均 `HTTP 200`，3D 胸像居中构图与光照清晰自然，左键拖拽旋转 50° 及 `陈明远 (3D) ↔ 林致远 (2.5D) ↔ 陈明远 (3D)` 来回切换全程 **0 控制台报错、0 HTTP 4xx/5xx**。
+
 ### 2026-12-27 14:46:00 - 全栈品牌标识彻底归一工程交付（全仓清除历史遗留品牌前缀：`zhiwen-parent` 顶层重构、30 模块 `com.zhiwen` 包重构、MySQL `zhiwen_system` 系统库迁移、10 份 Nacos `zhiwen-*-dev.yml` 切换与 8 微服务无损切流）
 
 * **演进主题**：全量肃清源码、目录、文件名、Maven 坐标、Java 包名、Nacos 服务名/配置、Docker 编排、MySQL 逻辑库与文档中所有历史遗留品牌前缀与旧模块命名，在零数据丢失与零全站中断前提下，将整个工程与线上生产集群 100% 归一至 `zhiwen` 品牌体系。

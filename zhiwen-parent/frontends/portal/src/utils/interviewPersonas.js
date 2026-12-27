@@ -1,19 +1,21 @@
-// 5 位 AI 主考官统一视觉与语音档案（永雏塔菲 + 4 位接近真人的数字人考官）
+import { getDigitalHumanAvatar } from '@/utils/digitalHumanEngine.js'
 
+// 4 位 AI 主考官统一视觉与语音档案（永雏塔菲 3D + 陈明远 3D + 2 位 2.5D 动态数字人考官）
 export const INTERVIEW_PERSONAS = [
   {
     value: 'taffy',
     monogram: '永',
     name: '永雏塔菲',
     shortName: '永雏塔菲',
-    displayTitle: '永雏塔菲 · AI 互动主考官',
-    role: 'AI 互动主考官',
-    officeTag: '二次元互动演播室',
+    displayTitle: '永雏塔菲 · 3D AI 互动主考官',
+    role: '3D 互动主考官',
+    officeTag: '二次元 3D 演播室',
     isPhotorealistic: false,
-    avatar: '/avatar/taffy/v2/taffy_idle.webp',
-    stagePrimary: '/avatar/taffy/v2/taffy_idle.webp',
-    stageActive: '/avatar/taffy/v2/taffy_active.webp',
-    desc: '全双工插话打断与灵动口型同步，温柔引导但技术深挖不放水。',
+    is3DModel: true,
+    modelUrl: '/avatar/taffy/v3/taffy_3d.glb',
+    posterUrl: '/avatar/taffy/v3/taffy_idle.webp',
+    avatar: '/avatar/taffy/v3/taffy_portrait.webp',
+    desc: 'Blender 3D 实时立体形象与灵动语音交互，支持 360° 视角旋转与全身/半身切换，温柔引导但技术深挖不放水。',
     quote: '不要紧张喵，把你的真实架构实力展现出来吧！',
     voiceProfile: 'anime',
     voiceRate: 1.05,
@@ -34,9 +36,10 @@ export const INTERVIEW_PERSONAS = [
     role: '高并发深挖',
     officeTag: '杭州 · 架构评审室 B3',
     isPhotorealistic: true,
-    avatar: '/avatar/personas/p7_architect_avatar.webp',
-    stagePrimary: '/avatar/personas/p7_architect_stage.webp',
-    stageActive: '/avatar/personas/p7_architect_active.webp',
+    is3DModel: true,
+    modelUrl: '/models/chen_mingyuan_3d.glb?v=2',
+    posterUrl: '/avatar/personas/p7_architect_3d_poster.webp',
+    avatar: '/avatar/personas/p7_architect_3d_avatar.webp',
     desc: '直击 JVM 底层、并发锁状态升级、分库分表与千万级大促线上排障。',
     quote: '在 10 万 QPS 峰值下，你的方案哪里会先雪崩？',
     voiceProfile: 'male-mature',
@@ -58,9 +61,7 @@ export const INTERVIEW_PERSONAS = [
     role: '工程与算法',
     officeTag: '北京 · 研发静音舱',
     isPhotorealistic: true,
-    avatar: '/avatar/personas/bytedance_tech_avatar.webp',
-    stagePrimary: '/avatar/personas/bytedance_tech_stage.webp',
-    stageActive: '/avatar/personas/bytedance_tech_active.webp',
+    avatar: '',
     desc: '务实深究，看重系统架构设计、数据结构与极端异常防御边界。',
     quote: '请推导该方案的性能瓶颈，并阐明边界异常防御策略。',
     voiceProfile: 'male-young',
@@ -82,9 +83,7 @@ export const INTERVIEW_PERSONAS = [
     role: '行为与复盘',
     officeTag: '上海 · 人才发展中心',
     isPhotorealistic: true,
-    avatar: '/avatar/personas/gentle_hr_avatar.webp',
-    stagePrimary: '/avatar/personas/gentle_hr_stage.webp',
-    stageActive: '/avatar/personas/gentle_hr_active.webp',
+    avatar: '',
     desc: '基于 STAR 原则考察自驱力、高压团队协作、技术权衡与职涯规划。',
     quote: '请复盘一次你主导的最棘手跨部门冲突与业务攻坚。',
     voiceProfile: 'female-warm',
@@ -96,30 +95,6 @@ export const INTERVIEW_PERSONAS = [
       '真实的项目复盘比标准答案更打动人，我很期待听你的故事。',
       '如果想确认这道题的考察重点，随时可以在自由对谈里问我。'
     ]
-  },
-  {
-    value: 'standard',
-    monogram: '评',
-    name: '大厂评审委员会',
-    shortName: '大厂评审委员会',
-    displayTitle: '大厂评审委员会 · 3人联合席',
-    role: '全面均衡',
-    officeTag: '总部 · 终面评审厅',
-    isPhotorealistic: true,
-    avatar: '/avatar/personas/standard_avatar.webp',
-    stagePrimary: '/avatar/personas/standard_stage.webp',
-    stageActive: '/avatar/personas/standard_active.webp',
-    desc: '全面严谨，客观考核计算机核心网络、操作系统与分布式高可用设计。',
-    quote: '请系统性对比两种架构选型的优劣势与长远运维成本。',
-    voiceProfile: 'male-mature',
-    voiceRate: 0.98,
-    voicePitch: 0.9,
-    chatGreeting: '你好，欢迎参加大厂技术评审委员会终面。我们将从基础深度、系统设计与工程权衡三个维度进行综合评估，请从容作答。',
-    clickReplies: [
-      '评审委员会关注的是方案权衡与体系化思维，请分点清晰阐述。',
-      '在对比技术选型时，建议兼顾吞吐量、一致性与团队长期运维成本。',
-      '你可以随时暂停整理思路，再将完整的架构判断阐述给我们。'
-    ]
   }
 ]
 
@@ -128,6 +103,19 @@ export const PERSONA_MAP = INTERVIEW_PERSONAS.reduce((acc, item) => {
   return acc
 }, {})
 
+export function getPersonaAvatar(value) {
+  const meta = PERSONA_MAP[value] || PERSONA_MAP.p7_architect
+  if (meta.avatar) return meta.avatar
+  if (!meta.isPhotorealistic) return meta.avatar
+  if (typeof document === 'undefined') return ''
+  return getDigitalHumanAvatar(meta.value, 180)
+}
+
 export function getPersonaByValue(value) {
-  return PERSONA_MAP[value] || PERSONA_MAP.p7_architect
+  const meta = PERSONA_MAP[value] || PERSONA_MAP.p7_architect
+  if (meta.avatar) return meta
+  if (meta.isPhotorealistic && typeof document !== 'undefined') {
+    return { ...meta, avatar: getDigitalHumanAvatar(meta.value, 180) }
+  }
+  return meta
 }

@@ -90,7 +90,7 @@ public class EduInteractionServiceImpl implements IEduInteractionService {
                         .or().like(EduQuestion::getContent, keyword))
                 .ge("solved".equalsIgnoreCase(solved), EduQuestion::getReplyCount, 1)
                 .eq("unsolved".equalsIgnoreCase(solved), EduQuestion::getReplyCount, 0)
-                .orderByDesc(EduQuestion::getCreateTime);
+                .orderByDesc(EduQuestion::getCreateTime).orderByDesc(EduQuestion::getId);
         // 1. 高频公共问答大厅优先查 Redis 二级缓存
         String cacheKey = null;
         if (!onlyMine && !StringUtils.hasText(keyword) && redisService != null) {
@@ -136,7 +136,7 @@ public class EduInteractionServiceImpl implements IEduInteractionService {
                 .eq(StringUtils.hasText(type), EduExamQuestionBank::getQuestionType, normalizeQuestionType(type))
                 .eq(categoryId != null && categoryId > 0, EduExamQuestionBank::getCategoryId, categoryId)
                 .eq(EduExamQuestionBank::getStatus, ENABLED)
-                .orderByDesc(EduExamQuestionBank::getCreateTime));
+                .orderByDesc(EduExamQuestionBank::getCreateTime).orderByDesc(EduExamQuestionBank::getId));
         return pageView(page.getTotal(), page.getRecords().stream().map(examService::legacyQuestionView).toList());
     }
 
@@ -327,7 +327,7 @@ public class EduInteractionServiceImpl implements IEduInteractionService {
                 .eq(onlyMine, EduNote::getUserId, userId)
                 .and(!onlyMine && !admin, item -> item.eq(EduNote::getVisibility, 1).or().eq(EduNote::getUserId, userId))
                 .eq(EduNote::getHidden, 0).eq(EduNote::getStatus, ENABLED)
-                .orderByDesc(EduNote::getCreateTime));
+                .orderByDesc(EduNote::getCreateTime).orderByDesc(EduNote::getId));
         List<Map<String, Object>> views = page.getRecords().stream().map(this::noteView).toList();
         Map<String, Object> result = pageView(page.getTotal(), views);
         if (cacheKey != null && redisService != null && !views.isEmpty()) {

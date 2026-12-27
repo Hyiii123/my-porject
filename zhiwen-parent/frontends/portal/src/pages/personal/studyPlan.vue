@@ -116,7 +116,7 @@ onMounted(load);
   h3 { margin: 0 0 14px; font-size: 15px; color: #1d232a; }
 }
 .countdown { margin-left: 12px; font-size: 13px; color: #5c6670; b { color: #a96e24; } }
-.cert-card { background: #fff; border: 1px solid #d5e0de; border-radius: 10px; padding: 12px; margin-bottom: 10px;
+.cert-card { background: #FCFCFA; border: 1px solid #DCD9CE; border-radius: 10px; padding: 12px; margin-bottom: 10px;
   .cert-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .cert-title { font-weight: 600; color: #1d232a; font-size: 14px; }
   .cert-no { font-size: 12px; color: #64707c; margin-bottom: 10px; code { color: #245b63; font-weight: 600; } }

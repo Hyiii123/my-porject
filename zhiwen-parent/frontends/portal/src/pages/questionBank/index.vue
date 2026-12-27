@@ -220,7 +220,7 @@ import { useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getQuestionBankCategories, getQuestionBankList } from '@/api/interviewBank.js'
-import { getMasteryMap } from '@/api/studyMastery.js'
+import { useMasteryMap } from '@/composables/useMasteryMap.js'
 import MasteryTagBar from '@/components/MasteryTagBar.vue'
 
 const router = useRouter()
@@ -241,22 +241,7 @@ const total = ref(0)
 const list = ref([])
 const loading = ref(false)
 const expandedIds = ref(new Set())
-const masteryMap = reactive({})
-
-const loadMasteryForPage = async (rows) => {
-  const token = sessionStorage.getItem('token')
-  if (!token || !Array.isArray(rows) || !rows.length) return
-  try {
-    const res = await getMasteryMap('question', rows.map(r => r.id))
-    if (res && res.code === 200 && res.data) {
-      Object.assign(masteryMap, res.data)
-    }
-  } catch (e) {}
-}
-
-const onMasteryUpdated = ({ targetId, record }) => {
-  masteryMap[String(targetId)] = record
-}
+const { masteryMap, loadMasteryForPage, onMasteryUpdated } = useMasteryMap('question')
 
 const formatNum = (n) => Number(n || 0).toLocaleString('zh-CN')
 

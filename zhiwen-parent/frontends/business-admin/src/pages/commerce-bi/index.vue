@@ -41,7 +41,7 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="140">
+          <el-table-column label="操作" width="156" align="center">
             <template #default="{ row }">
               <el-button v-if="row.status === 0" link type="success" @click="handleInv(row.id, 1)">开具</el-button>
               <el-button v-if="row.status === 0" link type="danger" @click="handleInv(row.id, 2)">驳回</el-button>
@@ -61,7 +61,7 @@
           <el-table-column label="营收(元)" width="110"><template #default="{ row }">¥{{ Number(row.grossAmount || 0).toFixed(2) }}</template></el-table-column>
           <el-table-column prop="commissionRate" label="比例%" width="80" />
           <el-table-column label="应结净额(元)" width="120"><template #default="{ row }">¥{{ Number(row.netAmount || 0).toFixed(2) }}</template></el-table-column>
-          <el-table-column label="操作" width="110">
+          <el-table-column label="操作" width="136" align="center">
             <template #default="{ row }">
               <el-button v-if="row.status === 0" link type="primary" @click="doSettle(row.id)">标记已打款</el-button>
               <el-tag v-else size="small" type="success">已结算</el-tag>
@@ -83,7 +83,7 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="settleDialog" title="生成讲师分润账单" width="440px">
+    <el-dialog append-to-body v-model="settleDialog" title="生成讲师分润账单" width="440px">
       <el-form label-width="96px">
         <el-form-item label="讲师姓名"><el-input v-model="settleForm.teacherName" /></el-form-item>
         <el-form-item label="账期月份"><el-input v-model="settleForm.periodMonth" placeholder="2026-12" /></el-form-item>
@@ -93,7 +93,7 @@
       <template #footer><el-button @click="settleDialog=false">取消</el-button><el-button type="primary" @click="submitSettle">生成</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="campDialog" title="发布拼团促销活动" width="460px">
+    <el-dialog append-to-body v-model="campDialog" title="发布拼团促销活动" width="460px">
       <el-form label-width="96px">
         <el-form-item label="活动标题"><el-input v-model="campForm.title" /></el-form-item>
         <el-form-item label="课程名称"><el-input v-model="campForm.courseName" /></el-form-item>
@@ -109,6 +109,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { downloadAuthCsv } from '@zhiwen/shared'
 import { getBiOverview, listAdminInvoices, handleAdminInvoice, listSettlements, createSettlement, settleBill, listCampaigns, createCampaign } from '@/api/institution.js'
 
 const tab = ref('bi')
@@ -134,12 +135,7 @@ const handleInv = async (id, status) => { await handleAdminInvoice(id, { status 
 const submitSettle = async () => { await createSettlement(settleForm.value); ElMessage.success('已生成'); settleDialog.value = false; await load() }
 const doSettle = async (id) => { await settleBill(id); ElMessage.success('已打款结算'); await load() }
 const submitCamp = async () => { await createCampaign(campForm.value); ElMessage.success('已发布'); campDialog.value = false; await load() }
-const exportOrders = async () => {
-  const token = sessionStorage.getItem('token') || ''
-  const res = await fetch('/ts/trade-growth/admin/export/orders', { headers: token ? { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` } : {} })
-  const blob = await res.blob()
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'orders-bi.csv'; a.click(); URL.revokeObjectURL(a.href)
-}
+const exportOrders = () => downloadAuthCsv('/ts/trade-growth/admin/export/orders', 'orders-bi.csv', 'token')
 
 onMounted(load)
 </script>

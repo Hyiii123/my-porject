@@ -71,7 +71,7 @@
             <span>{{ row.userName }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="课程信息" min-width="200">
+        <el-table-column label="课程信息" min-width="220" header-align="center" align="center">
           <template #default="{ row }">
             <div class="course-info">
               <img :src="row.courseCover || defaultCover" class="course-cover" @error="handleImgError($event, row)" />
@@ -91,7 +91,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="applyTime" label="申请时间" width="180" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="196" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleView(row)">详情</el-button>
             <template v-if="row.status === 'pending'">
@@ -117,7 +117,7 @@
     </el-card>
 
     <!-- 退款详情弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="detailDialogVisible"
       title="退款详情"
       width="600px"
@@ -182,7 +182,7 @@
     </el-dialog>
 
     <!-- 审批弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="approveDialogVisible"
       :title="approveType === 'approve' ? '确认通过' : '确认拒绝'"
       width="500px"
@@ -432,12 +432,14 @@ onMounted(() => {
 .course-info {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
 .course-cover {
   width: 40px;
   height: 22px;
+  flex-shrink: 0;
   border-radius: 4px;
   object-fit: cover;
 }

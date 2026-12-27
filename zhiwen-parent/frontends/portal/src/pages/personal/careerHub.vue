@@ -214,9 +214,9 @@ onMounted(loadApps);
 .kanban-scroll { display: grid; grid-template-columns: repeat(7, minmax(156px, 1fr)); gap: 10px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; padding-bottom: 10px; }
 .kanban-col { background: #f4f3ef; border: 1px solid #e5e2d9; border-radius: 12px; padding: 10px; min-height: 260px; }
 .col-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: #1d232a; margin-bottom: 10px;
-  .col-count { background: #fff; padding: 1px 8px; border-radius: 99px; font-size: 12px; color: #245b63; border: 1px solid #dce3e1; }
+  .col-count { background: #FCFCFA; padding: 1px 8px; border-radius: 99px; font-size: 12px; color: #245b63; border: 1px solid #dce3e1; }
 }
-.app-card { background: #fff; border: 1px solid #e2e4e0; border-radius: 10px; padding: 10px; margin-bottom: 8px;
+.app-card { background: #FCFCFA; border: 1px solid #E2DFD6; border-radius: 10px; padding: 10px; margin-bottom: 8px;
   .app-company { font-weight: 600; font-size: 13px; color: #1d232a; }
   .app-pos { font-size: 12px; color: #5c6670; margin: 2px 0 6px; }
   .app-meta { font-size: 11px; color: #838d97; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -238,7 +238,7 @@ onMounted(loadApps);
   .clickable { cursor: pointer; }
   .muted { font-size: 12px; color: #8d96a0; }
 }
-.advice-box { background: #fff; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.7; color: #2b343c; white-space: pre-wrap; border: 1px solid #e2e4e0; }
+.advice-box { background: #FCFCFA; border-radius: 10px; padding: 12px; font-size: 13px; line-height: 1.7; color: #2b343c; white-space: pre-wrap; border: 1px solid #E2DFD6; }
 .diff-box { border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.7; margin-bottom: 10px; white-space: pre-wrap;
   .diff-label { font-size: 11px; font-weight: 700; margin-bottom: 4px; }
   &.diff-old { background: #fdf3f2; border: 1px solid #efd2cf; color: #7a342f; }

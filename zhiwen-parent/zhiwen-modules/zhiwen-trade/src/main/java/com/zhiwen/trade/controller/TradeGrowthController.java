@@ -1,19 +1,18 @@
 package com.zhiwen.trade.controller;
 
 import com.zhiwen.common.core.exception.ServiceException;
+import com.zhiwen.common.core.utils.CsvExportUtils;
+import com.zhiwen.common.core.utils.ParamUtils;
 import com.zhiwen.common.core.web.controller.BaseController;
 import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.common.security.annotation.RequiresLogin;
 import com.zhiwen.common.security.annotation.RequiresPermissions;
 import com.zhiwen.common.security.utils.SecurityUtils;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.StringUtils;
@@ -238,20 +237,14 @@ public class TradeGrowthController extends BaseController {
     public ResponseEntity<byte[]> exportOrders() {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT order_no, user_id, total_amount, discount_amount, paid_amount, order_status, DATE_FORMAT(create_time, '%Y-%m-%d %H:%i:%s') AS create_time FROM tr_order WHERE del_flag = 0 ORDER BY id DESC LIMIT 2000");
-        StringBuilder sb = new StringBuilder("\uFEFF订单号,用户ID,原价(元),优惠(元),实付(元),状态码,创建时间\n");
-        for (Map<String, Object> r : rows) {
-            sb.append(r.get("order_no")).append(',').append(r.get("user_id")).append(',')
-                    .append(r.get("total_amount")).append(',').append(r.get("discount_amount")).append(',')
-                    .append(r.get("paid_amount")).append(',').append(r.get("order_status")).append(',')
-                    .append(r.get("create_time")).append('\n');
-        }
-        HttpHeaders h = new HttpHeaders();
-        h.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=orders-bi.csv");
-        h.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
-        return ResponseEntity.ok().headers(h).body(sb.toString().getBytes(StandardCharsets.UTF_8));
+        return CsvExportUtils.exportMapRows(
+                "orders-bi.csv",
+                "订单号,用户ID,原价(元),优惠(元),实付(元),状态码,创建时间",
+                rows,
+                "order_no", "user_id", "total_amount", "discount_amount", "paid_amount", "order_status", "create_time");
     }
 
     private static String str(Map<String, Object> m, String key) {
-        return (m == null || m.get(key) == null) ? "" : String.valueOf(m.get(key)).trim();
+        return ParamUtils.defaultText(m == null ? null : m.get(key), "");
     }
 }

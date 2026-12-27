@@ -5,14 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhiwen.common.core.exception.ServiceException;
 import com.zhiwen.common.security.utils.SecurityUtils;
-import com.zhiwen.customer.config.CustomerAiProperties;
-import com.zhiwen.customer.domain.CustomerAiConfig;
 import com.zhiwen.customer.domain.interview.UserResume;
 import com.zhiwen.customer.domain.interview.dto.ResumeAnalysisRequest;
 import com.zhiwen.customer.domain.interview.dto.ResumeSaveRequest;
 import com.zhiwen.customer.domain.interview.vo.ResumeAnalysisVO;
-import com.zhiwen.customer.mapper.CustomerAiConfigMapper;
 import com.zhiwen.customer.mapper.UserResumeMapper;
+import com.zhiwen.customer.service.support.CustomerAiHelper;
 import com.zhiwen.customer.service.support.ResumeScoringEngine;
 import com.zhiwen.customer.service.support.ResumeTextExtractor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,37 +34,26 @@ import java.util.List;
 @Service
 public class UserResumeServiceImpl implements IUserResumeService {
 
-    private static final long CONFIG_ID = 1L;
-
-    /**
-     * L1 resume cache (5s TTL, 5000 capacity)
-     */
+    /** L1 resume cache (5s TTL, 5000 capacity) */
     private final Cache<Long, Optional<ResumeAnalysisVO>> resumeLocalCache = Caffeine.newBuilder()
             .maximumSize(5000)
             .expireAfterWrite(5, TimeUnit.SECONDS)
             .build();
 
-
     private final UserResumeMapper resumeMapper;
-    private final CustomerAiConfigMapper aiConfigMapper;
-    private final CustomerAiClient aiClient;
-    private final CustomerAiProperties aiProperties;
+    private final CustomerAiHelper aiHelper;
     private final ObjectMapper objectMapper;
     private final ResumeTextExtractor textExtractor;
     private final ResumeScoringEngine scoringEngine;
 
     public UserResumeServiceImpl(
             UserResumeMapper resumeMapper,
-            CustomerAiConfigMapper aiConfigMapper,
-            CustomerAiClient aiClient,
-            CustomerAiProperties aiProperties,
+            CustomerAiHelper aiHelper,
             ObjectMapper objectMapper,
             ResumeTextExtractor textExtractor,
             ResumeScoringEngine scoringEngine) {
         this.resumeMapper = resumeMapper;
-        this.aiConfigMapper = aiConfigMapper;
-        this.aiClient = aiClient;
-        this.aiProperties = aiProperties;
+        this.aiHelper = aiHelper;
         this.objectMapper = objectMapper;
         this.textExtractor = textExtractor;
         this.scoringEngine = scoringEngine;
@@ -343,57 +330,11 @@ public class UserResumeServiceImpl implements IUserResumeService {
     }
 
     private String callAi(String prompt) {
-        try {
-            CustomerAiConfig config = effectiveAiConfig();
-            String reply = aiClient.askRaw(config, "你是一位顶尖互联网大厂技术架构专家兼资深招聘委员会面试官导师。", prompt);
-            if (StringUtils.hasText(reply)) {
-                return reply.trim();
-            }
-        } catch (Exception ex) {
-            log.warn("AI 简历诊断调用异常: {}", ex.getMessage());
-        }
-        return null;
-    }
-
-    private CustomerAiConfig effectiveAiConfig() {
-        CustomerAiConfig config = aiConfigMapper.selectOne(
-                new LambdaQueryWrapper<CustomerAiConfig>()
-                        .eq(CustomerAiConfig::getEnabled, 1)
-                        .orderByDesc(CustomerAiConfig::getUpdateTime)
-                        .last("LIMIT 1")
-        );
-        if (config == null) {
-            config = aiConfigMapper.selectOne(
-                    new LambdaQueryWrapper<CustomerAiConfig>()
-                            .orderByDesc(CustomerAiConfig::getUpdateTime)
-                            .last("LIMIT 1")
-            );
-        }
-        if (config != null) {
-            return config;
-        }
-        CustomerAiConfig value = new CustomerAiConfig();
-        value.setId(CONFIG_ID);
-        value.setProvider("pixel");
-        value.setBaseUrl(aiProperties.getBaseUrl());
-        value.setEndpointPath(aiProperties.getEndpointPath());
-        value.setModel(aiProperties.getModel());
-        value.setEnabled(1);
-        value.setTimeoutMs(aiProperties.getTimeoutMs());
-        value.setMaxRetries(aiProperties.getMaxRetries());
-        return value;
+        return aiHelper.callAi("你是一位顶尖互联网大厂技术架构专家兼资深招聘委员会面试官导师。", prompt);
     }
 
     private String extractJson(String text) {
-        if (!StringUtils.hasText(text)) {
-            return "{}";
-        }
-        int start = text.indexOf('{');
-        int end = text.lastIndexOf('}');
-        if (start >= 0 && end > start) {
-            return text.substring(start, end + 1);
-        }
-        return text.trim();
+        return CustomerAiHelper.extractJson(text);
     }
 
     private Long currentUserId() {

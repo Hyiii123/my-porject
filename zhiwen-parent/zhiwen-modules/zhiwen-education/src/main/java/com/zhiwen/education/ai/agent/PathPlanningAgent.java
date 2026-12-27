@@ -409,82 +409,15 @@ public class PathPlanningAgent {
         return isCourseDomainRelevantFallback(c, domain);
     }
 
-    private static final Set<String> JAVA_EXCLUDED_KEYWORDS = Set.of(
-        "go 语言", "go语言", "golang", "goroutine", "kratos", "geecache", "go后端", "go web", "gin", "grpc", "protobuf",
-        "kubernetes", "k8s", "terraform", "istio", "service mesh", "iac", "rust",
-        "大数据", "hadoop", "flink", "spark", "datax", "sqoop", "clickhouse", "doris", "hive", "hbase", "数仓", "离线计算",
-        "nlp", "word2vec", "大模型", "llm", "rag", "langchain", "python", "django", "fastapi",
-        "vue", "react", "typescript", "javascript", "前端", "flutter", "android", "ios", "鸿蒙", "harmonyos", "harmony",
-        "c++", "node.js", "nodejs", "区块链"
-    );
-
-    private static final Set<String> JAVA_REQUIRED_KEYWORDS = Set.of(
-        "java", "spring", "mysql", "redis", "mybatis", "jvm", "linux", "微服务", "高并发", "分布式",
-        "数据库", "sql", "网络编程", "数据结构", "算法", "操作系统", "计算机网络", "后端", "中间件",
-        "netty", "kafka", "设计模式", "juc", "seata"
-    );
-
-    private static final Set<String> FRONTEND_EXCLUDED = Set.of("java", "rust", "大数据", "flutter");
-    private static final Set<String> FRONTEND_REQUIRED = Set.of("vue", "react", "typescript", "javascript", "前端", "web");
-
-    private static final Set<String> BIGDATA_EXCLUDED = Set.of("vue", "react", "flutter");
-    private static final Set<String> BIGDATA_REQUIRED = Set.of("大数据", "spark", "flink", "hadoop", "datax", "sqoop");
-
-    private static final Set<String> AI_EXCLUDED = Set.of("vue", "flutter", "区块链");
-    private static final Set<String> AI_REQUIRED = Set.of("ai", "大模型", "大语言模型", "语言模型", "llm", "nlp", "word2vec", "pytorch", "深度学习");
-
-    private static final Set<String> GO_EXCLUDED = Set.of("vue", "rust", "大数据");
-    private static final Set<String> GO_REQUIRED = Set.of("go", "golang", "k8s", "docker");
-
-    private static final Set<String> MOBILE_REQUIRED = Set.of("flutter", "android", "ios", "鸿蒙", "安卓");
-
-    private static boolean containsAny(String text, Set<String> keywords) {
-        for (String kw : keywords) {
-            if (text.contains(kw)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private boolean isCourseDomainRelevantFallback(AnalyzedCourseVO c, DefaultHybridAlgorithmEngine.DisciplineDomain domain) {
         if (c == null || domain == DefaultHybridAlgorithmEngine.DisciplineDomain.GENERAL) {
             return true;
         }
-        String name = c.getCourseName() != null ? c.getCourseName().toLowerCase() : "";
+        String name = c.getCourseName() != null ? c.getCourseName() : "";
         List<String> kps = c.getCoreKnowledgePoints() != null ? c.getCoreKnowledgePoints() : Collections.emptyList();
         List<String> prereqs = c.getPrerequisiteSkills() != null ? c.getPrerequisiteSkills() : Collections.emptyList();
         String allText = (name + " " + String.join(" ", kps) + " " + String.join(" ", prereqs)).toLowerCase();
-
-        switch (domain) {
-            case JAVA_BACKEND:
-                if (containsAny(allText, JAVA_EXCLUDED_KEYWORDS)) {
-                    return false;
-                }
-                return containsAny(allText, JAVA_REQUIRED_KEYWORDS);
-
-            case FRONTEND:
-                if (containsAny(allText, FRONTEND_EXCLUDED)) return false;
-                return containsAny(allText, FRONTEND_REQUIRED);
-
-            case BIG_DATA:
-                if (containsAny(allText, BIGDATA_EXCLUDED)) return false;
-                return containsAny(allText, BIGDATA_REQUIRED);
-
-            case AI_LLM:
-                if (containsAny(allText, AI_EXCLUDED)) return false;
-                return containsAny(allText, AI_REQUIRED);
-
-            case GO_CLOUD_NATIVE:
-                if (containsAny(allText, GO_EXCLUDED)) return false;
-                return containsAny(allText, GO_REQUIRED);
-
-            case MOBILE:
-                return containsAny(allText, MOBILE_REQUIRED);
-
-            default:
-                return true;
-        }
+        return com.zhiwen.education.ai.algorithm.DisciplineDomainRules.matches(c.getCategoryId(), allText, domain, false);
     }
 }
 

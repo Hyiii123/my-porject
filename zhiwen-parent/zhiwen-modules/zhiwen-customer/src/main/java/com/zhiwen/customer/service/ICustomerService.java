@@ -36,6 +36,11 @@ public interface ICustomerService {
 
     CustomerChatResult sendMessage(Long sessionId, String content, String requestApiKey, String requestModel);
 
+    default CustomerChatResult sendMessage(Long sessionId, String content, String requestApiKey, String requestModel,
+                                           String imageUrl, String imageBase64) {
+        return sendMessage(sessionId, content, requestApiKey, requestModel);
+    }
+
     CustomerEvaluation saveEvaluation(Long sessionId, EvaluationRequest request);
 
     List<CustomerFaq> listPublicFaq(int limit);

@@ -8,8 +8,8 @@
             <span class="bar"></span>
             <span>AI ASSISTANT & SEMANTIC INTENT ROUTER</span>
           </div>
-          <h1>智能学伴在线客服 · <span class="accent">全天候学情答疑</span></h1>
-          <p>基于大模型意图路由与行业知识图谱，秒级解答课程、订单与学习疑难，支持会话归档与满意度评价。</p>
+          <h1>智能学伴在线客服 · <span class="accent">全端代办与多模态答疑</span></h1>
+          <p>支持语音输入、截图识图问答、一键帮您签到领券/查删订单/管理课表与笔记，以及多智能体学情规划。</p>
         </div>
       </section>
 
@@ -189,10 +189,21 @@
                 <span><i class="mini-status-dot" /> {{ statusText }}</span>
               </div>
             </div>
-            <el-button class="new-session-button" text @click="handleCreateNewSession">
-              <el-icon><Refresh /></el-icon>
-              新会话
-            </el-button>
+            <div class="chat-header-actions">
+              <el-button
+                v-if="messages.length > 1 && serviceStatus !== 'closed'"
+                size="small"
+                plain
+                type="primary"
+                @click="showEvaluation = true"
+              >
+                结束并评价
+              </el-button>
+              <el-button class="new-session-button" text @click="handleCreateNewSession">
+                <el-icon><Refresh /></el-icon>
+                新会话
+              </el-button>
+            </div>
           </div>
 
           <div ref="messagesRef" class="chat-messages">
@@ -214,7 +225,16 @@
                   </span>
                 </div>
                 <div class="message-bubble">
-                  <div class="bubble-text">{{ cleanMessageContent(message.content) }}</div>
+                  <div v-if="extractMessageImage(message)" class="message-image-wrap">
+                    <el-image
+                      :src="extractMessageImage(message)"
+                      :preview-src-list="[extractMessageImage(message)]"
+                      fit="cover"
+                      preview-teleported
+                      class="chat-attached-image"
+                    />
+                  </div>
+                  <div v-if="cleanMessageContent(message.content)" class="bubble-text">{{ cleanMessageContent(message.content) }}</div>
                   <div
                     v-if="hasActionPath(message.content)"
                     class="agent-action-card"
@@ -231,616 +251,35 @@
                     </div>
                   </div>
 
-                  <!-- 智能体全端富交互操作卡片 (Agent Action Card) -->
-                  <div
+                  <!-- 智能体全端富交互操作卡片 (Config-Table / Registry + 实时业务直办面板) -->
+                  <AgentActionCard
                     v-if="hasAgentActionCard(message.content)"
-                    class="agent-interactive-container"
-                  >
-                    <!-- 1. 课程推荐与一键购课/加购卡片 -->
-                    <div
-                      v-if="extractAgentActionCard(message.content)?.action === 'course_purchase'"
-                      class="agent-interactive-card course-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge course-badge">🛒 智能推荐 · 专属购课通道</span>
-                        <span class="sub-badge">{{ extractAgentActionCard(message.content)?.lessons || 0 }} 课时</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="course-thumb">
-                          <img
-                            :src="extractAgentActionCard(message.content)?.cover || extractAgentActionCard(message.content)?.coverUrl || defaultCover"
-                            :alt="extractAgentActionCard(message.content)?.title"
-                            @error="handleImgError($event)"
-                          />
-                        </div>
-                        <div class="course-meta">
-                          <div class="course-title">{{ extractAgentActionCard(message.content)?.title }}</div>
-                          <div class="course-teacher">主讲：{{ extractAgentActionCard(message.content)?.teacherName || '金牌讲师团队' }}</div>
-                          <div class="course-pricing">
-                            <span v-if="extractAgentActionCard(message.content)?.isFree == 1 || Number(extractAgentActionCard(message.content)?.price || 0) === 0" class="free-price">
-                              限时免费
-                            </span>
-                            <template v-else>
-                              <span class="curr-price">¥{{ (Number(extractAgentActionCard(message.content)?.price || 0) / 100).toFixed(2) }}</span>
-                              <span v-if="Number(extractAgentActionCard(message.content)?.originalPrice || 0) > Number(extractAgentActionCard(message.content)?.price || 0)" class="orig-price">
-                                ¥{{ (Number(extractAgentActionCard(message.content)?.originalPrice || 0) / 100).toFixed(2) }}
-                              </span>
-                            </template>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <template v-if="extractAgentActionCard(message.content)?.isFree == 1 || Number(extractAgentActionCard(message.content)?.price || 0) === 0">
-                          <el-button
-                            type="success"
-                            size="small"
-                            round
-                            :loading="actionLoading[message.id + '_enroll']"
-                            :disabled="actionDone[message.id + '_enroll']"
-                            @click="handleActionEnrollFree(extractAgentActionCard(message.content), message.id)"
-                          >
-                            {{ actionDone[message.id + '_enroll'] ? '✅ 已报名成功' : '🎓 立即免费报名' }}
-                          </el-button>
-                          <el-button
-                            v-if="actionDone[message.id + '_enroll']"
-                            type="primary"
-                            size="small"
-                            round
-                            @click="goToLearning(extractAgentActionCard(message.content)?.courseId)"
-                          >
-                            ▶️ 立即开始学习
-                          </el-button>
-                        </template>
-                        <template v-else>
-                          <el-button
-                            type="warning"
-                            size="small"
-                            round
-                            plain
-                            :loading="actionLoading[message.id + '_cart']"
-                            :disabled="actionDone[message.id + '_cart']"
-                            @click="handleActionAddToCart(extractAgentActionCard(message.content), message.id)"
-                          >
-                            {{ actionDone[message.id + '_cart'] ? '✅ 已在购物车' : '🛒 加入购物车' }}
-                          </el-button>
-                          <el-button
-                            type="primary"
-                            size="small"
-                            round
-                            @click="handleActionCheckout(extractAgentActionCard(message.content))"
-                          >
-                            💳 立即结算
-                          </el-button>
-                        </template>
-                      </div>
-                    </div>
-
-                    <!-- 2. 全真模拟面试一键开考卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'interview_launch'"
-                      class="agent-interactive-card interview-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge interview-badge">🎙️ 全真模拟考场 · 已就绪</span>
-                        <span class="voice-badge">
-                          <i class="wave-icon" /> 微软晓晓 (Xiaoxiao Neural) 考官
-                        </span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box interview-icon">
-                          <el-icon :size="26"><Headset /></el-icon>
-                        </div>
-                        <div class="interview-meta">
-                          <div class="job-title">{{ extractAgentActionCard(message.content)?.targetJob || '技术开发工程师' }}</div>
-                          <div class="company-tag">面向：{{ extractAgentActionCard(message.content)?.company || '大厂通用' }} ｜ 场次 #{{ extractAgentActionCard(message.content)?.sessionId }}</div>
-                          <div class="status-tip">三环节20题60分钟限时架构 · 破题第一问与晓晓自然音色已就绪</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          class="launch-btn"
-                          @click="handleActionLaunchInterview(extractAgentActionCard(message.content)?.sessionId)"
-                        >
-                          🚀 立即进入考场
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 3. 每日学情打卡签到卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'sign_in'"
-                      class="agent-interactive-card signin-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge signin-badge">✨ 每日学情打卡 · 积分奖励</span>
-                        <span class="sub-badge">+10 积分 / 天</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box signin-icon">
-                          <span class="coin-emoji">🪙</span>
-                        </div>
-                        <div class="signin-meta">
-                          <div class="signin-title">{{ actionDone['today_signed'] ? '🎉 今日已完成打卡！' : '坚持学情打卡，学分兑好礼' }}</div>
-                          <div class="signin-desc">每天打卡领取 10 积分，连续签到更有惊喜加成，购课立减抵扣现金</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="warning"
-                          size="small"
-                          round
-                          :loading="actionLoading['signing_in']"
-                          :disabled="actionDone['today_signed']"
-                          @click="handleActionSignIn"
-                        >
-                          {{ actionDone['today_signed'] ? '🎉 今日已签到' : '✨ 一键打卡签到 (+10分)' }}
-                        </el-button>
-                        <el-button
-                          type="info"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/main/coupon')"
-                        >
-                          🎁 领券中心
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 4. 简历诊断卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'resume_diagnose'"
-                      class="agent-interactive-card resume-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge resume-badge">📄 AI 简历深度诊断</span>
-                        <span class="sub-badge score-badge">契合度 {{ extractAgentActionCard(message.content)?.matchScore || 80 }} 分</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box resume-icon">
-                          <el-icon :size="26"><Document /></el-icon>
-                        </div>
-                        <div class="resume-meta">
-                          <div class="resume-title">{{ extractAgentActionCard(message.content)?.fileName || '我的简历' }}</div>
-                          <div class="resume-desc">对标岗位：{{ extractAgentActionCard(message.content)?.targetJob || '技术研发' }} ｜ 真实项目与高并发深挖</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push('/personal/main/myResume')"
-                        >
-                          📄 查看完整诊断报告
-                        </el-button>
-                        <el-button
-                          type="success"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/interview')"
-                        >
-                          🎯 发起针对性模拟面试
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 5. 待上传简历卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'resume_upload'"
-                      class="agent-interactive-card resume-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge resume-badge">📄 简历诊断 · 待上传</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box resume-icon">
-                          <el-icon :size="26"><Document /></el-icon>
-                        </div>
-                        <div class="resume-meta">
-                          <div class="resume-title">尚未关联个人求职简历</div>
-                          <div class="resume-desc">上传 PDF/Word 简历，解锁 AI 真实经历提取、契合度量化与对标深挖</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push('/personal/main/myResume')"
-                        >
-                          📤 前往上传简历
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 6. 学习进度接力卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'continue_learning'"
-                      class="agent-interactive-card learning-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge learning-badge">📚 学伴学习进度接力</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box learning-icon">
-                          <el-icon :size="26"><Reading /></el-icon>
-                        </div>
-                        <div class="learning-meta">
-                          <div class="learning-title">我的个人课表与学习轨迹</div>
-                          <div class="learning-desc">无缝接力上次播放进度，按部就班夯实架构技术能力</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push('/personal/main/myClass')"
-                        >
-                          📖 前往我的课表
-                        </el-button>
-                        <el-button
-                          type="info"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/search/index')"
-                        >
-                          🔍 发现更多课程
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 7. 历史模拟面试复盘卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'interview_report'"
-                      class="agent-interactive-card interview-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge interview-badge">📊 面试复盘 · 成绩单</span>
-                        <span class="sub-badge score-badge">综合得分 {{ extractAgentActionCard(message.content)?.score || 82 }} 分</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box interview-icon">
-                          <el-icon :size="26"><Trophy /></el-icon>
-                        </div>
-                        <div class="interview-meta">
-                          <div class="interview-title">【{{ extractAgentActionCard(message.content)?.company || '大厂通用' }}】{{ extractAgentActionCard(message.content)?.targetJob || '技术开发工程师' }}</div>
-                          <div class="interview-desc">场次 #{{ extractAgentActionCard(message.content)?.sessionId }} ｜ {{ extractAgentActionCard(message.content)?.status === 2 ? '考核已完成' : '考核进行中' }} ｜ STAR 评价已就绪</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push(`/interview/report/${extractAgentActionCard(message.content)?.sessionId}`)"
-                        >
-                          📈 查看完整复盘大屏
-                        </el-button>
-                        <el-button
-                          type="danger"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/interview')"
-                        >
-                          🎯 进入面试大厅
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 8. 个人订单管理卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'order_manage'"
-                      class="agent-interactive-card order-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge order-badge">📦 订单与交易中枢</span>
-                        <span class="sub-badge">数据专属隔离</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box order-icon">
-                          <el-icon :size="26"><Wallet /></el-icon>
-                        </div>
-                        <div class="order-meta">
-                          <div class="order-title">我的课程订单与售后管理</div>
-                          <div class="order-desc">已严格绑定当前账户，可极速处理待支付订单或发起退款申请</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push('/personal/main/myOrder')"
-                        >
-                          📦 查看我的全部订单
-                        </el-button>
-                        <el-button
-                          type="warning"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/pay/carts')"
-                        >
-                          🛒 前往购物车
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 9. 优惠券中心卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'coupon_center'"
-                      class="agent-interactive-card coupon-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge coupon-badge">🎟️ 优惠券与专属福利</span>
-                        <span class="sub-badge">立减大额好券</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box coupon-icon">
-                          <el-icon :size="26"><Tickets /></el-icon>
-                        </div>
-                        <div class="coupon-meta">
-                          <div class="coupon-title">平台新人减免与限时折扣券</div>
-                          <div class="coupon-desc">领券后自动进入个人卡券包，购课结算时一键抵扣现金</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="danger"
-                          size="small"
-                          round
-                          @click="router.push('/main/coupon')"
-                        >
-                          🎁 立即前往领券中心
-                        </el-button>
-                        <el-button
-                          type="info"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/personal/main/myCoupon')"
-                        >
-                          🎟️ 我的卡券包
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 10. 购物车资产卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'cart_view'"
-                      class="agent-interactive-card cart-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge cart-badge">🛒 我的购物车清单</span>
-                        <span class="sub-badge">私密资产保护</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box cart-icon">
-                          <el-icon :size="26"><ShoppingCart /></el-icon>
-                        </div>
-                        <div class="cart-meta">
-                          <div class="cart-title">待结算课程与抢购通道</div>
-                          <div class="cart-desc">支持勾选合并结算或一键下单报名，支持积分抵扣</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push('/pay/carts')"
-                        >
-                          🛒 查看我的购物车
-                        </el-button>
-                        <el-button
-                          type="success"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/pay/settlement')"
-                        >
-                          💳 前往结算台
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 11. 考试考核与测验中心卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'exam_query'"
-                      class="agent-interactive-card exam-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge exam-badge">📝 学情考试与测验</span>
-                        <span class="sub-badge">错题解析</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box exam-icon">
-                          <el-icon :size="26"><Document /></el-icon>
-                        </div>
-                        <div class="exam-meta">
-                          <div class="exam-title">期末考核、随堂小测与实战答卷</div>
-                          <div class="exam-desc">查阅专属考试成绩单与深度错题解析，夯实理论盲区</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push('/personal/main/myExam')"
-                        >
-                          📝 我的考试中心
-                        </el-button>
-                        <el-button
-                          type="warning"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/points/index')"
-                        >
-                          🏆 学霸天梯榜
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 12. 随堂笔记与知识库卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'note_quick'"
-                      class="agent-interactive-card note-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge note-badge">📒 随堂速记与知识库</span>
-                        <span class="sub-badge">个人私密空间</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box note-icon">
-                          <el-icon :size="26"><Notebook /></el-icon>
-                        </div>
-                        <div class="note-meta">
-                          <div class="note-title">{{ extractAgentActionCard(message.content)?.noteContent || '个人随堂技术笔记本' }}</div>
-                          <div class="note-desc">记录技术要点、高并发攻坚总结与架构心得，支持随时查阅与编辑</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          v-if="extractAgentActionCard(message.content)?.noteContent"
-                          type="primary"
-                          size="small"
-                          round
-                          :loading="actionLoading[message.id + '_note']"
-                          :disabled="actionDone[message.id + '_note']"
-                          @click="handleActionSaveNote(extractAgentActionCard(message.content), message.id)"
-                        >
-                          {{ actionDone[message.id + '_note'] ? '✅ 已存入笔记本' : '💾 一键存入我的笔记' }}
-                        </el-button>
-                        <el-button
-                          type="info"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/notes/index')"
-                        >
-                          📖 打开笔记本大厅
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 13. 赛季学霸榜与积分资产卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'points_ranking'"
-                      class="agent-interactive-card points-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge points-badge">🏆 赛季天梯榜 · 积分资产</span>
-                        <span class="sub-badge">每日打卡奖励</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box points-icon">
-                          <el-icon :size="26"><Medal /></el-icon>
-                        </div>
-                        <div class="points-meta">
-                          <div class="points-title">学霸天梯竞技榜与个人学分</div>
-                          <div class="points-desc">查看赛季积分段位排行，打卡赚取积分并在购课时直接抵现</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="warning"
-                          size="small"
-                          round
-                          @click="router.push('/points/index')"
-                        >
-                          🏆 查看学霸天梯榜
-                        </el-button>
-                        <el-button
-                          type="primary"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/personal/main/myIntegral')"
-                        >
-                          🌟 我的积分明细
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 14. 学员学习画像与技能雷达卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'learning_portrait'"
-                      class="agent-interactive-card portrait-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge portrait-badge">📊 学员画像 · 技能雷达</span>
-                        <span class="sub-badge">六维动态推演</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box portrait-icon">
-                          <el-icon :size="26"><Reading /></el-icon>
-                        </div>
-                        <div class="portrait-meta">
-                          <div class="portrait-title">多维能力模型与知识图谱</div>
-                          <div class="portrait-desc">根据日常学习实训、真题测评与面试评级实时自适应校准</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push('/personal/main/overview')"
-                        >
-                          📊 查看完整能力画像
-                        </el-button>
-                        <el-button
-                          type="success"
-                          size="small"
-                          plain
-                          round
-                          @click="router.push('/')"
-                        >
-                          🚀 查看多智能体进阶路线
-                        </el-button>
-                      </div>
-                    </div>
-
-                    <!-- 15. 智能页面穿梭卡片 -->
-                    <div
-                      v-else-if="extractAgentActionCard(message.content)?.action === 'page_navigator'"
-                      class="agent-interactive-card nav-action-card"
-                    >
-                      <div class="card-header">
-                        <span class="tag-badge nav-badge">🧭 智能页面穿梭通道</span>
-                        <span class="sub-badge">一键直达目标功能</span>
-                      </div>
-                      <div class="card-body">
-                        <div class="card-icon-box nav-icon">
-                          <el-icon :size="26"><Compass /></el-icon>
-                        </div>
-                        <div class="nav-meta">
-                          <div class="nav-title">目标页面：{{ extractAgentActionCard(message.content)?.pageTitle || '系统功能' }}</div>
-                          <div class="nav-desc">对话中即可无缝穿梭全端任意页面，体验极致高效控制</div>
-                        </div>
-                      </div>
-                      <div class="card-footer">
-                        <el-button
-                          type="primary"
-                          size="small"
-                          round
-                          @click="router.push(extractAgentActionCard(message.content)?.targetRoute || '/main/index')"
-                        >
-                          🧭 立即前往【{{ extractAgentActionCard(message.content)?.pageTitle || '功能页' }}】
-                        </el-button>
-                      </div>
-                    </div>
-                  </div>
+                    :content="message.content"
+                    :message-id="message.id"
+                    :default-cover="defaultCover"
+                    :action-loading="actionLoading"
+                    :action-done="actionDone"
+                    :live-data="liveCardData"
+                    @enroll-free="handleActionEnrollFree"
+                    @go-learning="goToLearning"
+                    @add-cart="handleActionAddToCart"
+                    @checkout="handleActionCheckout"
+                    @launch-interview="handleActionLaunchInterview"
+                    @sign-in="handleActionSignIn"
+                    @save-note="handleActionSaveNote"
+                    @claim-all-coupons="handleActionClaimAllCoupons"
+                    @exchange-coupon="handleActionExchangeCoupon"
+                    @load-cart="handleActionLoadCart"
+                    @clear-cart="handleActionClearCart"
+                    @remove-cart-item="handleActionRemoveCartItem"
+                    @load-orders="handleActionLoadOrders"
+                    @cancel-order="handleActionCancelOrder"
+                    @pay-order="handleActionPayOrder"
+                    @load-learning="handleActionLoadLearning"
+                    @mark-all-read="handleActionMarkAllRead"
+                    @trigger-remind="handleActionTriggerRemind"
+                    @sync-mistakes="handleActionSyncMistakes"
+                  />
 
                   <!-- 智能体执行已完成耗时徽章 -->
                   <div v-if="message.costSeconds" class="execution-done-badge">
@@ -852,7 +291,14 @@
                 </div>
               </div>
               <div v-if="message.type === 'user'" class="message-avatar user-avatar">
-                <el-icon :size="17"><User /></el-icon>
+                <img
+                  v-if="currentUserAvatarUrl"
+                  :src="currentUserAvatarUrl"
+                  alt="avatar"
+                  class="user-avatar-img"
+                  @error="handleUserAvatarError"
+                />
+                <span v-else class="user-avatar-initial">{{ currentUserInitial }}</span>
               </div>
             </div>
 
@@ -904,26 +350,13 @@
             </div>
           </div>
 
-          <div v-if="serviceStatus === 'ai' && !isTyping && faqList.length" class="quick-questions">
-            <div class="quick-title"><el-icon><Promotion /></el-icon> 你可能想问</div>
-            <div class="quick-list">
-              <button v-for="faq in faqList.slice(0, 4)" :key="faq.id" type="button" @click="sendQuickQuestion(faq.question)">
-                {{ faq.question }}
-              </button>
-            </div>
-          </div>
-
-          <div class="service-actions">
+          <div v-if="serviceStatus === 'closed'" class="service-actions">
             <div class="action-state">
-              <el-icon v-if="serviceStatus === 'closed'" class="closed-icon"><CircleCheck /></el-icon>
-              <span v-if="serviceStatus === 'ai'">AI 客服可以即时为您解答</span>
-              <span v-else>本次服务已结束，感谢您的反馈</span>
+              <el-icon class="closed-icon"><CircleCheck /></el-icon>
+              <span>本次服务已结束，感谢您的反馈</span>
             </div>
             <div class="action-buttons">
-              <el-button v-if="messages.length > 1 && serviceStatus !== 'closed'" type="primary" @click="showEvaluation = true">
-                结束并评价
-              </el-button>
-              <el-button v-if="serviceStatus === 'closed'" type="primary" @click="resetSession">开始新会话</el-button>
+              <el-button type="primary" @click="resetSession">开始新会话</el-button>
             </div>
           </div>
 
@@ -945,20 +378,163 @@
             </div>
           </div>
 
-          <div class="chat-input-area">
-            <el-input
-              v-model="inputMessage"
-              class="message-input"
-              :disabled="isTyping || serviceStatus !== 'ai'"
-              :placeholder="serviceStatus === 'closed' ? '本次服务已结束，请开启新会话' : '请输入您想咨询的问题...'
-              "
-              @keyup.enter="sendMessage"
-            >
-              <template #append>
-                <el-button type="primary" :disabled="!inputMessage.trim() || isTyping || serviceStatus !== 'ai'" @click="sendMessage">发送</el-button>
+          <!-- 全端用户操作快捷指令栏（默认隐藏滑块与一键代办对齐，悬停时滑块弹出并将指令栏轻轻上推） -->
+          <div
+            v-if="serviceStatus === 'ai'"
+            class="copilot-command-bar"
+            :class="{ 'is-dragging': isCmdSliderDragging, 'has-overflow': cmdSliderCanScroll }"
+            @mouseenter="syncCmdSlider"
+          >
+            <div class="cmd-bar-row">
+              <span class="cmd-bar-label">⚡ 一键代办</span>
+              <button
+                type="button"
+                class="cmd-scroll-btn"
+                title="向左滑动"
+                aria-label="向左滑动指令栏"
+                @click="scrollCmdChips(-1)"
+              >
+                ‹
+              </button>
+              <div
+                ref="cmdChipListRef"
+                class="cmd-chip-list"
+                @wheel.prevent="onCmdChipWheel"
+                @scroll="syncCmdSlider"
+              >
+                <button
+                  v-for="cmd in quickCopilotCommands"
+                  :key="cmd.label"
+                  type="button"
+                  class="cmd-chip"
+                  :disabled="isTyping"
+                  @click="triggerCopilotCommand(cmd)"
+                >
+                  {{ cmd.label }}
+                </button>
+              </div>
+              <button
+                type="button"
+                class="cmd-scroll-btn"
+                title="向右滑动"
+                aria-label="向右滑动指令栏"
+                @click="scrollCmdChips(1)"
+              >
+                ›
+              </button>
+            </div>
+            <div class="cmd-slider-drawer">
+              <div
+                ref="cmdTrackRef"
+                class="cmd-slider-track"
+                role="slider"
+                aria-label="快捷指令横向滑块"
+                :aria-valuemin="0"
+                :aria-valuemax="100"
+                :aria-valuenow="Math.round(cmdSliderRatio * 100)"
+                @mousedown="onCmdTrackMouseDown"
+              >
+                <div
+                  class="cmd-slider-thumb"
+                  :style="cmdThumbStyle"
+                  @mousedown.stop="onCmdThumbMouseDown"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="chat-input-area"
+            :class="{ 'is-dragover': isImageDragOver }"
+            @dragover.prevent="isImageDragOver = true"
+            @dragleave.prevent="isImageDragOver = false"
+            @drop="onComposerDrop"
+          >
+            <!-- 隐藏图片选择器 -->
+            <input
+              ref="imageInputRef"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              style="display: none"
+              @change="onImageFilePicked"
+            />
+
+            <!-- 实时语音识别状态条 -->
+            <div v-if="isVoiceRecording" class="voice-listening-banner">
+              <span class="voice-wave-bars"><i /><i /><i /><i /></span>
+              <span class="voice-status-text">
+                正在语音听写（{{ formatVoiceClock(voiceElapsed) }}）{{ voiceInterim ? `：${voiceInterim}` : '，请清晰说出您的需求...' }}
+              </span>
+              <el-button type="danger" size="small" round @click="stopVoiceInput">停止说话</el-button>
+            </div>
+
+            <!-- 待发送图片预览条 -->
+            <div v-if="pendingImage || uploadingImage" class="pending-image-bar">
+              <template v-if="uploadingImage">
+                <span class="img-uploading-hint">📷 正在压缩并上传图片...</span>
               </template>
-            </el-input>
-            <span class="input-tip">按 Enter 发送</span>
+              <template v-else-if="pendingImage">
+                <img :src="pendingImage.previewUrl" :alt="pendingImage.name" class="pending-thumb" />
+                <div class="pending-meta">
+                  <span class="pending-name">{{ pendingImage.name }}</span>
+                  <span class="pending-sub">{{ pendingImage.sizeKb }} KB · 多模态 AI 识图已就绪</span>
+                </div>
+                <el-button link type="danger" size="small" @click="clearPendingImage">移除</el-button>
+              </template>
+            </div>
+
+            <div class="composer-row">
+              <div class="composer-tools">
+                <el-tooltip content="上传图片 / 截图识图（也支持 Ctrl+V 粘贴或拖拽）" placement="top">
+                  <el-button
+                    circle
+                    class="composer-tool-btn"
+                    :disabled="isTyping || serviceStatus !== 'ai' || uploadingImage"
+                    :loading="uploadingImage"
+                    aria-label="上传图片"
+                    @click="openImagePicker"
+                  >
+                    <el-icon :size="18"><Picture /></el-icon>
+                  </el-button>
+                </el-tooltip>
+
+                <el-tooltip :content="isVoiceRecording ? '点击结束语音输入' : '语音输入（支持中文实时转文字）'" placement="top">
+                  <el-button
+                    circle
+                    class="composer-tool-btn"
+                    :class="{ 'is-recording': isVoiceRecording }"
+                    :disabled="isTyping || serviceStatus !== 'ai'"
+                    aria-label="语音输入"
+                    @click="handleToggleVoice"
+                  >
+                    <el-icon :size="18"><Microphone /></el-icon>
+                  </el-button>
+                </el-tooltip>
+              </div>
+
+              <el-input
+                v-model="inputMessage"
+                class="message-input"
+                :disabled="isTyping || serviceStatus !== 'ai'"
+                :placeholder="serviceStatus === 'closed'
+                  ? '本次服务已结束，请开启新会话'
+                  : (pendingImage ? '可补充针对这张图片的提问，或直接按 Enter 发送识图...' : '输入指令（如：帮我签到、查订单、帮我记笔记…），或点击左侧语音/传图')
+                "
+                @paste="onComposerPaste"
+                @keyup.enter="sendMessage"
+              >
+                <template #append>
+                  <el-button
+                    type="primary"
+                    :disabled="(!inputMessage.trim() && !pendingImage) || isTyping || uploadingImage || serviceStatus !== 'ai'"
+                    @click="sendMessage"
+                  >
+                    发送
+                  </el-button>
+                </template>
+              </el-input>
+            </div>
+            <span class="input-tip">按 Enter 发送 · 支持 🎤 语音听写、📷 上传/粘贴/拖拽图片识图，以及全端快捷指令代办</span>
           </div>
         </section>
 
@@ -1034,19 +610,96 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, ChatDotRound, ChatLineRound, CircleCheck, Clock, Coin, Compass, Delete, Document, Expand, Fold, Folder, FolderOpened, Headset, Medal, Notebook, Plus, Promotion, QuestionFilled, Reading, Refresh, Service, ShoppingCart, Tickets, Trophy, User, Wallet } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ArrowRight, ChatDotRound, ChatLineRound, CircleCheck, Clock, Delete, Document, Expand, Fold, Folder, FolderOpened, Headset, Microphone, Picture, Plus, QuestionFilled, Refresh, Service, User } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { getPixelApiKey, getPixelModel } from '@/api/pixelApi'
 import { createServiceSession, evaluateService, getServiceFaqs, getServiceSession, sendServiceMessage, getMyServiceSessions, deleteServiceSession, archiveServiceSession } from '@/api/customerService'
-import { putCarts, enrolledFreeCourse } from '@/api/order.js'
-import { pointsSign } from '@/api/class.js'
+import { putCarts, getCarts, delCarts, getOrderPages, cancelOrder, enrolledFreeCourse } from '@/api/order.js'
+import { pointsSign, getTodayPoints, getCollectableCoupon, getCoupon, exchangeCoupon, getMyLearning } from '@/api/class.js'
 import { addNotes } from '@/api/notes.js'
+import {
+  getNotifications, markAllNotificationsRead, triggerReviewReminder,
+  getDueReviews, syncMistakesFromMastery,
+  getMyMembership, getMyQuotas, getMyInvoices,
+  getWeeklyReport, getMyCertificates,
+} from '@/api/growth.js'
+import { useVoiceInput } from '@/composables/useVoiceInput'
+import { useImageComposer } from '@/composables/useImageComposer'
+import { getUserInfo } from '@/api/user.js'
 import defaultCover from '@/assets/images/courses/default-cover.svg?url'
+import defaultAvatar from '@/assets/images/users/default-avatar.svg?url'
+import AgentActionCard from './components/AgentActionCard.vue'
 
 const router = useRouter()
 
+// 同步系统用户头像（与 Header.vue 保持一致，支持实时监听资料变更）
+const currentUser = ref({ nickname: '用户', avatar: defaultAvatar })
+
+const formatAvatarUrl = (url) => {
+  if (!url) return ''
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:') || url.startsWith('data:')) return url
+  const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+  return base ? `${base}${url}` : url
+}
+
+const currentUserAvatarUrl = computed(() => {
+  const av = currentUser.value?.avatar
+  return av && av !== defaultAvatar ? formatAvatarUrl(av) : ''
+})
+
+const currentUserInitial = computed(() => {
+  return (currentUser.value?.nickname || currentUser.value?.name || '智')[0]
+})
+
+const handleUserAvatarError = () => {
+  currentUser.value = { ...currentUser.value, avatar: defaultAvatar }
+}
+
+const syncCurrentUser = async () => {
+  const token = sessionStorage.getItem('token')
+  if (!token) {
+    currentUser.value = { nickname: '用户', avatar: defaultAvatar }
+    return
+  }
+  const saved = sessionStorage.getItem('userInfo')
+  if (saved) {
+    try {
+      currentUser.value = { ...currentUser.value, ...JSON.parse(saved) }
+    } catch {
+      // ignore invalid cache
+    }
+  }
+  try {
+    const res = await getUserInfo()
+    if (res && res.code === 200 && res.data) {
+      currentUser.value = { ...currentUser.value, ...res.data }
+      sessionStorage.setItem('userInfo', JSON.stringify(currentUser.value))
+    }
+  } catch {
+    // 保持已有缓存头像
+  }
+}
+
 const actionLoading = ref({})
 const actionDone = ref({})
+const liveCardData = ref({})
+const imageInputRef = ref(null)
+const isImageDragOver = ref(false)
+
+const quickCopilotCommands = [
+  { label: '✨ 帮我签到', query: '帮我签到' },
+  { label: '🎟️ 一键领券', query: '帮我领优惠券' },
+  { label: '📦 查订单', query: '查看我的订单' },
+  { label: '🛒 购物车', query: '查看购物车' },
+  { label: '📚 继续学习', query: '查看我的课表继续学习' },
+  { label: '🔔 我的消息', query: '查看未读消息通知' },
+  { label: '🧠 错题复习', query: '查看错题本和复习曲线' },
+  { label: '📒 记笔记', fill: '帮我记笔记：' },
+  { label: '🎙️ 模拟面试', query: '帮我开一场Java模拟面试' },
+  { label: '💻 刷题/OJ', query: '去编程训练场OJ刷算法题' },
+  { label: '💎 会员/发票', query: '查看我的会员配额和电子发票' },
+  { label: '📄 诊断简历', query: '诊断我的简历' },
+]
 
 function hasActionPath(content) {
   return /\[ACTION_VIEW_PATH:(.+?)\]/.test(content || '')
@@ -1061,29 +714,30 @@ function hasAgentActionCard(content) {
   return /\[AGENT_ACTION_CARD:([\s\S]+?)\]/.test(content || '')
 }
 
-function extractAgentActionCard(content) {
+function parseActionCardPayload(content) {
   const match = (content || '').match(/\[AGENT_ACTION_CARD:([\s\S]+?)\]/)
   if (!match) return null
   try {
     return JSON.parse(match[1].trim())
-  } catch (e) {
-    console.error('Failed to parse agent action card:', e)
+  } catch (_e) {
     return null
   }
 }
 
+function extractMessageImage(message) {
+  if (message?.imageUrl) return message.imageUrl
+  const match = (message?.content || '').match(/\[IMG_ATTACHMENT:([^\]]+)\]/)
+  return match ? match[1].trim() : ''
+}
+
 function cleanMessageContent(content) {
   return (content || '')
+    .replace(/\[IMG_ATTACHMENT:[^\]]+\]\n?/g, '')
     .replace(/\[ACTION_VIEW_PATH:[\s\S]+?\]/g, '')
     .replace(/\[AGENT_ACTION_CARD:[\s\S]+?\]/g, '')
     .trim()
 }
 
-function handleImgError(e) {
-  if (e && e.target) {
-    e.target.src = defaultCover
-  }
-}
 
 async function handleActionAddToCart(card, msgId) {
   if (!card || !card.courseId) return
@@ -1198,6 +852,382 @@ async function handleActionSaveNote(card, msgId) {
   }
 }
 
+async function handleActionClaimAllCoupons(msgId) {
+  const key = `${msgId}_claim`
+  actionLoading.value[key] = true
+  try {
+    const listRes = await getCollectableCoupon()
+    const coupons = Array.isArray(listRes?.data) ? listRes.data : (listRes?.data?.list || [])
+    if (!coupons.length) {
+      liveCardData.value[msgId] = { summaryLines: ['🎟️ 当前暂无新的可领优惠券，可前往我的卡券包查看已有优惠券'] }
+      actionDone.value[key] = true
+      ElMessage.info('当前暂无可领取的新优惠券')
+      return
+    }
+    let claimed = 0
+    for (const c of coupons.slice(0, 8)) {
+      try {
+        const r = await getCoupon({ id: c.id })
+        if (r?.code === 200 || r?.code === 0) claimed += 1
+      } catch (_e) {
+        // 已领取过或限领忽略
+      }
+    }
+    actionDone.value[key] = true
+    liveCardData.value[msgId] = {
+      summaryLines: [claimed > 0 ? `✅ 已为您成功领取 ${claimed} 张可用优惠券，购课结算时自动抵扣！` : '🎟️ 当前可领好券您已全部收入囊中！'],
+    }
+    ElMessage.success(claimed > 0 ? `🎉 已为您成功领取 ${claimed} 张优惠券！` : '可领好券均已领取过啦')
+  } catch (err) {
+    ElMessage.error(err?.message || '领取优惠券失败')
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionExchangeCoupon(card, msgId) {
+  const code = card?.exchangeCode
+  if (!code) return
+  const key = `${msgId}_exchange`
+  actionLoading.value[key] = true
+  try {
+    const res = await exchangeCoupon({ code })
+    if (res?.code === 200 || res?.code === 0) {
+      actionDone.value[key] = true
+      liveCardData.value[msgId] = { summaryLines: [`✅ 兑换码【${code}】兑换成功，优惠券已发放至卡券包！`] }
+      ElMessage.success(`🎉 兑换码 ${code} 兑换成功！`)
+    } else {
+      liveCardData.value[msgId] = { summaryLines: [`⚠️ 兑换未成功：${res?.msg || '兑换码无效或已使用'}`] }
+      ElMessage.warning(res?.msg || '兑换码无效或已使用')
+    }
+  } catch (err) {
+    ElMessage.error(err?.message || '兑换请求异常')
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionLoadCart(msgId) {
+  const key = `${msgId}_load`
+  actionLoading.value[key] = true
+  try {
+    const res = await getCarts()
+    const rawList = Array.isArray(res?.data) ? res.data : (res?.data?.list || [])
+    const cartItems = rawList.slice(0, 6).map((item) => ({
+      id: item.id,
+      title: item.courseName || item.title || `课程 #${item.courseId}`,
+      priceText: (Number(item.nowPrice ?? item.price ?? 0) / 100).toFixed(2),
+    }))
+    liveCardData.value[msgId] = {
+      summaryLines: [cartItems.length ? `🛒 当前购物车共 ${rawList.length} 门待结算课程：` : '🛒 您的购物车目前空空如也，告诉我课程关键词即可为您找课加购！'],
+      cartItems,
+    }
+  } catch (_err) {
+    liveCardData.value[msgId] = { summaryLines: ['请先登录后查看购物车明细'] }
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionRemoveCartItem(cartId, msgId) {
+  const key = `rmcart_${cartId}`
+  actionLoading.value[key] = true
+  try {
+    await delCarts([cartId])
+    ElMessage.success('已从购物车移出')
+    await handleActionLoadCart(msgId)
+  } catch (err) {
+    ElMessage.error(err?.message || '移出失败')
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionClearCart(msgId) {
+  const key = `${msgId}_clear_cart`
+  try {
+    const res = await getCarts()
+    const rawList = Array.isArray(res?.data) ? res.data : (res?.data?.list || [])
+    if (!rawList.length) {
+      ElMessage.info('购物车已经是空的')
+      return
+    }
+    await ElMessageBox.confirm(`确认清空购物车中的全部 ${rawList.length} 门课程吗？`, '清空购物车确认', {
+      confirmButtonText: '确认清空',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    actionLoading.value[key] = true
+    await delCarts(rawList.map((i) => i.id))
+    ElMessage.success('购物车已清空')
+    await handleActionLoadCart(msgId)
+  } catch (_err) {
+    // 取消确认
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+const ORDER_STATUS_MAP = { 0: '待支付', 1: '已支付', 2: '退款中', 3: '已退款', 4: '已取消' }
+
+async function handleActionLoadOrders(card, msgId) {
+  const key = `${msgId}_load`
+  actionLoading.value[key] = true
+  try {
+    const params = { pageNo: 1, pageSize: 5 }
+    if (card?.filter === 'unpaid') params.status = 0
+    const res = await getOrderPages(params)
+    const rawList = res?.data?.list || res?.rows || []
+    const orders = rawList.slice(0, 5).map((ord) => {
+      const st = Number(ord.status ?? ord.orderStatus ?? 0)
+      const firstDetail = Array.isArray(ord.details) && ord.details.length ? ord.details[0] : null
+      const amount = Number(ord.payAmount ?? ord.realAmount ?? ord.payableAmount ?? 0)
+      return {
+        id: ord.id,
+        orderNo: ord.orderNo || String(ord.id).slice(-8),
+        title: firstDetail?.name || firstDetail?.courseName || ord.courseName || '课程订单',
+        statusLabel: ORDER_STATUS_MAP[st] || '处理中',
+        amountText: amount > 1000 ? (amount / 100).toFixed(2) : amount.toFixed(2),
+        canPay: st === 0,
+        canCancel: st === 0,
+      }
+    })
+    liveCardData.value[msgId] = {
+      summaryLines: [orders.length ? `📦 共为您查到最近 ${orders.length} 笔订单：` : '📦 暂无符合条件的订单记录'],
+      orders,
+    }
+  } catch (_err) {
+    liveCardData.value[msgId] = { summaryLines: ['请先登录后查询个人订单'] }
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionCancelOrder(orderId, msgId) {
+  const key = `cancel_${orderId}`
+  try {
+    await ElMessageBox.confirm('确认取消这笔待支付订单吗？', '取消订单确认', {
+      confirmButtonText: '确认取消',
+      cancelButtonText: '暂不取消',
+      type: 'warning',
+    })
+    actionLoading.value[key] = true
+    const res = await cancelOrder(orderId)
+    if (res?.code === 200 || res?.code === 0) {
+      ElMessage.success('订单已取消')
+      await handleActionLoadOrders({}, msgId)
+    } else {
+      ElMessage.warning(res?.msg || '取消订单失败')
+    }
+  } catch (_err) {
+    // cancelled
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+function handleActionPayOrder(orderId) {
+  router.push({ path: '/pay/payment', query: { orderId } })
+}
+
+async function handleActionLoadLearning(msgId) {
+  const key = `${msgId}_load`
+  actionLoading.value[key] = true
+  try {
+    const res = await getMyLearning()
+    const rawList = res?.data?.list || (Array.isArray(res?.data) ? res.data : [])
+    const courses = rawList.slice(0, 5).map((item) => ({
+      courseId: item.courseId || item.id,
+      title: item.courseName || item.name || `课程 #${item.courseId || item.id}`,
+      progress: Math.round(Number(item.progress ?? item.learnedPercent ?? 0)),
+    }))
+    liveCardData.value[msgId] = {
+      summaryLines: [courses.length ? `📚 当前共有 ${rawList.length} 门在学课程，点击即可继续听课：` : '📚 您暂未加入课程，告诉我方向即可为您定制免费/精品学习路线！'],
+      courses,
+    }
+  } catch (_err) {
+    liveCardData.value[msgId] = { summaryLines: ['请先登录后同步个人课表'] }
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionLoadNotifications(msgId) {
+  try {
+    const res = await getNotifications(5)
+    const rows = Array.isArray(res?.data) ? res.data : (res?.data?.list || [])
+    const unread = rows.filter((n) => !n.isRead && Number(n.isRead) !== 1).length
+    liveCardData.value[msgId] = {
+      summaryLines: [rows.length ? `🔔 最近 ${rows.length} 条通知（其中未读 ${unread} 条）：` : '🔔 暂无站内消息通知'],
+      notifications: rows.slice(0, 4).map((n) => ({
+        id: n.id,
+        title: n.title || '系统通知',
+        content: n.content || '',
+        isRead: Boolean(n.isRead) && Number(n.isRead) !== 0,
+      })),
+    }
+  } catch (_err) {
+    liveCardData.value[msgId] = { summaryLines: ['请先登录后查看站内通知'] }
+  }
+}
+
+async function handleActionMarkAllRead(msgId) {
+  const key = `${msgId}_read_all`
+  actionLoading.value[key] = true
+  try {
+    await markAllNotificationsRead()
+    actionDone.value[key] = true
+    ElMessage.success('✅ 全部站内消息已标为已读')
+    await handleActionLoadNotifications(msgId)
+  } catch (err) {
+    ElMessage.error(err?.message || '操作失败')
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionTriggerRemind(msgId) {
+  const key = `${msgId}_remind`
+  actionLoading.value[key] = true
+  try {
+    const res = await triggerReviewReminder()
+    actionDone.value[key] = true
+    ElMessage.success(res?.msg || '🔔 已为您推送今日待复习提醒')
+    await handleActionLoadNotifications(msgId)
+  } catch (err) {
+    ElMessage.error(err?.message || '推送提醒失败')
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionSyncMistakes(msgId) {
+  const key = `${msgId}_sync_mistakes`
+  actionLoading.value[key] = true
+  try {
+    const res = await syncMistakesFromMastery()
+    actionDone.value[key] = true
+    ElMessage.success(res?.msg || '🔄 薄弱题已同步至错题本')
+    await handleActionLoadMistakes(msgId)
+  } catch (err) {
+    ElMessage.error(err?.message || '同步错题失败')
+  } finally {
+    actionLoading.value[key] = false
+  }
+}
+
+async function handleActionLoadMistakes(msgId) {
+  try {
+    const res = await getDueReviews()
+    const due = Array.isArray(res?.data) ? res.data : (res?.data?.items || res?.data?.list || [])
+    liveCardData.value[msgId] = {
+      summaryLines: [`🧠 今日待艾宾浩斯巩固复习：${due.length} 题，建议优先刷完高遗忘风险卡片！`],
+    }
+  } catch (_err) {
+    // ignore
+  }
+}
+
+async function handleActionLoadPoints(msgId) {
+  try {
+    const res = await getTodayPoints()
+    const d = res?.data || {}
+    const today = d.todayPoints ?? d.points ?? 0
+    const total = d.totalPoints ?? d.balance ?? ''
+    liveCardData.value[msgId] = {
+      summaryLines: [`🌟 今日已获学分：+${today} 分${total !== '' ? ` ｜ 账户累计积分：${total} 分` : ''}`],
+    }
+  } catch (_err) {
+    // ignore
+  }
+}
+
+async function handleActionLoadMembershipInvoice(card, msgId) {
+  try {
+    const lines = []
+    if (card?.mode === 'invoice') {
+      const invRes = await getMyInvoices()
+      const list = Array.isArray(invRes?.data) ? invRes.data : []
+      lines.push(`🧾 您当前共有 ${list.length} 条电子发票记录${list.length ? `（最新抬头：${list[0].invoiceTitle || '-'}）` : '，可在订单详情中一键申请开票'}`)
+    } else {
+      const [vipRes, qRes] = await Promise.allSettled([getMyMembership(), getMyQuotas()])
+      const vip = vipRes.status === 'fulfilled' ? vipRes.value?.data : null
+      const planName = vip?.active ? (vip?.detail?.planName || '会员版') : (vip?.planName || '基础自学版')
+      lines.push(`💎 当前会员等级：${planName}${vip?.active && vip?.detail?.expireAt ? `（有效期至 ${vip.detail.expireAt}）` : ''}`)
+      const quotas = qRes.status === 'fulfilled' && Array.isArray(qRes.value?.data) ? qRes.value.data : []
+      if (quotas.length) {
+        const qText = quotas.slice(0, 3).map((q) => `${q.quotaLabel} 剩 ${q.remaining}/${q.limit}`).join(' ｜ ')
+        lines.push(`⚡ 今日配额：${qText}`)
+      }
+    }
+    if (lines.length) liveCardData.value[msgId] = { summaryLines: lines }
+  } catch (_err) {
+    // ignore
+  }
+}
+
+async function handleActionLoadStudyPlanCert(card, msgId) {
+  try {
+    const lines = []
+    if (card?.mode === 'cert') {
+      const res = await getMyCertificates()
+      const certs = Array.isArray(res?.data) ? res.data : []
+      lines.push(`🏅 您已获得 ${certs.length} 张官方防伪电子结课证书`)
+    } else {
+      const res = await getWeeklyReport()
+      const r = res?.data || {}
+      lines.push(`📊 本周学习投入：${r.weeklyHours ?? r.studyHours ?? 0} 小时 ｜ 完成小节：${r.completedLessons ?? 0} 节`)
+    }
+    liveCardData.value[msgId] = { summaryLines: lines }
+  } catch (_err) {
+    // ignore
+  }
+}
+
+async function runCardAutoActions(card, msgId) {
+  if (!card || !msgId || !sessionStorage.getItem('token')) return
+  switch (card.action) {
+    case 'sign_in':
+      if (card.autoExecute && !actionDone.value.today_signed) await handleActionSignIn()
+      break
+    case 'note_quick':
+      if (card.autoExecute && card.noteContent) await handleActionSaveNote(card, msgId)
+      break
+    case 'coupon_center':
+      if (card.exchangeCode) await handleActionExchangeCoupon(card, msgId)
+      else if (card.autoClaim) await handleActionClaimAllCoupons(msgId)
+      break
+    case 'cart_view':
+      if (card.autoLoad) await handleActionLoadCart(msgId)
+      break
+    case 'order_manage':
+      if (card.autoLoad) await handleActionLoadOrders(card, msgId)
+      break
+    case 'continue_learning':
+      if (card.autoLoad) await handleActionLoadLearning(msgId)
+      break
+    case 'notifications_hub':
+      if (card.autoMarkRead) await handleActionMarkAllRead(msgId)
+      else if (card.autoLoad) await handleActionLoadNotifications(msgId)
+      break
+    case 'mistake_review':
+      if (card.autoSync) await handleActionSyncMistakes(msgId)
+      else if (card.autoLoad) await handleActionLoadMistakes(msgId)
+      break
+    case 'points_ranking':
+      if (card.autoLoad) await handleActionLoadPoints(msgId)
+      break
+    case 'membership_invoice':
+      if (card.autoLoad) await handleActionLoadMembershipInvoice(card, msgId)
+      break
+    case 'study_plan_cert':
+      if (card.autoLoad) await handleActionLoadStudyPlanCert(card, msgId)
+      break
+    default:
+      break
+  }
+}
+
 const SESSION_KEY = 'customer_service_session_id'
 const inputMessage = ref('')
 const isTyping = ref(false)
@@ -1216,6 +1246,161 @@ const pixelApiKey = ref(getPixelApiKey())
 const pixelModel = ref(getPixelModel())
 
 const pixelApiEnabled = computed(() => Boolean(pixelApiKey.value.trim()))
+
+// 实时语音输入（zh-CN）
+const {
+  isRecording: isVoiceRecording,
+  interimText: voiceInterim,
+  elapsedSeconds: voiceElapsed,
+  toggle: toggleVoiceInput,
+  stop: stopVoiceInput,
+} = useVoiceInput({
+  onTranscript: (text) => {
+    inputMessage.value = text
+  },
+  onError: (msg) => ElMessage.warning(msg),
+})
+
+// 多模态图片输入（选图 / Ctrl+V 粘贴 / 拖拽）
+const {
+  pendingImage,
+  uploadingImage,
+  processFile: processImageFile,
+  clearImage: clearPendingImage,
+  handlePaste: onComposerPaste,
+  handleDrop: handleImageDrop,
+} = useImageComposer({
+  onError: (msg) => ElMessage.warning(msg),
+})
+
+function handleToggleVoice() {
+  toggleVoiceInput(inputMessage.value)
+}
+
+function formatVoiceClock(sec) {
+  const s = Number(sec || 0)
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
+
+function openImagePicker() {
+  if (imageInputRef.value) {
+    imageInputRef.value.value = ''
+    imageInputRef.value.click()
+  }
+}
+
+async function onImageFilePicked(event) {
+  const file = event?.target?.files?.[0]
+  if (file) await processImageFile(file)
+}
+
+async function onComposerDrop(event) {
+  isImageDragOver.value = false
+  await handleImageDrop(event)
+}
+
+const cmdChipListRef = ref(null)
+const cmdTrackRef = ref(null)
+const cmdSliderCanScroll = ref(true)
+const cmdSliderThumbPct = ref(42)
+const cmdSliderLeftPct = ref(0)
+const cmdSliderRatio = ref(0)
+const isCmdSliderDragging = ref(false)
+let cmdDragStartX = 0
+let cmdDragStartScrollLeft = 0
+
+const cmdThumbStyle = computed(() => ({
+  width: `${cmdSliderThumbPct.value}%`,
+  left: `${cmdSliderLeftPct.value}%`,
+}))
+
+function syncCmdSlider() {
+  const el = cmdChipListRef.value
+  if (!el) return
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+  cmdSliderCanScroll.value = maxScroll > 2
+  if (maxScroll <= 2) {
+    cmdSliderThumbPct.value = 100
+    cmdSliderLeftPct.value = 0
+    cmdSliderRatio.value = 0
+    return
+  }
+  const thumbPct = Math.max(20, Math.min(82, (el.clientWidth / el.scrollWidth) * 100))
+  const ratio = Math.max(0, Math.min(1, el.scrollLeft / maxScroll))
+  cmdSliderThumbPct.value = thumbPct
+  cmdSliderRatio.value = ratio
+  cmdSliderLeftPct.value = ratio * (100 - thumbPct)
+}
+
+function onCmdSliderMouseMove(event) {
+  if (!isCmdSliderDragging.value) return
+  const el = cmdChipListRef.value
+  const track = cmdTrackRef.value
+  if (!el || !track) return
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+  if (maxScroll <= 0) return
+  const trackWidth = track.clientWidth
+  const thumbPx = (cmdSliderThumbPct.value / 100) * trackWidth
+  const travelPx = Math.max(1, trackWidth - thumbPx)
+  const deltaX = event.clientX - cmdDragStartX
+  el.scrollLeft = Math.max(0, Math.min(maxScroll, cmdDragStartScrollLeft + (deltaX / travelPx) * maxScroll))
+  syncCmdSlider()
+}
+
+function stopCmdSliderDrag() {
+  if (!isCmdSliderDragging.value) return
+  isCmdSliderDragging.value = false
+  window.removeEventListener('mousemove', onCmdSliderMouseMove)
+  window.removeEventListener('mouseup', stopCmdSliderDrag)
+}
+
+function onCmdThumbMouseDown(event) {
+  const el = cmdChipListRef.value
+  if (!el) return
+  event.preventDefault()
+  isCmdSliderDragging.value = true
+  cmdDragStartX = event.clientX
+  cmdDragStartScrollLeft = el.scrollLeft
+  window.addEventListener('mousemove', onCmdSliderMouseMove)
+  window.addEventListener('mouseup', stopCmdSliderDrag)
+}
+
+function onCmdTrackMouseDown(event) {
+  const el = cmdChipListRef.value
+  const track = cmdTrackRef.value
+  if (!el || !track) return
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+  if (maxScroll <= 0) return
+  const rect = track.getBoundingClientRect()
+  const thumbPx = (cmdSliderThumbPct.value / 100) * rect.width
+  const travelPx = Math.max(1, rect.width - thumbPx)
+  const clickX = event.clientX - rect.left - thumbPx / 2
+  const ratio = Math.max(0, Math.min(1, clickX / travelPx))
+  el.scrollTo({ left: ratio * maxScroll, behavior: 'smooth' })
+}
+
+function scrollCmdChips(dir) {
+  const el = cmdChipListRef.value
+  if (!el) return
+  el.scrollBy({ left: dir * 240, behavior: 'smooth' })
+}
+
+function onCmdChipWheel(event) {
+  const el = cmdChipListRef.value
+  if (!el) return
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+  el.scrollLeft += delta
+  syncCmdSlider()
+}
+
+function triggerCopilotCommand(cmd) {
+  if (serviceStatus.value !== 'ai' || isTyping.value) return
+  if (cmd.fill) {
+    inputMessage.value = cmd.fill
+    return
+  }
+  sendQuickQuestion(cmd.query)
+}
 
 const isHistorySidebarCollapsed = ref(false)
 const sessionTab = ref('active')
@@ -1253,6 +1438,7 @@ const executingProgress = computed(() => {
 
 function toggleHistorySidebar() {
   isHistorySidebarCollapsed.value = !isHistorySidebarCollapsed.value
+  setTimeout(syncCmdSlider, 260)
 }
 
 async function loadMySessions() {
@@ -1353,7 +1539,9 @@ async function handleDeleteSession(session) {
 
 function getSessionTitle(item) {
   if (item.lastMessage) {
-    const clean = item.lastMessage.replace(/\[ACTION_VIEW_PATH:[\s\S]+?\]/g, '')
+    const clean = item.lastMessage
+      .replace(/\[IMG_ATTACHMENT:[^\]]+\]/g, '[图片]')
+      .replace(/\[ACTION_VIEW_PATH:[\s\S]+?\]/g, '')
       .replace(/\[AGENT_ACTION_CARD:[\s\S]+?\]/g, '')
       .replace(/[#*`_>]/g, '')
       .trim()
@@ -1421,12 +1609,13 @@ function scrollToBottom() {
   })
 }
 
-function addLocalMessage(type, content, senderName, costSeconds = null) {
+function addLocalMessage(type, content, senderName, costSeconds = null, imageUrl = '') {
   messages.value.push({
     id: `${type}-${Date.now()}-${Math.random()}`,
     type,
     senderName: senderName || (type === 'user' ? '我' : 'AI客服'),
     content,
+    imageUrl,
     time: getTime(),
     costSeconds,
   })
@@ -1474,12 +1663,21 @@ async function ensureSession(user) {
 }
 
 async function sendMessage() {
+  if (isVoiceRecording.value) stopVoiceInput()
   const question = inputMessage.value.trim()
-  if (!question || isTyping.value || serviceStatus.value !== 'ai') return
+  const attachedImg = pendingImage.value
+  if ((!question && !attachedImg) || isTyping.value || uploadingImage.value || serviceStatus.value !== 'ai') return
 
   const user = userInfo()
-  addLocalMessage('user', question, user.nickname || user.username || '我')
+  addLocalMessage(
+    'user',
+    question || '（发送了一张图片，请帮我识别分析）',
+    user.nickname || user.username || '我',
+    null,
+    attachedImg?.previewUrl || ''
+  )
   inputMessage.value = ''
+  clearPendingImage()
   isTyping.value = true
 
   const startTs = performance.now()
@@ -1494,6 +1692,8 @@ async function sendMessage() {
     const currentSessionId = await ensureSession(user)
     const response = await sendServiceMessage(currentSessionId, {
       content: question,
+      imageUrl: attachedImg?.imageUrl || undefined,
+      imageBase64: attachedImg?.imageBase64 || undefined,
       apiKey: pixelApiEnabled.value ? pixelApiKey.value : undefined,
       model: pixelApiEnabled.value ? pixelModel.value : undefined,
     })
@@ -1505,15 +1705,26 @@ async function sendMessage() {
 
     const sessionMessages = response.data.session?.messages || []
     const replyAlreadyIncluded = reply && sessionMessages.some((message) => String(message.id) === String(reply.id))
+    let latestReplyMsg = null
     if (reply && !replyAlreadyIncluded) {
       const content = reply.isFallback && pixelApiEnabled.value
         ? `智能服务繁忙，已为您切换知识库回答：\n${reply.content}`
         : reply.content
       addLocalMessage(reply.type, content, reply.senderName, costSec)
+      latestReplyMsg = messages.value[messages.value.length - 1]
     } else if (messages.value.length > 0) {
       const lastMsg = messages.value[messages.value.length - 1]
       if (lastMsg.type === 'ai') {
         lastMsg.costSeconds = costSec
+        latestReplyMsg = lastMsg
+      }
+    }
+
+    // 仅对本次刚返回的 AI 操作卡片触发自动代办与实时业务数据加载（不重复触发历史记录）
+    if (latestReplyMsg) {
+      const card = parseActionCardPayload(latestReplyMsg.content)
+      if (card) {
+        runCardAutoActions(card, latestReplyMsg.id)
       }
     }
   } catch (error) {
@@ -1572,6 +1783,8 @@ function resetSession() {
 }
 
 onMounted(async () => {
+  syncCurrentUser()
+  window.addEventListener('user-profile-updated', syncCurrentUser)
   try {
     loadMySessions()
     const faqResponse = await getServiceFaqs({ enabled: 1 })
@@ -1591,9 +1804,14 @@ onMounted(async () => {
     resetSession()
   }
   scrollToBottom()
+  nextTick(syncCmdSlider)
+  window.addEventListener('resize', syncCmdSlider)
 })
 
 onBeforeUnmount(() => {
+  stopCmdSliderDrag()
+  window.removeEventListener('resize', syncCmdSlider)
+  window.removeEventListener('user-profile-updated', syncCurrentUser)
   if (executingTimer) {
     clearInterval(executingTimer)
     executingTimer = null
@@ -2481,6 +2699,12 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 
+.chat-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .new-session-button {
   color: #7d879d;
 }
@@ -2537,6 +2761,22 @@ onBeforeUnmount(() => {
 
 .user-avatar {
   background: linear-gradient(135deg, #2E7D5B, #245B63);
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid rgba(24, 28, 32, 0.08);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.user-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.user-avatar-initial {
+  line-height: 1;
 }
 
 .message-content {
@@ -2650,353 +2890,6 @@ onBeforeUnmount(() => {
   border-color: #245B63;
 }
 
-.agent-interactive-container {
-  margin-top: 12px;
-  width: 100%;
-}
-
-.agent-interactive-card {
-  background: #ffffff;
-  border-radius: 12px;
-  border: 1px solid #E0DDD5;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
-  padding: 14px 16px;
-  transition: all 0.25s ease;
-  overflow: hidden;
-
-  &:hover {
-    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.1);
-    border-color: #CEC9BE;
-  }
-
-  .card-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #ECEAE3;
-
-    .tag-badge {
-      font-size: 12px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 6px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-
-      &.course-badge {
-        background: #E6EFEF;
-        color: #245B63;
-      }
-      &.interview-badge {
-        background: #fdf2f8;
-        color: #db2777;
-      }
-      &.signin-badge {
-        background: #fefce8;
-        color: #ca8a04;
-      }
-      &.resume-badge {
-        background: #f0fdf4;
-        color: #2E7D5B;
-      }
-      &.learning-badge {
-        background: #f5f3ff;
-        color: #4A6572;
-      }
-      &.order-badge {
-        background: #fff7ed;
-        color: #ea580c;
-      }
-      &.coupon-badge {
-        background: #fef2f2;
-        color: #B4413C;
-      }
-      &.cart-badge {
-        background: #f0fdfa;
-        color: #0d9488;
-      }
-      &.exam-badge {
-        background: #ECEAE3;
-        color: #4F5965;
-      }
-      &.note-badge {
-        background: #fefce8;
-        color: #b45309;
-      }
-      &.points-badge {
-        background: #F5EDE0;
-        color: #A96E24;
-      }
-      &.portrait-badge {
-        background: #E6EFEF;
-        color: #4A6572;
-      }
-      &.nav-badge {
-        background: #f3f4f6;
-        color: #374151;
-      }
-    }
-
-    .sub-badge {
-      font-size: 11px;
-      font-weight: 600;
-      color: #5B6470;
-      background: #ECEAE3;
-      padding: 2px 8px;
-      border-radius: 12px;
-
-      &.score-badge {
-        background: #dcfce7;
-        color: #15803d;
-      }
-    }
-
-    .voice-badge {
-      font-size: 11px;
-      color: #be185d;
-      background: #fce7f3;
-      padding: 2px 8px;
-      border-radius: 12px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-weight: 600;
-
-      .wave-icon {
-        display: inline-block;
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: #ec4899;
-        animation: pulse 1.5s infinite;
-      }
-    }
-  }
-
-  .card-body {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 12px;
-
-    .course-thumb {
-      width: 80px;
-      height: 52px;
-      border-radius: 6px;
-      overflow: hidden;
-      flex-shrink: 0;
-      background: #1D232A;
-      border: 1px solid #E0DDD5;
-
-      img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-      }
-    }
-
-    .course-meta {
-      flex: 1;
-      min-width: 0;
-
-      .course-title {
-        font-size: 13px;
-        font-weight: 700;
-        color: #1D232A;
-        margin-bottom: 4px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .course-teacher {
-        font-size: 11px;
-        color: #5B6470;
-        margin-bottom: 4px;
-      }
-
-      .course-pricing {
-        display: flex;
-        align-items: baseline;
-        gap: 6px;
-
-        .free-price {
-          font-size: 13px;
-          font-weight: 700;
-          color: #2E7D5B;
-        }
-
-        .curr-price {
-          font-size: 14px;
-          font-weight: 800;
-          color: #e11d48;
-        }
-
-        .orig-price {
-          font-size: 11px;
-          color: #6C7582;
-          text-decoration: line-through;
-        }
-      }
-    }
-
-    .card-icon-box {
-      width: 48px;
-      height: 48px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-
-      &.interview-icon {
-        background: #fdf2f8;
-        color: #db2777;
-      }
-      &.signin-icon {
-        background: #fef9c3;
-        .coin-emoji {
-          font-size: 24px;
-        }
-      }
-      &.resume-icon {
-        background: #f0fdf4;
-        color: #2E7D5B;
-      }
-      &.learning-icon {
-        background: #f5f3ff;
-        color: #4A6572;
-      }
-      &.order-icon {
-        background: #ffedd5;
-        color: #ea580c;
-      }
-      &.coupon-icon {
-        background: #fee2e2;
-        color: #B4413C;
-      }
-      &.cart-icon {
-        background: #ccfbf1;
-        color: #0d9488;
-      }
-      &.exam-icon {
-        background: #ECEAE3;
-        color: #4F5965;
-      }
-      &.note-icon {
-        background: #fef3c7;
-        color: #A96E24;
-      }
-      &.points-icon {
-        background: #fef3c7;
-        color: #b45309;
-      }
-      &.portrait-icon {
-        background: #e0e7ff;
-        color: #4338ca;
-      }
-      &.nav-icon {
-        background: #f3f4f6;
-        color: #374151;
-      }
-    }
-
-    .interview-meta,
-    .signin-meta,
-    .resume-meta,
-    .learning-meta,
-    .order-meta,
-    .coupon-meta,
-    .cart-meta,
-    .exam-meta,
-    .note-meta,
-    .points-meta,
-    .portrait-meta,
-    .nav-meta {
-      flex: 1;
-      min-width: 0;
-
-      .job-title,
-      .signin-title,
-      .resume-title,
-      .learning-title,
-      .interview-title,
-      .order-title,
-      .coupon-title,
-      .cart-title,
-      .exam-title,
-      .note-title,
-      .points-title,
-      .portrait-title,
-      .nav-title {
-        font-size: 13px;
-        font-weight: 700;
-        color: #1D232A;
-        margin-bottom: 3px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .company-tag,
-      .signin-desc,
-      .resume-desc,
-      .learning-desc,
-      .interview-desc,
-      .order-desc,
-      .coupon-desc,
-      .cart-desc,
-      .exam-desc,
-      .note-desc,
-      .points-desc,
-      .portrait-desc,
-      .nav-desc {
-        font-size: 11px;
-        color: #4F5965;
-        margin-bottom: 2px;
-        line-height: 1.4;
-      }
-
-      .status-tip {
-        font-size: 11px;
-        color: #6C7582;
-      }
-    }
-  }
-
-  .card-footer {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed #E0DDD5;
-
-    .el-button {
-      font-weight: 600;
-      padding: 6px 14px;
-      font-size: 12px;
-    }
-
-    .launch-btn {
-      background: linear-gradient(135deg, #245B63, #1B464C);
-      border: none;
-      box-shadow: 0 2px 8px rgba(36, 91, 99, 0.3);
-      &:hover {
-        background: linear-gradient(135deg, #1B464C, #163A3F);
-      }
-    }
-  }
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
-}
-
 .user-message .message-bubble {
   color: #fff;
   background: #245B63;
@@ -3026,47 +2919,6 @@ onBeforeUnmount(() => {
 @keyframes bounce {
   0%, 80%, 100% { transform: scale(0); }
   40% { transform: scale(1); }
-}
-
-.quick-questions {
-  padding: 13px 24px 15px;
-  background: #FCFCFA;
-  border-top: 1px solid #E7E4DC;
-}
-
-.quick-title {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 9px;
-  color: #8b94aa;
-  font-size: 12px;
-}
-
-.quick-title .el-icon {
-  color: #245B63;
-}
-
-.quick-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.quick-list button {
-  padding: 6px 11px;
-  color: #245B63;
-  font-size: 12px;
-  background: #ECEAE3;
-  border: 1px solid #DFDCD3;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.quick-list button:hover {
-  color: #fff;
-  background: #245B63;
-  border-color: #245B63;
 }
 
 .service-actions {
@@ -3145,9 +2997,314 @@ onBeforeUnmount(() => {
 
 .chat-input-area {
   position: relative;
-  padding: 16px 24px 20px;
+  padding: 14px 24px 18px;
   background: #FCFCFA;
   border-top: 1px solid #E7E4DC;
+  transition: background 0.2s, border-color 0.2s;
+
+  &.is-dragover {
+    background: #EAF3F2;
+    border-top-color: #245B63;
+  }
+}
+
+.copilot-command-bar {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 24px;
+  background: #F6F5F0;
+  border-top: 1px solid #E7E4DC;
+  transition: padding-bottom 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+
+  .cmd-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .cmd-bar-label {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 700;
+    color: #245B63;
+    background: #E2ECEA;
+    padding: 4px 9px;
+    line-height: 1.2;
+    border-radius: 999px;
+  }
+
+  .cmd-scroll-btn {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid #DFDCD3;
+    background: #FCFCFA;
+    color: #5B6470;
+    font-size: 16px;
+    line-height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+
+    &:hover {
+      color: #245B63;
+      border-color: #245B63;
+      background: #E6EFEF;
+    }
+  }
+
+  .cmd-chip-list {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .cmd-chip {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    line-height: 1.35;
+    font-size: 12px;
+    color: #3A444F;
+    background: #FCFCFA;
+    border: 1px solid #DFDCD3;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+
+    &:hover:not(:disabled) {
+      color: #245B63;
+      border-color: #245B63;
+      background: #EDF5F4;
+      transform: translateY(-1px);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .cmd-slider-drawer {
+    height: 0;
+    margin-top: 0;
+    opacity: 0;
+    overflow: hidden;
+    transform: translateY(8px) scaleX(0.88);
+    transform-origin: center bottom;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    transition:
+      height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      margin-top 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.2s ease,
+      transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  &.has-overflow:hover,
+  &.is-dragging {
+    padding-bottom: 8px;
+
+    .cmd-slider-drawer {
+      height: 14px;
+      margin-top: 7px;
+      opacity: 1;
+      transform: translateY(0) scaleX(1);
+      pointer-events: auto;
+    }
+  }
+
+  .cmd-slider-track {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: #E5E2D9;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .cmd-slider-thumb {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: #9BB4B7;
+    cursor: grab;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+
+    &:hover {
+      background: #245B63;
+      box-shadow: 0 1px 6px rgba(36, 91, 99, 0.28);
+    }
+  }
+
+  &.is-dragging .cmd-slider-thumb {
+    background: #1B464C;
+    cursor: grabbing;
+    box-shadow: 0 1px 8px rgba(36, 91, 99, 0.35);
+  }
+}
+
+.voice-listening-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+
+  .voice-status-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: #991B1B;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .voice-wave-bars {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 16px;
+
+    i {
+      display: block;
+      width: 3px;
+      height: 100%;
+      border-radius: 2px;
+      background: #DC2626;
+      animation: voice-bar 0.8s ease-in-out infinite;
+
+      &:nth-child(2) { animation-delay: 0.15s; }
+      &:nth-child(3) { animation-delay: 0.3s; }
+      &:nth-child(4) { animation-delay: 0.45s; }
+    }
+  }
+}
+
+.pending-image-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #F4F3EF;
+  border: 1px solid #DFDCD3;
+
+  .pending-thumb {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1px solid #D5D1C7;
+    flex-shrink: 0;
+  }
+
+  .pending-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    .pending-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: #1D232A;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pending-sub {
+      font-size: 11px;
+      color: #245B63;
+    }
+  }
+
+  .img-uploading-hint {
+    font-size: 12px;
+    color: #5B6470;
+  }
+}
+
+.composer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.composer-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.composer-tool-btn {
+  width: 40px;
+  height: 40px;
+  border-color: #DDD9CE;
+  background: #F4F3EF;
+  color: #3A444F;
+  margin-left: 0 !important;
+  transition: all 0.2s ease;
+
+  &:hover:not(:disabled) {
+    color: #245B63;
+    border-color: #245B63;
+    background: #E8F1F0;
+  }
+
+  &.is-recording {
+    color: #FFFFFF;
+    background: #DC2626;
+    border-color: #DC2626;
+    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.2);
+    animation: mic-pulse 1.2s infinite;
+  }
+}
+
+.message-image-wrap {
+  margin-bottom: 8px;
+
+  .chat-attached-image {
+    max-width: 240px;
+    max-height: 220px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    cursor: zoom-in;
+    display: block;
+  }
+}
+
+@keyframes voice-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35); }
+  50% { box-shadow: 0 0 0 7px rgba(220, 38, 38, 0); }
 }
 
 .message-input :deep(.el-input__wrapper) {
@@ -3222,7 +3379,6 @@ onBeforeUnmount(() => {
 
   .chat-panel-header,
   .chat-messages,
-  .quick-questions,
   .service-actions,
   .evaluation-panel,
   .chat-input-area {

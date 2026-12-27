@@ -1,36 +1,49 @@
-// 个人中心-我的积分
+// 个人中心-我的积分（宣纸柔白 × 深松石青）
 .myInterralWrapper, .myInterralRankingWrapper{
     .listCont{
+       gap: 20px;
        .list, .listRt{
-         width: calc(50% - 15px);
+         width: calc(50% - 10px);
          .tit{
-            margin: 30px 0 15px 0;
-            line-height: 40px;
-            font-weight: 600;
+            margin: 24px 0 12px 0;
+            line-height: 34px;
+            font-size: 15.5px;
+            font-weight: 700;
+            color: var(--ink, #1D232A);
             .more{
-                font-weight: 400;
-                font-size: 14px;
-                color: #2080F7;
+                font-weight: 500;
+                font-size: 13px;
+                color: var(--accent, #245B63);
+                &:hover { color: var(--accent-hover, #1B464C); }
             }
          }
          .tab{
-            border-top: solid 1px #eeeeee;
-            border-left: solid 1px #eeeeee;
+            background: #F8F7F3;
+            border: 1px solid #E5E2D9;
+            border-radius: 12px;
+            overflow: hidden;
             .item{
-                border-right: solid 1px #eeeeee;
-                border-bottom: solid 1px #eeeeee;
-                padding: 35px 30px;
+                border-bottom: 1px solid #EAE7DF;
+                padding: 20px 24px;
+                font-size: 14px;
                 font-weight: 600;
-                line-height: 32px;
+                color: var(--ink, #1D232A);
+                line-height: 26px;
+                &:last-child { border-bottom: none; }
+                span:last-child {
+                    color: var(--accent, #245B63);
+                    font-variant-numeric: tabular-nums;
+                }
             }
             .bt{
                 width: 90px;
                 height: 32px;
                 line-height: 32px;
-                border-radius: 32px;
-                background: #FF4C4C;
-                font-size: 14px;
-                font-weight: 400;
+                border-radius: 999px;
+                background: var(--accent, #245B63);
+                color: #FCFCFA;
+                font-size: 13px;
+                font-weight: 500;
             }
          }
        }
@@ -39,14 +52,14 @@
 // 积分榜 - 学霸天梯榜
 .myInterralRankingWrapper{
     .personalCards{
-        padding-top:0px;
+        padding-top: 20px;
         .breadcrumb{
-            padding-top: 30px;
+            padding-top: 4px;
         }
         .cardsTitle{
-            border-bottom: solid 1px #eeeeee;
-            padding-bottom: 15px;
-            margin-bottom: 0px;
+            border-bottom: 1px solid #EAE7DF;
+            padding-bottom: 14px;
+            margin-bottom: 16px;
         }
     }
 }

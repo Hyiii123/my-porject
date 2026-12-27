@@ -1,17 +1,15 @@
 package com.zhiwen.education.controller;
 
 import com.zhiwen.common.core.exception.ServiceException;
+import com.zhiwen.common.core.utils.CsvExportUtils;
+import com.zhiwen.common.core.utils.ParamUtils;
 import com.zhiwen.common.core.web.controller.BaseController;
 import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.common.security.annotation.RequiresPermissions;
 import com.zhiwen.common.security.utils.SecurityUtils;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.StringUtils;
@@ -166,15 +164,11 @@ public class InstitutionAdminController extends BaseController {
                         + "COALESCE((SELECT ROUND(AVG(lr.progress_percent), 1) FROM edu_learning_record lr WHERE lr.user_id = m.user_id), 0) AS avg_progress, "
                         + "COALESCE((SELECT DATE_FORMAT(MAX(lr.update_time), '%Y-%m-%d %H:%i') FROM edu_learning_record lr WHERE lr.user_id = m.user_id), '无记录') AS last_active "
                         + "FROM edu_cohort_member m WHERE m.cohort_id = ?", id);
-        StringBuilder sb = new StringBuilder("\uFEFF学员ID,学员姓名,平均学习进度(%),最近活跃时间\n");
-        for (Map<String, Object> m : members) {
-            sb.append(m.get("user_id")).append(',').append(csv(m.get("user_name"))).append(',')
-                    .append(m.get("avg_progress")).append(',').append(csv(m.get("last_active"))).append('\n');
-        }
-        HttpHeaders h = new HttpHeaders();
-        h.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=cohort-" + id + "-report.csv");
-        h.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
-        return ResponseEntity.ok().headers(h).body(sb.toString().getBytes(StandardCharsets.UTF_8));
+        return CsvExportUtils.exportMapRows(
+                "cohort-" + id + "-report.csv",
+                "学员ID,学员姓名,平均学习进度(%),最近活跃时间",
+                members,
+                "user_id", "user_name", "avg_progress", "last_active");
     }
 
     /** ===== 内容审核队列与敏感词库 ===== */
@@ -270,19 +264,14 @@ public class InstitutionAdminController extends BaseController {
     }
 
     private static String str(Map<String, Object> m, String key) {
-        return (m == null || m.get(key) == null) ? "" : String.valueOf(m.get(key)).trim();
+        return ParamUtils.defaultText(m == null ? null : m.get(key), "");
     }
 
     private static String def(String v, String fallback) {
-        return StringUtils.hasText(v) ? v : fallback;
+        return ParamUtils.defaultText(v, fallback);
     }
 
     private static int intVal(Object v, int def) {
-        if (v instanceof Number n) return n.intValue();
-        try { return Integer.parseInt(String.valueOf(v)); } catch (Exception e) { return def; }
-    }
-
-    private static String csv(Object v) {
-        return "\"" + (v == null ? "" : String.valueOf(v).replace("\"", "\"\"")) + "\"";
+        return ParamUtils.intValue(v, def);
     }
 }

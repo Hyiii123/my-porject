@@ -27,7 +27,6 @@ import Header from '@/components/Header.vue';
 }
 .portal-main-stage {
   position: relative;
-  z-index: 1;
   padding-bottom: 48px;
 }
 </style>

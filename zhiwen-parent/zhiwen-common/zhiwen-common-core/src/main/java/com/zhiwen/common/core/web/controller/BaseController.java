@@ -1,8 +1,11 @@
 package com.zhiwen.common.core.web.controller;
 
 import java.beans.PropertyEditorSupport;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.WebDataBinder;
@@ -67,6 +70,49 @@ public class BaseController
         rspData.setRows(list);
         rspData.setMsg("查询成功");
         rspData.setTotal(new PageInfo(list).getTotal());
+        return rspData;
+    }
+
+    /**
+     * 响应 MyBatis-Plus IPage 分页数据（消除各微服务重复的 toTableDataInfo 模板代码）
+     */
+    protected TableDataInfo getDataTable(IPage<?> page)
+    {
+        TableDataInfo rspData = new TableDataInfo();
+        rspData.setCode(HttpStatus.SUCCESS);
+        rspData.setMsg("查询成功");
+        if (page == null)
+        {
+            rspData.setRows(Collections.emptyList());
+            rspData.setTotal(0L);
+        }
+        else
+        {
+            rspData.setRows(page.getRecords() != null ? page.getRecords() : Collections.emptyList());
+            rspData.setTotal(page.getTotal());
+        }
+        return rspData;
+    }
+
+    /**
+     * 响应 Map 风格分页结果（兼容 { list, total } 结构）
+     */
+    protected TableDataInfo getDataTable(Map<String, ?> pageMap)
+    {
+        TableDataInfo rspData = new TableDataInfo();
+        rspData.setCode(HttpStatus.SUCCESS);
+        rspData.setMsg("查询成功");
+        if (pageMap == null)
+        {
+            rspData.setRows(Collections.emptyList());
+            rspData.setTotal(0L);
+            return rspData;
+        }
+        Object listObj = pageMap.get("list");
+        rspData.setRows(listObj instanceof List<?> l ? l : Collections.emptyList());
+        Object totalObj = pageMap.get("total");
+        long total = totalObj instanceof Number n ? n.longValue() : rspData.getRows().size();
+        rspData.setTotal(total);
         return rspData;
     }
 

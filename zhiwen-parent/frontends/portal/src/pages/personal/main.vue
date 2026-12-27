@@ -1,7 +1,12 @@
 <template>
   <div class="personal-container" v-loading="loading">
     <div class="container">
-      <h2 class="page-title">个人中心</h2>
+      <div class="overview-head">
+        <div>
+          <div class="overview-eyebrow">PERSONAL LEARNING PORTRAIT</div>
+          <h2 class="page-title">学习画像与成长总览</h2>
+        </div>
+      </div>
 
       <!-- 用户信息卡片 -->
       <el-card class="user-card" shadow="hover">
@@ -441,29 +446,51 @@ onMounted(loadData)
 
 <style scoped lang="scss">
 .personal-container {
-  background: #F4F3EF;
-  min-height: 100vh;
-  padding: 30px 0;
+  background: transparent;
+  min-height: auto;
+  padding: 0;
 }
 
 .container {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 0 20px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.overview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: 18px;
+  padding: 20px 24px;
+  background: linear-gradient(135deg, #FCFCFA 0%, #EFF3F1 100%);
+  border: 1px solid #E2DFD6;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+.overview-eyebrow {
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #245B63;
+  margin-bottom: 6px;
 }
 
 .page-title {
-  font-size: 24px;
-  font-weight: 600;
-  color: #303133;
-  margin: 0 0 24px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1D232A;
+  margin: 0;
 }
 
 /* 用户信息卡片 */
 .user-card {
-  margin-bottom: 24px;
-  border-radius: 12px;
-  border: none;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  border: 1px solid #E2DFD6;
+  background: #FCFCFA;
 }
 
 .user-info {
@@ -473,11 +500,12 @@ onMounted(loadData)
 }
 
 .user-avatar {
-  width: 80px;
-  height: 80px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
+  border: 2px solid #E2DFD6;
 }
 
 .user-avatar img {
@@ -487,15 +515,15 @@ onMounted(loadData)
 }
 
 .user-detail h2 {
-  font-size: 22px;
-  font-weight: 600;
-  color: #303133;
-  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #1D232A;
+  margin: 0 0 6px;
 }
 
 .user-detail p {
-  font-size: 14px;
-  color: #909399;
+  font-size: 13px;
+  color: #5B6470;
   margin: 0;
 }
 
@@ -503,52 +531,55 @@ onMounted(loadData)
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .stat-card {
-  border-radius: 12px;
-  border: none;
+  border-radius: 14px;
+  border: 1px solid #E2DFD6;
+  background: #FCFCFA;
   text-align: center;
-  padding: 20px;
+  padding: 16px;
 }
 
 .stat-value {
-  font-size: 32px;
+  font-family: var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 28px;
   font-weight: 700;
-  color: #303133;
+  color: #245B63;
   margin-bottom: 4px;
 }
 
 .stat-label {
-  font-size: 14px;
-  color: #909399;
+  font-size: 13px;
+  color: #5B6470;
 }
 
 /* 功能菜单 */
 .menu-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .menu-item {
-  background: #FFFFFF;
-  border: 1px solid #E0DDD5;
-  border-radius: 8px;
-  padding: 20px;
+  background: #FCFCFA;
+  border: 1px solid #E2DFD6;
+  border-radius: 14px;
+  padding: 18px;
   text-align: center;
   cursor: pointer;
   transition: all 0.2s;
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow);
 }
 
 .menu-item:hover {
   transform: translateY(-2px);
-  border-color: #CEC9BE;
-  box-shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.08);
+  border-color: rgba(36, 91, 99, 0.35);
+  box-shadow: var(--shadow-lg);
 }
 
 .menu-icon {
@@ -579,9 +610,10 @@ onMounted(loadData)
 
 /* 学习画像卡片 */
 .portrait-card {
-  border-radius: 12px;
-  border: none;
-  margin-bottom: 24px;
+  border-radius: 16px;
+  border: 1px solid #E2DFD6;
+  background: #FCFCFA;
+  margin-bottom: 18px;
 }
 
 .portrait-header {
@@ -697,10 +729,10 @@ onMounted(loadData)
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #ffffff;
-  border-radius: 10px;
+  background: #FCFCFA;
+  border-radius: 12px;
   padding: 8px;
-  border: 1px solid #E0DDD5;
+  border: 1px solid #E2DFD6;
   box-shadow: 0 1px 3px rgba(0,0,0,0.02);
 
   @media (max-width: 900px) {
@@ -786,15 +818,16 @@ onMounted(loadData)
 
 /* 最近学习 */
 .recent-card {
-  border-radius: 12px;
-  border: none;
-  margin-bottom: 40px;
+  border-radius: 16px;
+  border: 1px solid #E2DFD6;
+  background: #FCFCFA;
+  margin-bottom: 20px;
 }
 
 .recent-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .recent-empty {
@@ -805,23 +838,26 @@ onMounted(loadData)
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px;
-  background: #f8f9fa;
-  border-radius: 8px;
+  padding: 14px 16px;
+  background: #F4F3EF;
+  border: 1px solid #E5E2D9;
+  border-radius: 12px;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background 0.2s, border-color 0.2s;
 }
 
 .recent-item:hover {
   background: #E6EFEF;
+  border-color: rgba(36, 91, 99, 0.25);
 }
 
 .course-cover {
   width: 80px;
   height: 45px;
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
   flex-shrink: 0;
+  border: 1px solid #E2DFD6;
 }
 
 .course-cover img {
@@ -835,29 +871,29 @@ onMounted(loadData)
 }
 
 .course-info h4 {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
-  color: #303133;
+  color: #1D232A;
   margin: 0 0 8px;
 }
 
 .progress-bar {
   height: 6px;
-  background: #e4e7ed;
-  border-radius: 3px;
+  background: #E2DFD6;
+  border-radius: 999px;
   overflow: hidden;
   margin-bottom: 4px;
 }
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #245B63 0%, #67c23a 100%);
-  border-radius: 3px;
+  background: linear-gradient(90deg, #245B63 0%, #2E7D5B 100%);
+  border-radius: 999px;
 }
 
 .progress-text {
   font-size: 12px;
-  color: #909399;
+  color: #5B6470;
 }
 
 /* 响应式 */

@@ -172,12 +172,7 @@ public class CustomerLegacyController extends BaseController {
     }
 
     private TableDataInfo page(IPage<?> data) {
-        TableDataInfo result = new TableDataInfo();
-        result.setCode(HttpStatus.SUCCESS);
-        result.setMsg("查询成功");
-        result.setRows(data.getRecords());
-        result.setTotal(data.getTotal());
-        return result;
+        return getDataTable(data);
     }
 
     private String firstText(Map<String, Object> source, String... keys) {

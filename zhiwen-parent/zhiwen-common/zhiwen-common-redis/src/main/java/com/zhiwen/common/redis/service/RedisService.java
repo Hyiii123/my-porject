@@ -9,7 +9,9 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.BoundSetOperations;
 import org.springframework.data.redis.core.HashOperations;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
 import org.springframework.stereotype.Component;
@@ -402,5 +404,28 @@ public class RedisService
     public Long zCard(final String key)
     {
         return redisTemplate.opsForZSet().zCard(key);
+    }
+
+    /**
+     * 批量管道判断多个 Set 键中是否包含指定成员（自动复用 RedisTemplate 序列化器，1 次 RTT）
+     */
+    public List<Object> sIsMemberBatch(final List<String> keys, final Object value)
+    {
+        if (keys == null || keys.isEmpty())
+        {
+            return java.util.Collections.emptyList();
+        }
+        return redisTemplate.executePipelined(new SessionCallback<Object>()
+        {
+            @Override
+            public Object execute(RedisOperations operations)
+            {
+                for (String key : keys)
+                {
+                    operations.opsForSet().isMember(key, value);
+                }
+                return null;
+            }
+        });
     }
 }

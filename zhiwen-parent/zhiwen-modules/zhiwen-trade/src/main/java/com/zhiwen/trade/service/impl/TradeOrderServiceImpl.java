@@ -240,7 +240,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
                         new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(safePage(pageNo), safeSize(pageSize));
                 LambdaQueryWrapper<TrOrder> q = new LambdaQueryWrapper<TrOrder>()
                         .eq(userId != null, TrOrder::getUserId, userId)
-                        .orderByDesc(TrOrder::getCreateTime);
+                        .orderByDesc(TrOrder::getCreateTime).orderByDesc(TrOrder::getId);
                 if (status != null) {
                     Integer newStatus = status == 5 ? 4 : status;
                     q.eq(TrOrder::getOrderStatus, newStatus);
@@ -266,7 +266,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             LambdaQueryWrapper<TrOrder> q = new LambdaQueryWrapper<TrOrder>()
                     .eq(userId != null, TrOrder::getUserId, userId)
                     .eq(StringUtils.hasText(orderNo), TrOrder::getOrderNo, orderNo)
-                    .orderByDesc(TrOrder::getCreateTime);
+                    .orderByDesc(TrOrder::getCreateTime).orderByDesc(TrOrder::getId);
             if (status != null) {
                 Integer newStatus = status == 5 ? 4 : status;
                 q.eq(TrOrder::getOrderStatus, newStatus);
@@ -281,7 +281,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         List<TrOrder> rows = orderMapper.selectList(new LambdaQueryWrapper<TrOrder>()
                 .eq(userId != null, TrOrder::getUserId, userId)
                 .eq(StringUtils.hasText(orderNo), TrOrder::getOrderNo, orderNo)
-                .orderByDesc(TrOrder::getCreateTime));
+                .orderByDesc(TrOrder::getCreateTime).orderByDesc(TrOrder::getId));
 
         List<TrOrder> filtered = new ArrayList<>();
         for (TrOrder order : rows) {
@@ -877,7 +877,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         if (!orderIds.isEmpty()) {
             for (TrRefundApply r : refundMapper.selectList(new LambdaQueryWrapper<TrRefundApply>()
                     .in(TrRefundApply::getOrderId, orderIds)
-                    .orderByDesc(TrRefundApply::getCreateTime))) {
+                    .orderByDesc(TrRefundApply::getCreateTime).orderByDesc(TrRefundApply::getId))) {
                 latestRefundByOrderId.putIfAbsent(r.getOrderId(), r);
             }
         }

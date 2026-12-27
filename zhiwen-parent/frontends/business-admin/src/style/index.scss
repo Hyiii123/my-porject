@@ -1480,12 +1480,16 @@ a {
 
 
 // IAIC 全局管理端视觉覆盖规范 (呼吸感与高工效质感)
+// 注意：禁止在通用 .bg-wt 容器上设置 backdrop-filter，否则会为内部 position: fixed 弹窗创建包含块导致裁切
 .bg-wt {
   background-color: rgba(255, 255, 255, 0.95) !important;
-  backdrop-filter: blur(12px) !important;
   border: 1px solid rgba(228, 237, 248, 0.85) !important;
   box-shadow: var(--shadow-airy) !important;
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+header.bg-wt {
+  backdrop-filter: blur(12px) !important;
 }
 
 .radius {
@@ -1557,13 +1561,19 @@ a {
   }
 }
 
-// 统一表格操作列文本按钮单行水平排列
+// 统一表格操作列文本按钮单行水平排列（清除 Element Plus .el-button+.el-button 默认 margin-left: 12px 叠加 gap 导致右侧文字裁切）
 .el-table .el-table__cell:last-child .cell {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
   flex-wrap: nowrap !important;
-  gap: 8px !important;
+  gap: 6px !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+
+  .el-button + .el-button {
+    margin-left: 0 !important;
+  }
 }
 
 
@@ -1808,7 +1818,8 @@ a {
 
   // 操作列微底块悬浮
   .el-table__cell:last-child .cell .el-button.is-link {
-    padding: 3px 8px !important;
+    padding: 3px 6px !important;
+    margin-left: 0 !important;
     border-radius: 6px !important;
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 

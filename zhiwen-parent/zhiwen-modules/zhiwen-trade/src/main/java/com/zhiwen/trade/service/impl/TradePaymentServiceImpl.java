@@ -192,35 +192,23 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
     }
 
     private void sendOrderPaidMessage(TrOrder order) {
-        if (rocketMQTemplate == null || order == null) {
-            log.warn("RocketMQTemplate not available, skipping paid message for order {}", order != null ? order.getId() : null);
-            return;
-        }
-        try {
-            List<Long> courseIds = itemMapper.selectList(new LambdaQueryWrapper<TrOrderItem>()
-                    .eq(TrOrderItem::getOrderId, order.getId()))
-                    .stream().map(TrOrderItem::getCourseId).filter(Objects::nonNull).distinct().toList();
-
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("orderId", order.getId());
-            payload.put("userId", order.getUserId());
-            payload.put("courseIds", courseIds);
-            payload.put("paidTime", order.getPaidTime() != null ? order.getPaidTime().toString() : LocalDateTime.now().toString());
-
-            rocketMQTemplate.syncSend(
-                RocketMQTopicConstants.TRADE_ORDER_PAID_TOPIC,
-                MessageBuilder.withPayload(JSON.toJSONString(payload)).build(),
-                3000
-            );
-            log.info("【RocketMQ】成功发送支付履约消息, orderId={}, userId={}, courseIds={}", order.getId(), order.getUserId(), courseIds);
-        } catch (Exception e) {
-            log.error("【RocketMQ】发送支付履约消息失败, orderId={}", order.getId(), e);
-        }
+        String paidTime = order != null && order.getPaidTime() != null
+                ? order.getPaidTime().toString() : LocalDateTime.now().toString();
+        sendOrderEvent(RocketMQTopicConstants.TRADE_ORDER_PAID_TOPIC, "支付履约", order, Map.of("paidTime", paidTime));
     }
 
     private void sendOrderRefundedMessage(TrOrder order, BigDecimal refundAmount) {
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("refundAmount", refundAmount != null ? refundAmount.toString() : "0");
+        extra.put("refundTime", order != null && order.getRefundTime() != null
+                ? order.getRefundTime().toString() : LocalDateTime.now().toString());
+        sendOrderEvent(RocketMQTopicConstants.TRADE_ORDER_REFUNDED_TOPIC, "退款逆向履约", order, extra);
+    }
+
+    private void sendOrderEvent(String topic, String eventLabel, TrOrder order, Map<String, Object> extraFields) {
         if (rocketMQTemplate == null || order == null) {
-            log.warn("RocketMQTemplate not available, skipping refund message for order {}", order != null ? order.getId() : null);
+            log.warn("RocketMQTemplate not available, skipping {} message for order {}",
+                    eventLabel, order != null ? order.getId() : null);
             return;
         }
         try {
@@ -232,17 +220,18 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
             payload.put("orderId", order.getId());
             payload.put("userId", order.getUserId());
             payload.put("courseIds", courseIds);
-            payload.put("refundAmount", refundAmount != null ? refundAmount.toString() : "0");
-            payload.put("refundTime", order.getRefundTime() != null ? order.getRefundTime().toString() : LocalDateTime.now().toString());
-
+            if (extraFields != null) {
+                payload.putAll(extraFields);
+            }
             rocketMQTemplate.syncSend(
-                RocketMQTopicConstants.TRADE_ORDER_REFUNDED_TOPIC,
-                MessageBuilder.withPayload(JSON.toJSONString(payload)).build(),
-                3000
+                    topic,
+                    MessageBuilder.withPayload(JSON.toJSONString(payload)).build(),
+                    3000
             );
-            log.info("【RocketMQ】成功发送退款逆向履约消息, orderId={}, userId={}, courseIds={}", order.getId(), order.getUserId(), courseIds);
+            log.info("【RocketMQ】成功发送{}消息, orderId={}, userId={}, courseIds={}",
+                    eventLabel, order.getId(), order.getUserId(), courseIds);
         } catch (Exception e) {
-            log.error("【RocketMQ】发送退款逆向履约消息失败, orderId={}", order.getId(), e);
+            log.error("【RocketMQ】发送{}消息失败, orderId={}", eventLabel, order.getId(), e);
         }
     }
 
@@ -312,7 +301,7 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
             if (item != null) {
                 value = refundMapper.selectOne(new LambdaQueryWrapper<TrRefundApply>()
                         .eq(TrRefundApply::getOrderId, item.getOrderId())
-                        .orderByDesc(TrRefundApply::getCreateTime).last("limit 1"));
+                        .orderByDesc(TrRefundApply::getCreateTime).orderByDesc(TrRefundApply::getId).last("limit 1"));
             }
         }
         if (value == null) throw new ServiceException("退款记录不存在");
@@ -326,7 +315,7 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         Page<TrRefundApply> page = new Page<>(safePage(pageNo), safeSize(pageSize));
         refundMapper.selectPage(page, new LambdaQueryWrapper<TrRefundApply>()
                 .eq(status != null, TrRefundApply::getStatus, status)
-                .orderByDesc(TrRefundApply::getCreateTime));
+                .orderByDesc(TrRefundApply::getCreateTime).orderByDesc(TrRefundApply::getId));
         return page;
     }
 

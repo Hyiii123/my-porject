@@ -65,7 +65,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="注册时间" width="180" />
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="270" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleView(row)">查看</el-button>
             <el-button type="primary" link @click="handleEdit(row)">编辑</el-button>
@@ -79,7 +79,7 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="560px" destroy-on-close>
+    <el-dialog append-to-body v-model="dialogVisible" :title="dialogTitle" width="560px" destroy-on-close>
       <el-form ref="formRef" :model="formData" :rules="formRules" label-width="92px">
         <el-form-item label="登录账号" prop="username"><el-input v-model="formData.username" :disabled="Boolean(formData.id)" placeholder="请输入登录账号" /></el-form-item>
         <el-form-item label="姓名" prop="nickname"><el-input v-model="formData.nickname" maxlength="20" show-word-limit placeholder="请输入姓名" /></el-form-item>
@@ -92,7 +92,7 @@
       <template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" :loading="submitting" @click="handleSubmit">保存</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="detailVisible" title="学员详情" width="560px">
+    <el-dialog append-to-body v-model="detailVisible" title="学员详情" width="560px">
       <div v-if="currentStudent" class="student-detail">
         <div class="detail-header"><img class="detail-avatar" :src="currentStudent.avatar || defaultAvatar" alt="" /><div><h3>{{ currentStudent.nickname }}</h3><p>{{ currentStudent.username }} · {{ genderText(currentStudent.gender) }}</p></div><el-tag :type="currentStudent.status === 1 ? 'success' : 'info'">{{ currentStudent.status === 1 ? '正常' : '禁用' }}</el-tag></div>
         <el-descriptions :column="1" border>

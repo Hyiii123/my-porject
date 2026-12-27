@@ -750,6 +750,23 @@ const scrollToCourses = () => {
   }
 }
 
+const EVENT_STAGE_MAP = {
+  PROBE_CHECK: ['agent-1', 0],
+  PROFILE_BUILT: ['agent-1', 0],
+  CANDIDATES_RECALLED: ['agent-2', 1],
+  COURSE_ANALYSIS: ['agent-3', 2],
+  PATH_PLANNED: ['agent-4', 3],
+  CRITIC_AUDIT: ['agent-5', 4],
+  REFLECTION_DIRECTIVE: ['agent-5', 4],
+  FINAL_RESULT: ['agent-6', 5],
+}
+
+const formatNowTimeStr = () => {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
 const triggerRecalculate = async () => {
   if (streamAbortController) {
     try { streamAbortController.abort() } catch (e) {}
@@ -764,16 +781,13 @@ const triggerRecalculate = async () => {
   streamTotalLatencyMs.value = 0
   isThinkingExpanded.value = true
 
-  const now = new Date()
-  const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
-
   // 即刻初始化第一条启动心流，给用户即时视觉反馈
   thinkingLogs.value = [{
     eventType: 'PROBE_CHECK',
     agentName: 'Orchestrator',
     thoughtChunk: `已启动面向【${selectedRole.value}】的多智能体流式协同推演网络...`,
     latencyMs: 0,
-    timeStr
+    timeStr: formatNowTimeStr()
   }]
 
   const startTime = Date.now()
@@ -784,8 +798,7 @@ const triggerRecalculate = async () => {
       query: customQuery.value,
       signal: streamAbortController ? streamAbortController.signal : undefined,
       onEvent: (event) => {
-        const curTime = new Date()
-        const curTimeStr = `${String(curTime.getHours()).padStart(2, '0')}:${String(curTime.getMinutes()).padStart(2, '0')}:${String(curTime.getSeconds()).padStart(2, '0')}`
+        const curTimeStr = formatNowTimeStr()
 
         if (event.eventType === 'TOKEN_DELTA') {
           const lastLog = thinkingLogs.value[thinkingLogs.value.length - 1]
@@ -816,25 +829,14 @@ const triggerRecalculate = async () => {
           timeStr: curTimeStr
         })
 
-        // 智能体链路高亮步进
-        if (event.eventType === 'PROBE_CHECK' || event.eventType === 'PROFILE_BUILT') {
-          activeAgentId.value = 'agent-1'
-          currentStepIdx.value = 0
-        } else if (event.eventType === 'CANDIDATES_RECALLED') {
-          activeAgentId.value = 'agent-2'
-          currentStepIdx.value = 1
-        } else if (event.eventType === 'COURSE_ANALYSIS') {
-          activeAgentId.value = 'agent-3'
-          currentStepIdx.value = 2
-        } else if (event.eventType === 'PATH_PLANNED') {
-          activeAgentId.value = 'agent-4'
-          currentStepIdx.value = 3
-        } else if (event.eventType === 'CRITIC_AUDIT' || event.eventType === 'REFLECTION_DIRECTIVE') {
-          activeAgentId.value = 'agent-5'
-          currentStepIdx.value = 4
-        } else if (event.eventType === 'FINAL_RESULT') {
-          activeAgentId.value = 'agent-6'
-          currentStepIdx.value = 5
+        // 配置表驱动智能体链路高亮步进
+        const stage = EVENT_STAGE_MAP[event.eventType]
+        if (stage) {
+          activeAgentId.value = stage[0]
+          currentStepIdx.value = stage[1]
+        }
+
+        if (event.eventType === 'FINAL_RESULT') {
           if (event.dataPayload) {
             deliveryResult.value = event.dataPayload
             if (event.dataPayload.traceAudit) {
@@ -854,33 +856,12 @@ const triggerRecalculate = async () => {
       },
       onError: (err) => {
         console.warn('SSE 流式推演受阻，降级至传统异步模式:', err)
-        if (event.eventType === 'TOKEN_DELTA') {
-          const lastLog = thinkingLogs.value[thinkingLogs.value.length - 1]
-          if (lastLog && lastLog.eventType === 'TOKEN_DELTA') {
-            lastLog.thoughtChunk += (event.thoughtChunk || '')
-          } else {
-            thinkingLogs.value.push({
-              eventType: 'TOKEN_DELTA',
-              agentName: 'Spring AI 流式总结',
-              thoughtChunk: event.thoughtChunk || '',
-              latencyMs: 0,
-              timeStr: curTimeStr
-            })
-          }
-          nextTick(() => {
-            if (thinkingBodyRef.value) {
-              thinkingBodyRef.value.scrollTop = thinkingBodyRef.value.scrollHeight
-            }
-          })
-          return
-        }
-
         thinkingLogs.value.push({
           eventType: 'STREAM_ERROR',
           agentName: 'Orchestrator',
-          thoughtChunk: `流式连接异常 (${err.message || '网络连接失败'})，已自动降级至本地规划模式`,
+          thoughtChunk: `流式连接异常 (${err?.message || '网络连接失败'})，已自动降级至本地规划模式`,
           latencyMs: 0,
-          timeStr: `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}:${String(new Date().getSeconds()).padStart(2, '0')}`
+          timeStr: formatNowTimeStr()
         })
         emit('recalculate', selectedRole.value)
         isRecalculating.value = false

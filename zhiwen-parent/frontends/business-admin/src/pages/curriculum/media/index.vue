@@ -123,7 +123,7 @@
             <span class="tabular-nums" style="color: #5B6470; font-size: 12.5px;">{{ formatDateTime(row.uploadTime) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="196" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handlePreview(row)">预览</el-button>
             <el-button type="primary" link @click="handleEdit(row)">编辑</el-button>
@@ -149,10 +149,13 @@
     <!-- 上传并关联弹窗 -->
     <el-dialog
       v-model="uploadDialogVisible"
+      append-to-body
+      top="5vh"
       title="上传课程视频并绑定小节"
       width="640px"
       destroy-on-close
     >
+      <div class="upload-dialog-body">
       <el-form :model="uploadForm" label-width="90px">
         <el-form-item label="所属课程" class="is-required">
           <el-select
@@ -238,6 +241,7 @@
           <el-input v-model="uploadForm.description" type="textarea" :rows="2" placeholder="请输入描述（可选）" />
         </el-form-item>
       </el-form>
+      </div>
 
       <template #footer>
         <el-button @click="uploadDialogVisible = false">取消</el-button>
@@ -248,6 +252,8 @@
     <!-- 编辑弹窗 -->
     <el-dialog
       v-model="editDialogVisible"
+      append-to-body
+      top="8vh"
       title="编辑视频信息与课程关联"
       width="560px"
       destroy-on-close
@@ -317,6 +323,8 @@
     <!-- 预览弹窗 -->
     <el-dialog
       v-model="previewDialogVisible"
+      append-to-body
+      top="8vh"
       title="视频预览"
       width="800px"
       @closed="handlePreviewClosed"
@@ -996,12 +1004,22 @@ onMounted(() => {
 }
 
 /* 上传区域 */
+.upload-dialog-body {
+  max-height: calc(90vh - 156px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 .upload-area {
   width: 100%;
 }
 
 .upload-dragger {
   width: 100%;
+}
+
+.upload-dragger :deep(.el-upload-dragger) {
+  padding: 20px 16px;
 }
 
 .section-option-item {

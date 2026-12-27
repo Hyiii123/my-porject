@@ -83,7 +83,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="提问时间" width="180" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="196" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="handleView(row)">查看</el-button>
             <el-button type="success" link @click="handleReply(row)">回复</el-button>
@@ -107,7 +107,7 @@
     </el-card>
 
     <!-- 查看弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="viewDialogVisible"
       title="问答详情"
       width="700px"
@@ -147,7 +147,7 @@
     </el-dialog>
 
     <!-- 回复弹窗 -->
-    <el-dialog
+    <el-dialog append-to-body
       v-model="replyDialogVisible"
       title="回复问题"
       width="600px"
@@ -171,7 +171,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getCoursesPage } from '@/api/curriculum'
+import { getCoursesAll } from '@/api/api'
 import {
   getQuestionPage,
   getQuestionsDetails,
@@ -225,7 +225,7 @@ const normalizeReply = item => ({
 
 const loadCourses = async () => {
   try {
-    const response = await getCoursesPage({ pageNo: 1, pageSize: 200 })
+    const response = await getCoursesAll()
     const data = responseData(response) || {}
     const rows = data.list || data.rows || data
     courses.value = (Array.isArray(rows) ? rows : []).map(item => ({

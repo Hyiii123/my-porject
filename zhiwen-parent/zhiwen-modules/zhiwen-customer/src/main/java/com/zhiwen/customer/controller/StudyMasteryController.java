@@ -266,7 +266,7 @@ public class StudyMasteryController extends BaseController {
                 enrichMetrics(row, now);
             }
         }
-        return toTableDataInfo(pageData);
+        return getDataTable(pageData);
     }
 
     @GetMapping("/history")
@@ -296,7 +296,7 @@ public class StudyMasteryController extends BaseController {
                 .orderByDesc(StudyMasteryLog::getId);
 
         IPage<StudyMasteryLog> pageData = logMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
-        return toTableDataInfo(pageData);
+        return getDataTable(pageData);
     }
 
     @GetMapping("/item-history")
@@ -483,15 +483,6 @@ public class StudyMasteryController extends BaseController {
             throw new ServiceException("请先登录后再标记掌握度");
         }
         return userId;
-    }
-
-    private TableDataInfo toTableDataInfo(IPage<?> pageData) {
-        TableDataInfo rsp = new TableDataInfo();
-        rsp.setCode(HttpStatus.SUCCESS);
-        rsp.setMsg("查询成功");
-        rsp.setRows(pageData.getRecords());
-        rsp.setTotal(pageData.getTotal());
-        return rsp;
     }
 
     private String safeTrim(String s, int maxLen) {

@@ -1,6 +1,6 @@
 ﻿<template>
   <div class="deleteDialog">
-    <el-dialog
+    <el-dialog append-to-body
       :model-value="dialogDeleteVisible"
       title="确认删除"
       :show-close="false"

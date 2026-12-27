@@ -161,7 +161,7 @@ importers:
     dependencies:
       '@element-plus/icons-vue':
         specifier: ^2.0.8
-        version: 2.3.1(vue@3.3.9)
+        version: 2.3.1(vue@3.3.9(typescript@5.9.3))
       '@vitejs/plugin-vue-jsx':
         specifier: ^1.3.10
         version: 1.3.10(supports-color@7.2.0)
@@ -171,12 +171,12 @@ importers:
       axios:
         specifier: ^0.27.2
         version: 0.27.2(debug@4.4.3)
+      dayjs:
+        specifier: ^1.11.13
+        version: 1.11.23
       element-plus:
         specifier: ^2.2.9
-        version: 2.4.3(vue@3.3.9)
-      moment:
-        specifier: ^2.29.4
-        version: 2.31.0
+        version: 2.4.3(vue@3.3.9(typescript@5.9.3))
       nprogress:
         specifier: ^0.2.0
         version: 0.2.0
@@ -185,10 +185,10 @@ importers:
         version: 2.1.7(typescript@5.9.3)(vue@3.3.9(typescript@5.9.3))
       pinia-use-persist:
         specifier: ^0.0.21
-        version: 0.0.21(crypto-js@4.2.0)(pinia@2.1.7(vue@3.3.9))
+        version: 0.0.21(crypto-js@4.2.0)(pinia@2.1.7(typescript@5.9.3)(vue@3.3.9(typescript@5.9.3)))
       qrcode.vue:
         specifier: ^3.3.3
-        version: 3.11.0(vue@3.3.9)
+        version: 3.11.0(vue@3.3.9(typescript@5.9.3))
       sass:
         specifier: ^1.53.0
         version: 1.69.5
@@ -198,6 +198,9 @@ importers:
       tcadapter:
         specifier: ^0.0.8
         version: 0.0.8
+      three:
+        specifier: ^0.188.0
+        version: 0.188.0
       vite-svg-loader:
         specifier: ^3.4.0
         version: 3.6.0
@@ -206,11 +209,11 @@ importers:
         version: 3.3.9(typescript@5.9.3)
       vue-router:
         specifier: ^4.1.2
-        version: 4.2.5(vue@3.3.9)
+        version: 4.2.5(vue@3.3.9(typescript@5.9.3))
     devDependencies:
       '@vitejs/plugin-vue':
         specifier: ^2.3.3
-        version: 2.3.4(vite@2.9.18(sass@1.69.5))(vue@3.3.9)
+        version: 2.3.4(vite@2.9.18(sass@1.69.5))(vue@3.3.9(typescript@5.9.3))
       vite:
         specifier: ^2.9.9
         version: 2.9.18(sass@1.69.5)
@@ -2528,6 +2531,9 @@ packages:
   tcadapter@0.0.8:
     resolution: {integrity: sha512-TlNz8hY9KL0ixoKCH24EYJ/+0WVTfkpAcFCI/J5ufSJBSg6RdBTkUYLhvg/vKBWVj9qSMgzjZLQpldwRqnxkQA==}
 
+  three@0.188.0:
+    resolution: {integrity: sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==}
+
   tinymce@5.10.9:
     resolution: {integrity: sha512-5bkrors87X9LhYX2xq8GgPHrIgJYHl87YNs+kBcjQ5I3CiUgzo/vFcGvT3MZQ9QHsEeYMhYO6a5CLGGffR8hMg==}
 
@@ -3124,6 +3130,10 @@ snapshots:
 
   '@ctrl/tinycolor@3.6.1': {}
 
+  '@element-plus/icons-vue@2.3.1(vue@3.3.9(typescript@5.9.3))':
+    dependencies:
+      vue: 3.3.9(typescript@5.9.3)
+
   '@element-plus/icons-vue@2.3.1(vue@3.3.9)':
     dependencies:
       vue: 3.3.9(typescript@5.9.3)
@@ -3404,6 +3414,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@vitejs/plugin-vue@2.3.4(vite@2.9.18(sass@1.69.5))(vue@3.3.9(typescript@5.9.3))':
+    dependencies:
+      vite: 2.9.18(sass@1.69.5)
+      vue: 3.3.9(typescript@5.9.3)
+
   '@vitejs/plugin-vue@2.3.4(vite@2.9.18(sass@1.69.5))(vue@3.3.9)':
     dependencies:
       vite: 2.9.18(sass@1.69.5)
@@ -3528,7 +3543,7 @@ snapshots:
       '@vue/shared': 3.3.9
       csstype: 3.2.3
 
-  '@vue/server-renderer@3.3.9(vue@3.3.9)':
+  '@vue/server-renderer@3.3.9(vue@3.3.9(typescript@5.9.3))':
     dependencies:
       '@vue/compiler-ssr': 3.3.9
       '@vue/shared': 3.3.9
@@ -3549,7 +3564,17 @@ snapshots:
       '@types/web-bluetooth': 0.0.20
       '@vueuse/metadata': 10.6.1
       '@vueuse/shared': 10.6.1(vue@3.3.9(typescript@5.9.3))
-      vue-demi: 0.14.10(vue@3.3.9)
+      vue-demi: 0.14.10(vue@3.3.9(typescript@5.9.3))
+    transitivePeerDependencies:
+      - '@vue/composition-api'
+      - vue
+
+  '@vueuse/core@9.13.0(vue@3.3.9(typescript@5.9.3))':
+    dependencies:
+      '@types/web-bluetooth': 0.0.16
+      '@vueuse/metadata': 9.13.0
+      '@vueuse/shared': 9.13.0(vue@3.3.9(typescript@5.9.3))
+      vue-demi: 0.14.10(vue@3.3.9(typescript@5.9.3))
     transitivePeerDependencies:
       - '@vue/composition-api'
       - vue
@@ -3570,7 +3595,14 @@ snapshots:
 
   '@vueuse/shared@10.6.1(vue@3.3.9(typescript@5.9.3))':
     dependencies:
-      vue-demi: 0.14.10(vue@3.3.9)
+      vue-demi: 0.14.10(vue@3.3.9(typescript@5.9.3))
+    transitivePeerDependencies:
+      - '@vue/composition-api'
+      - vue
+
+  '@vueuse/shared@9.13.0(vue@3.3.9(typescript@5.9.3))':
+    dependencies:
+      vue-demi: 0.14.10(vue@3.3.9(typescript@5.9.3))
     transitivePeerDependencies:
       - '@vue/composition-api'
       - vue
@@ -3951,6 +3983,27 @@ snapshots:
       zrender: 5.4.4
 
   electron-to-chromium@1.5.428: {}
+
+  element-plus@2.4.3(vue@3.3.9(typescript@5.9.3)):
+    dependencies:
+      '@ctrl/tinycolor': 3.6.1
+      '@element-plus/icons-vue': 2.3.1(vue@3.3.9(typescript@5.9.3))
+      '@floating-ui/dom': 1.8.0
+      '@popperjs/core': '@sxzz/popperjs-es@2.11.8'
+      '@types/lodash': 4.17.25
+      '@types/lodash-es': 4.17.12
+      '@vueuse/core': 9.13.0(vue@3.3.9(typescript@5.9.3))
+      async-validator: 4.2.5
+      dayjs: 1.11.23
+      escape-html: 1.0.3
+      lodash: 4.18.1
+      lodash-es: 4.18.1
+      lodash-unified: 1.0.3(@types/lodash-es@4.17.12)(lodash-es@4.18.1)(lodash@4.18.1)
+      memoize-one: 6.0.0
+      normalize-wheel-es: 1.2.0
+      vue: 3.3.9(typescript@5.9.3)
+    transitivePeerDependencies:
+      - '@vue/composition-api'
 
   element-plus@2.4.3(vue@3.3.9):
     dependencies:
@@ -4863,7 +4916,7 @@ snapshots:
     dependencies:
       pinia: 2.1.7(typescript@5.9.3)(vue@3.3.9(typescript@5.9.3))
 
-  pinia-use-persist@0.0.21(crypto-js@4.2.0)(pinia@2.1.7(vue@3.3.9)):
+  pinia-use-persist@0.0.21(crypto-js@4.2.0)(pinia@2.1.7(typescript@5.9.3)(vue@3.3.9(typescript@5.9.3))):
     dependencies:
       crypto-js: 4.2.0
       pinia: 2.1.7(typescript@5.9.3)(vue@3.3.9(typescript@5.9.3))
@@ -4872,7 +4925,7 @@ snapshots:
     dependencies:
       '@vue/devtools-api': 6.6.4
       vue: 3.3.9(typescript@5.9.3)
-      vue-demi: 0.14.10(vue@3.3.9)
+      vue-demi: 0.14.10(vue@3.3.9(typescript@5.9.3))
     optionalDependencies:
       typescript: 5.9.3
 
@@ -4934,7 +4987,7 @@ snapshots:
 
   process@0.11.10: {}
 
-  qrcode.vue@3.11.0(vue@3.3.9):
+  qrcode.vue@3.11.0(vue@3.3.9(typescript@5.9.3)):
     dependencies:
       vue: 3.3.9(typescript@5.9.3)
 
@@ -5306,6 +5359,8 @@ snapshots:
       jsencrypt: 3.3.2
       xhr: 2.6.0
 
+  three@0.188.0: {}
+
   tinymce@5.10.9: {}
 
   to-object-path@0.3.0:
@@ -5532,8 +5587,17 @@ snapshots:
 
   vue-cropper@1.1.1: {}
 
+  vue-demi@0.14.10(vue@3.3.9(typescript@5.9.3)):
+    dependencies:
+      vue: 3.3.9(typescript@5.9.3)
+
   vue-demi@0.14.10(vue@3.3.9):
     dependencies:
+      vue: 3.3.9(typescript@5.9.3)
+
+  vue-router@4.2.5(vue@3.3.9(typescript@5.9.3)):
+    dependencies:
+      '@vue/devtools-api': 6.6.4
       vue: 3.3.9(typescript@5.9.3)
 
   vue-router@4.2.5(vue@3.3.9):
@@ -5546,7 +5610,7 @@ snapshots:
       '@vue/compiler-dom': 3.3.9
       '@vue/compiler-sfc': 3.3.9
       '@vue/runtime-dom': 3.3.9
-      '@vue/server-renderer': 3.3.9(vue@3.3.9)
+      '@vue/server-renderer': 3.3.9(vue@3.3.9(typescript@5.9.3))
       '@vue/shared': 3.3.9
     optionalDependencies:
       typescript: 5.9.3

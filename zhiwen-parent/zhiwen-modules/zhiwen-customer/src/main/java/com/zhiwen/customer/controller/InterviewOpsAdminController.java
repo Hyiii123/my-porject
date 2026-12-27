@@ -1,17 +1,16 @@
 package com.zhiwen.customer.controller;
 
 import com.zhiwen.common.core.exception.ServiceException;
+import com.zhiwen.common.core.utils.CsvExportUtils;
+import com.zhiwen.common.core.utils.ParamUtils;
 import com.zhiwen.common.core.web.controller.BaseController;
 import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.common.security.annotation.RequiresPermissions;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.StringUtils;
@@ -145,21 +144,11 @@ public class InterviewOpsAdminController extends BaseController {
     public ResponseEntity<byte[]> exportExperiences() {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT id, direction, company, position, source_platform, publish_date, title, source_url FROM cs_interview_experience ORDER BY publish_date DESC LIMIT 2000");
-        StringBuilder sb = new StringBuilder("\uFEFFID,方向,公司,岗位,来源平台,发布日期,标题,出处链接\n");
-        for (Map<String, Object> r : rows) {
-            sb.append(csv(r.get("id"))).append(',')
-                    .append(csv(r.get("direction"))).append(',')
-                    .append(csv(r.get("company"))).append(',')
-                    .append(csv(r.get("position"))).append(',')
-                    .append(csv(r.get("source_platform"))).append(',')
-                    .append(csv(r.get("publish_date"))).append(',')
-                    .append(csv(r.get("title"))).append(',')
-                    .append(csv(r.get("source_url"))).append('\n');
-        }
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=interview-experiences-2026.csv");
-        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
-        return ResponseEntity.ok().headers(headers).body(sb.toString().getBytes(StandardCharsets.UTF_8));
+        return CsvExportUtils.exportMapRows(
+                "interview-experiences-2026.csv",
+                "ID,方向,公司,岗位,来源平台,发布日期,标题,出处链接",
+                rows,
+                "id", "direction", "company", "position", "source_platform", "publish_date", "title", "source_url");
     }
 
     @GetMapping("/sessions")
@@ -295,11 +284,6 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     private static String str(Map<String, Object> m, String key) {
-        return (m == null || m.get(key) == null) ? "" : String.valueOf(m.get(key)).trim();
-    }
-
-    private static String csv(Object v) {
-        String s = v == null ? "" : String.valueOf(v).replace("\"", "\"\"");
-        return "\"" + s + "\"";
+        return ParamUtils.defaultText(m == null ? null : m.get(key), "");
     }
 }

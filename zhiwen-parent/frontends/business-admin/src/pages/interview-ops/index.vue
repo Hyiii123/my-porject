@@ -59,7 +59,7 @@
           <el-table-column prop="sourcePlatform" label="平台" width="75" />
           <el-table-column prop="publishDate" label="日期" width="100" />
           <el-table-column prop="title" label="标题" min-width="240" show-overflow-tooltip />
-          <el-table-column label="操作" width="120">
+          <el-table-column label="操作" width="146" align="center">
             <template #default="{ row }">
               <el-button link type="primary" @click="openEditExp(row)">编辑</el-button>
               <el-button link type="danger" @click="removeExp(row.id)">删除</el-button>
@@ -121,7 +121,7 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="editExpVisible" title="编辑面试经验" width="520px">
+    <el-dialog append-to-body v-model="editExpVisible" title="编辑面试经验" width="520px">
       <el-form label-width="76px">
         <el-form-item label="公司"><el-input v-model="editExpForm.company" /></el-form-item>
         <el-form-item label="岗位"><el-input v-model="editExpForm.position" /></el-form-item>
@@ -134,7 +134,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="ojDialog" title="新增 OJ 编程题" width="520px">
+    <el-dialog append-to-body v-model="ojDialog" title="新增 OJ 编程题" width="520px">
       <el-form label-width="84px">
         <el-form-item label="唯一标识"><el-input v-model="ojForm.slug" placeholder="如：reverse-linked-list" /></el-form-item>
         <el-form-item label="题目标题"><el-input v-model="ojForm.title" /></el-form-item>
@@ -153,6 +153,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { downloadAuthCsv } from '@zhiwen/shared'
 import { getOpsOverview, listOpsExperiences, updateOpsExperience, deleteOpsExperience, cleanExpEmoticons, listOpsSessions, listOpsOj, addOpsOj, toggleOpsOj, listKnowledgeGaps, scanKnowledgeGaps, updateKnowledgeGap } from '@/api/institution.js'
 
 const tab = ref('overview')
@@ -202,12 +203,7 @@ const removeExp = async (id) => { await deleteOpsExperience(id); ElMessage.succe
 const submitOj = async () => { await addOpsOj(ojForm.value); ElMessage.success('已新增编程题'); ojDialog.value = false; await loadAll() }
 const onToggleOj = async (id, st) => { await toggleOpsOj(id, st); ElMessage.success('状态已更新'); await loadAll() }
 const onUpdateGap = async (row, st) => { await updateKnowledgeGap(row.id, { ...row, status: st }); ElMessage.success('已更新'); await loadAll() }
-const exportCsv = async () => {
-  const token = sessionStorage.getItem('token') || ''
-  const res = await fetch('/customer/admin/interview-ops/export/experiences', { headers: token ? { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` } : {} })
-  const blob = await res.blob()
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'interview-experiences-2026.csv'; a.click(); URL.revokeObjectURL(a.href)
-}
+const exportCsv = () => downloadAuthCsv('/customer/admin/interview-ops/export/experiences', 'interview-experiences-2026.csv', 'token')
 
 onMounted(loadAll)
 </script>

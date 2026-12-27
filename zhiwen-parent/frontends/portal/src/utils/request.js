@@ -1,80 +1,20 @@
-import axios from 'axios';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessageBox } from 'element-plus';
+import { createRequestClient } from '@zhiwen/shared';
 import router from '../router';
 
-const CODE = {
-  LOGIN_TIMEOUT: 1000,
-  REQUEST_SUCCESS: 200,
-  REQUEST_FOBID: 1001,
-};
-
-// 开发环境直接访问 Spring Cloud Gateway；部署时通过 VITE_API_BASE_URL 覆盖。
-const defaultBaseURL = import.meta.env.MODE === 'production' ? '' : 'http://localhost:8080';
-const instance = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || defaultBaseURL,
-  timeout: 5000,
-  withCredentials: false,
-});
-
-// 请求拦截器
-instance.interceptors.request.use((config) => {
-  const TOKEN = sessionStorage.getItem('token');
-  config.headers = {
-    ...(config.headers || {}),
-    "Content-Type": "application/json"
-  };
-  if (TOKEN && TOKEN !== 'null' && TOKEN !== 'undefined') {
-    config.headers["authorization"] = TOKEN;
-  }
-  return config;
-});
-
-let isAuthModalOpen = false;
-
-// 响应拦截器
-instance.interceptors.response.use(
-  async (response) => {
-    // 兼容历史代码读取 res.data.msg 或 res.msg，防止后端报错 res.data 为 null 时触发 TypeError
-    if (response.data && typeof response.data === 'object') {
-      if (response.data.data === null || response.data.data === undefined) {
-        response.data.data = { msg: response.data.msg || '' };
-      } else if (typeof response.data.data === 'object' && !('msg' in response.data.data)) {
-        response.data.data.msg = response.data.msg;
+const instance = createRequestClient({
+  tokenKey: 'token',
+  getRouter: () => router,
+  confirmRelogin: () =>
+    ElMessageBox.confirm(
+      '您的账号登录超时或在其他机器登录，请重新登录或更换账号登录！',
+      '登录超时',
+      {
+        confirmButtonText: '重新登录',
+        cancelButtonText: '继续浏览',
+        type: 'warning',
       }
-    }
-
-    // 1.获取业务状态码
-    let code = response.data.code;
-    // 2.业务状态码为200，直接返回
-    if (code === CODE.REQUEST_SUCCESS) {
-      return response.data;
-    }
-
-    // 3.业务状态码为401，代表未登录（去重防止多个并发请求弹出叠加弹窗）
-    if (code === 401 && !isAuthModalOpen && router.currentRoute.value?.path !== '/login') {
-      isAuthModalOpen = true;
-      ElMessageBox.confirm(
-        '您的账号登录超时或在其他机器登录，请重新登录或更换账号登录！',
-        '登录超时',
-        {
-          confirmButtonText: '重新登录',
-          cancelButtonText: '继续浏览',
-          type: 'warning',
-        }
-      ).then(() => {
-        router.push('/login')
-      }).catch(() => {
-        // 继续浏览
-      }).finally(() => {
-        isAuthModalOpen = false;
-      })
-    }
-
-    return response.data;
-  },
-  async (err) => {
-    return Promise.reject(err);
-  },
-);
+    ),
+});
 
 export default instance;

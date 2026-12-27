@@ -230,7 +230,7 @@ public class QuestionBankController extends BaseController {
             if (EXCLUDED_CATEGORIES.contains(cat)) {
                 Page<CustomerKnowledge> empty = new Page<>(safePage, safeSize, 0);
                 empty.setRecords(Collections.emptyList());
-                return toTableDataInfo(empty);
+                return getDataTable(empty);
             }
             wrapper.eq(CustomerKnowledge::getCategory, cat);
         } else if (!gKey.isEmpty() && !"all".equalsIgnoreCase(gKey)) {
@@ -241,7 +241,7 @@ public class QuestionBankController extends BaseController {
                 if (cats.isEmpty()) {
                     Page<CustomerKnowledge> empty = new Page<>(safePage, safeSize, 0);
                     empty.setRecords(Collections.emptyList());
-                    return toTableDataInfo(empty);
+                    return getDataTable(empty);
                 }
                 wrapper.in(CustomerKnowledge::getCategory, cats);
             }
@@ -255,7 +255,7 @@ public class QuestionBankController extends BaseController {
 
         wrapper.orderByAsc(CustomerKnowledge::getId);
         IPage<CustomerKnowledge> resPage = knowledgeMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
-        TableDataInfo info = toTableDataInfo(resPage);
+        TableDataInfo info = getDataTable(resPage);
         if (cacheable) {
             listCache.put(cacheKey, info);
         }
@@ -282,15 +282,6 @@ public class QuestionBankController extends BaseController {
             return AjaxResult.error("题目不存在或已下架");
         }
         return AjaxResult.success(item);
-    }
-
-    private TableDataInfo toTableDataInfo(IPage<?> pageData) {
-        TableDataInfo rsp = new TableDataInfo();
-        rsp.setCode(com.zhiwen.common.core.constant.HttpStatus.SUCCESS);
-        rsp.setMsg("查询成功");
-        rsp.setRows(pageData.getRecords());
-        rsp.setTotal(pageData.getTotal());
-        return rsp;
     }
 
     private List<String> resolveGroupCategories(String groupKey) {

@@ -21,7 +21,7 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="140">
+          <el-table-column label="操作" width="156" align="center">
             <template #default="{ row }">
               <el-button link type="success" @click="doModerate(row, 'approve')">通过</el-button>
               <el-button link type="danger" @click="doModerate(row, 'reject')">屏蔽</el-button>
@@ -49,7 +49,7 @@
           <el-table-column prop="word" label="关键词" />
           <el-table-column prop="category" label="分类" width="120" />
           <el-table-column prop="action" label="动作" width="120" />
-          <el-table-column label="操作" width="90">
+          <el-table-column label="操作" width="100" align="center">
             <template #default="{ row }"><el-button link type="danger" @click="removeWord(row.id)">删除</el-button></template>
           </el-table-column>
         </el-table>

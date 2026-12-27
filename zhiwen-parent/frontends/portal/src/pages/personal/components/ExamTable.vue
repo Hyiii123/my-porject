@@ -51,21 +51,23 @@ defineProps({
   line-height: 30px;
   
   .table{
-    border: solid 1px #ebeef5;
-    border-bottom: none;
+    border: 1px solid #E5E2D9;
+    border-radius: 12px;
+    overflow: hidden;
   }
   img{
     width: 236px;
     height: 132px;
-    border-radius: 4px;
+    border-radius: 10px;
   }
   .info{
     line-height: 30px;
     font-size: 14px;
     .tit{
-      font-size: 20px;
-      font-weight: 500;
-      line-height: 40px;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--ink, #1D232A);
+      line-height: 36px;
     }
   }
 }

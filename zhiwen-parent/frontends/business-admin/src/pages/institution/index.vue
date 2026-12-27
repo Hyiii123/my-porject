@@ -64,7 +64,7 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="cohortDialog" title="创建班级 / 训练营" width="460px">
+    <el-dialog append-to-body v-model="cohortDialog" title="创建班级 / 训练营" width="460px">
       <el-form label-width="84px">
         <el-form-item label="班级名称"><el-input v-model="cohortForm.name" placeholder="如：2026秋招Java冲刺一班" /></el-form-item>
         <el-form-item label="赛道方向"><el-input v-model="cohortForm.track" /></el-form-item>
@@ -74,7 +74,7 @@
       <template #footer><el-button @click="cohortDialog=false">取消</el-button><el-button type="primary" @click="submitCohort">创建</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="memberDialog" title="添加学员入班" width="420px">
+    <el-dialog append-to-body v-model="memberDialog" title="添加学员入班" width="420px">
       <el-form label-width="80px">
         <el-form-item label="学员UID"><el-input v-model="memberForm.userId" placeholder="如：101" /></el-form-item>
         <el-form-item label="学员姓名"><el-input v-model="memberForm.userName" placeholder="如：student_zhang" /></el-form-item>
@@ -82,14 +82,14 @@
       <template #footer><el-button @click="memberDialog=false">取消</el-button><el-button type="primary" @click="submitMember">入班</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="nudgeDialog" title="发送督学提醒（同步至学员站内信）" width="460px">
+    <el-dialog append-to-body v-model="nudgeDialog" title="发送督学提醒（同步至学员站内信）" width="460px">
       <el-form label-width="84px">
         <el-form-item label="提醒内容"><el-input v-model="nudgeForm.message" type="textarea" :rows="3" placeholder="同学你好，本周学习进度略有滞后，记得今晚完成2节核心课程与闪卡复习！" /></el-form-item>
       </el-form>
       <template #footer><el-button @click="nudgeDialog=false">取消</el-button><el-button type="primary" @click="submitNudge">群发提醒</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="orgDialog" title="新增机构租户与 SSO 配置" width="520px">
+    <el-dialog append-to-body v-model="orgDialog" title="新增机构租户与 SSO 配置" width="520px">
       <el-form label-width="96px">
         <el-form-item label="机构名称"><el-input v-model="orgForm.name" /></el-form-item>
         <el-form-item label="唯一编码"><el-input v-model="orgForm.code" placeholder="如：GXU-CS" /></el-form-item>
@@ -107,6 +107,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { downloadAuthCsv } from '@zhiwen/shared'
 import { listOrgs, saveOrg, listCohorts, createCohort, getCohortAnalytics, addCohortMember, sendCohortNudge } from '@/api/institution.js'
 
 const tab = ref('cohorts')
@@ -140,12 +141,9 @@ const submitCohort = async () => { await createCohort(cohortForm.value); ElMessa
 const submitMember = async () => { await addCohortMember(selectedId.value, memberForm.value); ElMessage.success('已入班'); memberDialog.value = false; await selectCohort(selectedId.value); await load() }
 const submitNudge = async () => { await sendCohortNudge(selectedId.value, nudgeForm.value); ElMessage.success('督学提醒已发送'); nudgeDialog.value = false; await selectCohort(selectedId.value) }
 const submitOrg = async () => { await saveOrg(orgForm.value); ElMessage.success('机构空间已保存'); orgDialog.value = false; await load() }
-const exportCohort = async () => {
+const exportCohort = () => {
   if (!selectedId.value) return
-  const token = sessionStorage.getItem('token') || ''
-  const res = await fetch(`/cs/admin/institution/cohorts/${selectedId.value}/export`, { headers: token ? { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` } : {} })
-  const blob = await res.blob()
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `cohort-${selectedId.value}-report.csv`; a.click(); URL.revokeObjectURL(a.href)
+  return downloadAuthCsv(`/cs/admin/institution/cohorts/${selectedId.value}/export`, `cohort-${selectedId.value}-report.csv`, 'token')
 }
 
 onMounted(load)

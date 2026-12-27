@@ -1,6 +1,6 @@
 ﻿<!--章排序-->
 <template>
-  <el-dialog
+  <el-dialog append-to-body
     :model-value="dialogSortVisible"
     title="章排序"
     :before-close="handleClose"

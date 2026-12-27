@@ -3,7 +3,8 @@ package com.zhiwen.education.controller;
 import com.zhiwen.common.core.web.controller.BaseController;
 import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.education.domain.EduDashboardDaily;
-import com.zhiwen.education.service.IEducationService;
+import com.zhiwen.education.service.IEduCourseService;
+import com.zhiwen.education.service.IEduDashboardService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -31,13 +32,15 @@ import java.util.concurrent.TimeUnit;
 @RequestMapping("/data")
 public class EducationDashboardController extends BaseController {
     private final Cache<String, Map<String, Object>> dashboardCache = Caffeine.newBuilder().maximumSize(200).expireAfterWrite(5, TimeUnit.SECONDS).build();
-    private final IEducationService educationService;
+    private final IEduDashboardService dashboardService;
+    private final IEduCourseService courseService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.zhiwen.common.redis.service.RedisService redisService;
 
-    public EducationDashboardController(IEducationService educationService) {
-        this.educationService = educationService;
+    public EducationDashboardController(IEduDashboardService dashboardService, IEduCourseService courseService) {
+        this.dashboardService = dashboardService;
+        this.courseService = courseService;
     }
 
     /** 原首页图表接口，支持 types=1,2,3,4,5,6,7 和 days=1..31。 */
@@ -46,9 +49,9 @@ public class EducationDashboardController extends BaseController {
         String bKey = "board:" + (params == null ? "" : params.toString());
         Map<String, Object> bCached = dashboardCache.getIfPresent(bKey);
         if (bCached != null) return success(bCached);
-        Map<String, Object> statistics = educationService.statistics();
+        Map<String, Object> statistics = dashboardService.statistics();
         int days = number(params == null ? null : params.get("days"), 7);
-        List<EduDashboardDaily> records = educationService.dashboardDaily(days);
+        List<EduDashboardDaily> records = dashboardService.dashboardDaily(days);
         List<String> dates = records.stream().map(item -> item.getStatDate() == null
                 ? "" : item.getStatDate().toString().substring(5)).toList();
         List<Map<String, Object>> series = new ArrayList<>();
@@ -94,8 +97,8 @@ public class EducationDashboardController extends BaseController {
     /** 今日摘要接口，提供旧页面可能使用的平铺字段和 today 对象。 */
     @GetMapping("/today")
     public AjaxResult today() {
-        Map<String, Object> statistics = educationService.statistics();
-        EduDashboardDaily current = educationService.dashboardToday();
+        Map<String, Object> statistics = dashboardService.statistics();
+        EduDashboardDaily current = dashboardService.dashboardToday();
         if (current == null) {
             current = new EduDashboardDaily();
             current.setStatDate(LocalDate.now());
@@ -106,7 +109,7 @@ public class EducationDashboardController extends BaseController {
             current.setActiveUsers(0L);
             current.setTotalStudents(numberLong(statistics.get("totalStudents")));
         }
-        EduDashboardDaily previous = educationService.dashboardPrevious(current);
+        EduDashboardDaily previous = dashboardService.dashboardPrevious(current);
         Map<String, Object> today = new LinkedHashMap<>();
         today.put("date", LocalDate.now().toString());
         today.put("statDate", current.getStatDate());
@@ -140,10 +143,11 @@ public class EducationDashboardController extends BaseController {
         if (redisService != null) {
             Map<String, Object> cached = redisService.getCacheObject("edu:dashboard:top10:cache");
             if (cached != null && !cached.isEmpty()) {
+                dashboardCache.put("top10", cached);
                 return success(cached);
             }
         }
-        Map<String, Object> page = educationService.portalCourses(Map.of(
+        Map<String, Object> page = courseService.portalCourses(Map.of(
                 "pageNo", 1L, "pageSize", 10L, "sortBy", "learners"));
         List<Map<String, Object>> list = page.get("list") instanceof List<?> values
                 ? (List<Map<String, Object>>) values : List.of();
@@ -152,6 +156,9 @@ public class EducationDashboardController extends BaseController {
         result.put("rows", list);
         result.put("courses", list);
         result.put("total", page.getOrDefault("total", list.size()));
+        if (!result.isEmpty()) {
+            dashboardCache.put("top10", result);
+        }
         if (redisService != null && !result.isEmpty()) {
             redisService.setCacheObject("edu:dashboard:top10:cache", result, 60L, java.util.concurrent.TimeUnit.SECONDS);
         }

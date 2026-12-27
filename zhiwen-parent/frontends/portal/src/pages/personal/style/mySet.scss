@@ -1,66 +1,75 @@
 .mySetWrapper{
-    padding-right: 120px !important;
+    padding-right: 40px !important;
     .avatar-uploader .el-upload {
-            border-radius: 6px;
+        border-radius: 12px;
         cursor: pointer;
-            position: relative;
-            overflow: hidden;
+        position: relative;
+        overflow: hidden;
+    }
+    .avatar-uploader .el-upload:hover {
+        border-color: #245B63;
+    }
+    .avatar-uploader-icon {
+        font-size: 28px;
+        color: #6C7582;
+        background: #ECEAE3 url(@/assets/icon_touxiang.png) center center no-repeat;
+        background-size: 90px 90px;
+        width: 100px;
+        height: 100px;
+        line-height: 100px;
+        border-radius: 100px;
+        text-align: center;
+    }
+    .uploadBut{
+        background: #F4F3EF;
+        border: 1px solid #DDD8CD;
+        color: var(--ink, #1D232A);
+        width: 114px;
+        line-height: 36px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 500;
+        text-align: center;
+        margin-top: 16px;
+        transition: all 0.2s ease;
+        &:hover{
+            color: #245B63;
+            background-color: #E6EFEF;
+            border-color: rgba(36, 91, 99, 0.3);
         }
-        .avatar-uploader .el-upload:hover {
-            border-color: #245B63;
+        &:active{
+            color: #1B464C;
+            background-color: #DCE9E9;
         }
-        .avatar-uploader-icon {
-            font-size: 28px;
-            color: #8c939d;
-            background: #DFE0E3 url(@/assets/icon_touxiang.png) center center no-repeat;
-            background-size: 90px 90px;
-            width: 100px;
-            height: 100px;
-            line-height: 100px;
-            border-radius: 100px;
-            text-align: center;
-        }
-        .uploadBut{
-            background: #E1E6F0;
-            color: var(--color-font1);
-            width: 114px;
-            line-height: 40px;
-            border-radius: 20px;
-            font-size: 14px;
-            text-align: center;
-            margin-top: 20px;
-            &:hover{
-                color: var(--color-font1);
-                background-color: var(--color-background6);
-            }
-            &:active{
-                color: var(--color-font1);
-                background-color: var(--color-background6);
-            }
-        }
-        .avatar {
-            width: 100px;
-            height: 100px;
-            border-radius: 100px;
-            display: block;
-            object-fit: cover;
-            border: 2px solid #E0DDD5;
-            transition: all 0.2s ease;
+    }
+    .avatar {
+        width: 100px;
+        height: 100px;
+        border-radius: 100px;
+        display: block;
+        object-fit: cover;
+        border: 2px solid #E2DFD6;
+        box-shadow: 0 4px 12px rgba(24, 28, 32, 0.08);
+        transition: all 0.2s ease;
 
-            &.avatar-default {
-                background-color: #ECEAE3;
-            }
+        &.avatar-default {
+            background-color: #ECEAE3;
         }
-        .el-upload{
-            flex-direction: column; 
-        }
-        .item{
-        margin-right: 70px;
-        margin-bottom: 40px;
+    }
+    .el-upload{
+        flex-direction: column;
+    }
+    .item{
+        margin-right: 48px;
+        margin-bottom: 28px;
+        align-items: center;
         .lab{
             display: inline-block;
-            width: 80px;
+            width: 72px;
             line-height: 40px;
+            color: var(--ink-muted, #5B6470);
+            font-size: 14px;
+            font-weight: 500;
         }
         .radioGroup{
             display: flex;
@@ -71,11 +80,11 @@
             height: 40px;
             line-height: 40px;
             text-align: center;
-            border-radius: 6px;
+            border-radius: 999px;
             background: #245B63;
-            color: #FFFFFF;
+            color: #FCFCFA;
             font-size: 14px;
-            font-weight: 500;
+            font-weight: 600;
             cursor: pointer;
             user-select: none;
             transition: all 0.2s ease;
@@ -96,14 +105,28 @@
                 pointer-events: none;
             }
         }
-        }
-        .set{
+    }
+    .set{
         font-size: 14px;
+        color: var(--ink, #1D232A);
         .line{
-            line-height: 69px;
-            border-bottom: 1px solid #EEEEEE;
+            line-height: 64px;
+            border-bottom: 1px solid #EAE7DF;
+            span:first-child {
+                display: inline-block;
+                min-width: 108px;
+                font-weight: 600;
+                color: var(--ink, #1D232A);
+            }
+            .font-bt {
+                color: var(--accent, #245B63);
+                font-weight: 500;
+                cursor: pointer;
+                &:hover { color: var(--accent-hover, #1B464C); text-decoration: underline; }
+            }
 
             &.line-danger {
+                border-bottom: none;
                 .danger-title {
                     color: #B4413C;
                     font-weight: 600;
@@ -119,12 +142,11 @@
                     font-weight: 500;
                     transition: color 0.2s;
                     &:hover {
-                        color: #B4413C;
+                        color: #93322E;
                         text-decoration: underline;
                     }
                 }
             }
         }
     }
-      
 }

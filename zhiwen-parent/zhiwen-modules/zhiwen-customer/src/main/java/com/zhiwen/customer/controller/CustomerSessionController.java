@@ -82,7 +82,7 @@ public class CustomerSessionController extends BaseController {
     @PostMapping("/{sessionId}/messages")
     public AjaxResult sendMessage(@PathVariable Long sessionId, @Valid @RequestBody SendMessageRequest request) {
         return success(customerService.sendMessage(sessionId, request.getContent(),
-                request.getApiKey(), request.getModel()));
+                request.getApiKey(), request.getModel(), request.getImageUrl(), request.getImageBase64()));
     }
 
     @RequiresLogin
@@ -99,12 +99,7 @@ public class CustomerSessionController extends BaseController {
     }
 
     private TableDataInfo page(IPage<CustomerSession> page) {
-        TableDataInfo result = new TableDataInfo();
-        result.setCode(HttpStatus.SUCCESS);
-        result.setMsg("查询成功");
-        result.setRows(page.getRecords());
-        result.setTotal(page.getTotal());
-        return result;
+        return getDataTable(page);
     }
 
     @GetMapping("/ai/semantic/stats")
