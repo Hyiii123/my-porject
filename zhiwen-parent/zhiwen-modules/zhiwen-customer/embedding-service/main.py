@@ -1,46 +1,208 @@
+import base64
+import gc
 import os
-from fastapi import FastAPI, Query
+import threading
+import time
+from typing import List, Optional
+
+import requests
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from fastembed import TextEmbedding
-import requests
 
-app = FastAPI(title="Zhiwen Knowledge Embedding & Semantic Search Service")
+app = FastAPI(title="Zhiwen Knowledge Embedding, Semantic Search & RapidOCR Service")
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "zhiwen_knowledge")
 CACHE_DIR = os.getenv("FASTEMBED_CACHE_PATH", "/root/.cache/fastembed")
 
 model = None
+_ocr_engine = None
+_ocr_lock = threading.Lock()
+
 
 @app.on_event("startup")
 def load_model():
     global model
     print(f"Loading BAAI/bge-small-zh-v1.5 model from {CACHE_DIR}...")
     model = TextEmbedding(model_name="BAAI/bge-small-zh-v1.5", cache_dir=CACHE_DIR)
-    print("Model loaded successfully!")
+    print("Embedding model loaded successfully! RapidOCR will lazy-load on first /ocr call.")
+
+
+def get_ocr_engine():
+    """Lazy-load RapidAI/RapidOCR (PP-OCRv4 mobile) with low-memory ONNX Runtime options."""
+    global _ocr_engine
+    if _ocr_engine is not None:
+        return _ocr_engine
+    with _ocr_lock:
+        if _ocr_engine is not None:
+            return _ocr_engine
+        import onnxruntime as ort
+        import rapidocr.inference_engine.onnxruntime.main as ort_main
+        from rapidocr import ModelType, OCRVersion, RapidOCR
+
+        # Guard against ONNX Runtime 1.29 graph-optimizer & arena spikes inside 512MB container
+        if not getattr(ort_main, "_zhiwen_low_mem_patched", False):
+            orig_is = ort_main.InferenceSession
+
+            def _low_mem_is(*args, **kwargs):
+                so = kwargs.get("sess_options") or ort.SessionOptions()
+                so.log_severity_level = 4
+                so.enable_cpu_mem_arena = False
+                so.enable_mem_pattern = False
+                so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+                so.intra_op_num_threads = 1
+                so.inter_op_num_threads = 1
+                kwargs["sess_options"] = so
+                return orig_is(*args, **kwargs)
+
+            ort_main.InferenceSession = _low_mem_is
+            ort_main._zhiwen_low_mem_patched = True
+
+        _ocr_engine = RapidOCR(
+            params={
+                "Det.ocr_version": OCRVersion.PPOCRV4,
+                "Det.model_type": ModelType.MOBILE,
+                "Det.limit_type": "max",
+                "Det.limit_side_len": 960,
+                "Rec.ocr_version": OCRVersion.PPOCRV4,
+                "Rec.model_type": ModelType.MOBILE,
+                "Global.use_cls": False,
+                "Global.max_side_len": 1280,
+            }
+        )
+        print("RapidAI/RapidOCR (PP-OCRv4 mobile) initialized!")
+        return _ocr_engine
+
+
+def _decode_base64_image(raw_b64: str) -> bytes:
+    if not raw_b64:
+        raise HTTPException(status_code=400, detail="imageBase64 is empty")
+    data = raw_b64.strip()
+    if "," in data and data.startswith("data:"):
+        data = data.split(",", 1)[1]
+    try:
+        img_bytes = base64.b64decode(data)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid base64 image payload")
+    if not img_bytes:
+        raise HTTPException(status_code=400, detail="Decoded image bytes are empty")
+    if len(img_bytes) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Single image exceeds 15MB limit")
+    return img_bytes
+
+
+def _run_ocr_bytes(img_bytes: bytes):
+    engine = get_ocr_engine()
+    t0 = time.time()
+    with _ocr_lock:
+        res = engine(img_bytes)
+    elapsed_ms = int((time.time() - t0) * 1000)
+
+    txts = list(getattr(res, "txts", None) or [])
+    scores = list(getattr(res, "scores", None) or [])
+    boxes_raw = getattr(res, "boxes", None)
+
+    lines = []
+    for idx, txt in enumerate(txts):
+        clean_txt = str(txt).strip()
+        if not clean_txt:
+            continue
+        score = round(float(scores[idx]), 4) if idx < len(scores) else 0.0
+        box = None
+        if boxes_raw is not None and idx < len(boxes_raw):
+            try:
+                box = [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in boxes_raw[idx]]
+            except Exception:
+                box = None
+        lines.append({"text": clean_txt, "score": score, "box": box})
+
+    full_text = "\n".join(item["text"] for item in lines)
+    gc.collect()
+    return {
+        "engine": "RapidAI/RapidOCR",
+        "text": full_text,
+        "lines": lines,
+        "lineCount": len(lines),
+        "elapsedMs": elapsed_ms,
+    }
+
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "collection": COLLECTION_NAME}
+    return {
+        "status": "ok",
+        "collection": COLLECTION_NAME,
+        "ocr": "RapidAI/RapidOCR (PP-OCRv4 mobile)",
+        "ocrLoaded": _ocr_engine is not None,
+    }
 
-from typing import Optional
 
 class EmbedRequest(BaseModel):
     text: str
 
-class SearchRequest(BaseModel):
-    query: Optional[str] = None
-    q: Optional[str] = None
-    limit: Optional[int] = 3
 
 @app.post("/embed")
 def embed(req: EmbedRequest):
     vec = list(model.embed([req.text]))[0]
     return {"vector": [round(float(v), 6) for v in vec]}
 
-def execute_search(text: str, limit: int = 3):
+
+class OcrRequest(BaseModel):
+    imageBase64: str
+
+
+class OcrBatchRequest(BaseModel):
+    imagesBase64: List[str]
+
+
+@app.post("/ocr")
+def ocr_single(req: OcrRequest):
+    img_bytes = _decode_base64_image(req.imageBase64)
+    try:
+        return _run_ocr_bytes(img_bytes)
+    except HTTPException:
+        raise
+    except Exception as ex:
+        raise HTTPException(status_code=500, detail=f"RapidOCR failed: {ex}")
+
+
+@app.post("/ocr/batch")
+def ocr_batch(req: OcrBatchRequest):
+    if not req.imagesBase64:
+        return {"engine": "RapidAI/RapidOCR", "text": "", "pages": [], "pageCount": 0, "elapsedMs": 0}
+    if len(req.imagesBase64) > 12:
+        raise HTTPException(status_code=400, detail="Batch OCR supports at most 12 pages per request")
+    t0 = time.time()
+    pages = []
+    texts = []
+    for idx, b64 in enumerate(req.imagesBase64):
+        img_bytes = _decode_base64_image(b64)
+        page_res = _run_ocr_bytes(img_bytes)
+        pages.append(
+            {
+                "page": idx + 1,
+                "text": page_res["text"],
+                "lineCount": page_res["lineCount"],
+                "elapsedMs": page_res["elapsedMs"],
+            }
+        )
+        if page_res["text"]:
+            texts.append(page_res["text"])
+    return {
+        "engine": "RapidAI/RapidOCR",
+        "text": "\n\n".join(texts),
+        "pages": pages,
+        "pageCount": len(pages),
+        "elapsedMs": int((time.time() - t0) * 1000),
+    }
+
+
+@app.get("/search")
+def search(q: str = Query(..., description="Query text"), limit: int = 3):
     from urllib.parse import unquote
-    clean_q = unquote(text).strip()
+
+    clean_q = unquote(q).strip()
     while "%" in clean_q:
         new_q = unquote(clean_q)
         if new_q == clean_q:
@@ -50,41 +212,30 @@ def execute_search(text: str, limit: int = 3):
         return {"hits": []}
     vec = list(model.embed([clean_q]))[0]
     vec_list = [round(float(v), 6) for v in vec]
-    
-    search_payload = {
-        "vector": vec_list,
-        "limit": limit,
-        "with_payload": True
-    }
+
+    search_payload = {"vector": vec_list, "limit": limit, "with_payload": True}
     try:
         resp = requests.post(
             f"{QDRANT_URL}/collections/{COLLECTION_NAME}/points/search",
             json=search_payload,
-            timeout=3.0
+            timeout=3.0,
         )
         if resp.status_code == 200:
             data = resp.json()
             hits = []
             for item in data.get("result", []):
                 payload = item.get("payload", {})
-                hits.append({
-                    "id": item.get("id"),
-                    "score": round(item.get("score", 0.0), 4),
-                    "question": payload.get("question", ""),
-                    "answer": payload.get("answer", ""),
-                    "category": payload.get("category", ""),
-                    "keywords": payload.get("keywords", "")
-                })
+                hits.append(
+                    {
+                        "id": item.get("id"),
+                        "score": round(item.get("score", 0.0), 4),
+                        "question": payload.get("question", ""),
+                        "answer": payload.get("answer", ""),
+                        "category": payload.get("category", ""),
+                        "keywords": payload.get("keywords", ""),
+                    }
+                )
             return {"hits": hits}
     except Exception as e:
         print(f"Error querying Qdrant: {e}")
     return {"hits": []}
-
-@app.get("/search")
-def search(q: str = Query(..., description="Query text"), limit: int = 3):
-    return execute_search(q, limit)
-
-@app.post("/search")
-def search_post(req: SearchRequest):
-    text = req.query or req.q or ""
-    return execute_search(text, req.limit or 3)

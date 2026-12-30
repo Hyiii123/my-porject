@@ -2,3 +2,5 @@ fastapi==0.110.0
 uvicorn==0.28.0
 fastembed==0.8.0
 requests==2.31.0
+rapidocr==3.10.1
+opencv-python-headless

@@ -41,19 +41,23 @@
       </div>
     </section>
 
-    <!-- 主体非对称双栏：左建筑感配置工作台 + 右竖排评测档案 -->
+    <!-- 单栏聚焦：面试会话配置工作台（面试评测档案已迁移至「面试宝典」永久归档） -->
     <div class="lobby-body">
-      <!-- 左侧：面试会话配置工作台 -->
       <section class="workbench-panel">
         <header class="panel-header">
           <div>
             <h1 class="panel-title">定制你的模拟面试场次</h1>
             <p class="panel-subtitle">三阶段递进考核：自我介绍 — 题库去重八股 — 项目深挖与算法手撕</p>
           </div>
-          <span class="status-pill">
-            <span class="status-dot"></span>
-            <span>引擎在线</span>
-          </span>
+          <div class="panel-header-right">
+            <router-link :to="{ path: '/interviewBible/index', query: { category: 'mock' } }" class="archive-migrate-link">
+              查看评测档案（面试宝典）
+            </router-link>
+            <span class="status-pill">
+              <span class="status-dot"></span>
+              <span>引擎在线</span>
+            </span>
+          </div>
         </header>
 
         <div class="workbench-form">
@@ -117,12 +121,12 @@
                 <div class="persona-top">
                   <div class="persona-ident">
                     <span class="persona-avatar-wrap" :class="{ photoreal: item.isPhotorealistic }">
-                      <img :src="item.avatar" :alt="item.name" class="persona-avatar-img" loading="lazy" />
+                      <img :src="getPersonaAvatar(item.value)" :alt="item.name" class="persona-avatar-img" />
                       <span class="persona-online-dot"></span>
                     </span>
                     <div class="persona-title-col">
                       <span class="persona-name">{{ item.name }}</span>
-                      <span class="persona-sub-ident">{{ item.isPhotorealistic ? item.shortName : '二次元实时口型' }}</span>
+                      <span class="persona-sub-ident">{{ item.is3DModel ? item.shortName + ' · 3D数字人' : (item.isPhotorealistic ? item.shortName + ' · 2.5D数字人' : '二次元实时口型') }}</span>
                     </div>
                   </div>
                   <span class="persona-role">{{ item.role }}</span>
@@ -130,6 +134,64 @@
                 <p class="persona-desc">{{ item.desc }}</p>
                 <div class="persona-quote">“{{ item.quote }}”</div>
               </button>
+            </div>
+          </div>
+
+          <!-- 八股文知识题库（严格仅从用户上传的题库抽题，禁用内部题库，仅限八股文阶段） -->
+          <div ref="knowledgeBankSectionRef" class="field-block kb-upload-section">
+            <div class="kb-head-row">
+              <div>
+                <div class="kb-title-row">
+                  <label class="field-label" style="margin: 0">八股文知识题库</label>
+                  <span class="kb-lock-badge">已禁用内部题库 · 仅限八股文阶段</span>
+                </div>
+                <p class="kb-desc">支持上传 .md / .pdf（含扫描版）/ .docx / .txt 及图片截图（.png / .jpg / .jpeg / .webp，内置 RapidOCR 自动识别）。自我介绍与项目深挖不受影响，八股文阶段严格仅从勾选的个人题库抽题。</p>
+              </div>
+              <div class="kb-upload-actions">
+                <input
+                  ref="kbFileInputRef"
+                  type="file"
+                  accept=".md,.pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,.bmp,text/markdown,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
+                  class="kb-hidden-input"
+                  @change="handleUploadKnowledgeBank"
+                />
+                <button
+                  type="button"
+                  class="resume-action-btn"
+                  :disabled="uploadingKb"
+                  @click="triggerKbUpload"
+                >
+                  {{ uploadingKb ? '解析上传中…' : '上传知识题库' }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="loadingKb" class="kb-hint-row">正在读取你的知识题库…</div>
+            <div v-else-if="knowledgeBanks.length === 0" class="kb-empty-box">
+              暂未上传知识题库。点击右上角「上传知识题库」导入你的 .md / .pdf（含扫描版）/ .docx / .txt 或题库截图（RapidOCR 自动识字）后即可开始模拟面试。
+            </div>
+            <div v-else class="kb-list">
+              <div
+                v-for="bank in knowledgeBanks"
+                :key="bank.id"
+                class="kb-item"
+                :class="{ selected: isBankSelected(bank.id) }"
+              >
+                <label class="kb-item-main">
+                  <input
+                    type="checkbox"
+                    :checked="isBankSelected(bank.id)"
+                    @change="toggleBankSelection(bank.id)"
+                  />
+                  <span class="kb-type-chip">{{ (bank.fileType || 'TXT').toUpperCase() }}</span>
+                  <span class="kb-name">{{ bank.bankName }}</span>
+                  <span class="kb-count mono-num">{{ bank.questionCount || 0 }} 题</span>
+                </label>
+                <div class="kb-item-ops">
+                  <button type="button" class="kb-op-btn" @click="openPreviewBank(bank)">预览题目</button>
+                  <button type="button" class="kb-op-btn danger" @click="handleDeleteBank(bank)">删除</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -163,87 +225,6 @@
           </footer>
         </div>
       </section>
-
-      <!-- 右侧：面试评测档案（细线竖排账本风格） -->
-      <aside class="ledger-panel">
-        <header class="ledger-header">
-          <div>
-            <h2 class="ledger-title">面试评测档案</h2>
-            <span class="ledger-count" v-if="historyList.length > 0">近期 {{ historyList.length }} 场记录</span>
-          </div>
-          <button type="button" class="text-refresh-btn" @click="loadMyHistory">刷新</button>
-        </header>
-
-        <div v-loading="loadingHistory" class="ledger-list">
-          <div v-if="historyList.length === 0" class="ledger-empty">
-            <div class="empty-mark">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-              </svg>
-            </div>
-            <div class="empty-title">暂无模拟面试档案</div>
-            <p class="empty-desc">在左侧选择岗位与考官风格，即可开启第一场全真技术面试并沉淀能力雷达报告。</p>
-          </div>
-
-          <article
-            v-for="item in historyList"
-            :key="item.id"
-            class="ledger-row"
-            @click="handleOpenSession(item)"
-          >
-            <div class="ledger-row-main">
-              <div class="ledger-row-info">
-                <div class="ledger-job">{{ item.targetJob }}</div>
-                <div class="ledger-meta">
-                  <span>{{ item.companyTarget }}</span>
-                  <span class="meta-sep">/</span>
-                  <span class="mono-num">轮次 {{ item.currentTurn }}/{{ item.totalTurns }}</span>
-                  <span class="meta-sep">/</span>
-                  <span>{{ formatTime(item.createTime) }}</span>
-                </div>
-              </div>
-
-              <div class="ledger-row-score">
-                <template v-if="item.score != null && item.status === 2">
-                  <div class="score-num mono-num">{{ item.score }}</div>
-                  <div class="score-unit">综合分</div>
-                </template>
-                <span v-else class="state-chip" :class="'state-' + item.status">
-                  {{ getStatusTag(item.status).text }}
-                </span>
-              </div>
-            </div>
-
-            <div class="ledger-row-foot">
-              <div class="foot-tags">
-                <span v-if="item.report" class="offer-chip">
-                  {{ item.report.offerDecision }} · {{ item.report.levelMatch }}
-                </span>
-                <span v-else-if="item.status === 1" class="stagnant-chip">
-                  停滞 2h 自动清理
-                </span>
-              </div>
-
-              <div class="foot-actions">
-                <button
-                  type="button"
-                  class="icon-del-btn"
-                  title="删除记录"
-                  @click.stop="handleDeleteSession(item)"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                  </svg>
-                </button>
-                <span class="row-cta">
-                  {{ item.status === 2 ? '查看报告' : (item.status === 3 ? '回顾实录' : '回到考场') }}
-                </span>
-              </div>
-            </div>
-          </article>
-        </div>
-      </aside>
     </div>
 
     <!-- 考前音视频设备与权限检定弹窗 -->
@@ -469,6 +450,32 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 知识题库预览弹窗 -->
+    <el-dialog
+      v-model="kbPreviewVisible"
+      :title="previewBankTitle ? `题库预览 · ${previewBankTitle}` : '知识题库题目预览'"
+      width="680px"
+      destroy-on-close
+    >
+      <div v-loading="loadingKbQuestions" class="kb-preview-body">
+        <div v-if="!loadingKbQuestions && previewQuestions.length === 0" class="kb-empty-box">
+          该题库暂无解析出的题目。
+        </div>
+        <ol v-else class="kb-preview-list">
+          <li v-for="(q, idx) in previewQuestions" :key="q.id" class="kb-preview-item">
+            <div class="kb-preview-q">
+              <span class="kb-preview-idx mono-num">{{ String(idx + 1).padStart(2, '0') }}</span>
+              <div>
+                <div class="kb-preview-text">{{ q.questionText }}</div>
+                <span v-if="q.category" class="kb-preview-cat">{{ q.category }}</span>
+              </div>
+            </div>
+            <p v-if="q.answerText" class="kb-preview-ans">{{ q.answerText }}</p>
+          </li>
+        </ol>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -476,9 +483,18 @@
 import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { startInterview, getMyInterviews, getMyResume, deleteInterviewSession } from '@/api/interview.js'
+import {
+  startInterview,
+  getMyInterviews,
+  getMyResume,
+  deleteInterviewSession,
+  getMyKnowledgeBanks,
+  getKnowledgeBankQuestions,
+  uploadKnowledgeBankFile,
+  deleteKnowledgeBank
+} from '@/api/interview.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
-import { INTERVIEW_PERSONAS } from '@/utils/interviewPersonas.js'
+import { INTERVIEW_PERSONAS, getPersonaAvatar } from '@/utils/interviewPersonas.js'
 import {
   acquireCandidateMedia,
   attachStreamToVideo,
@@ -497,6 +513,114 @@ const loadingHistory = ref(false)
 const historyList = ref([])
 const linkedResume = ref(null)
 const hasLinkedResume = computed(() => Boolean(linkedResume.value && linkedResume.value.id))
+
+// 用户自定义八股文知识题库状态
+const knowledgeBanks = ref([])
+const selectedBankIds = ref([])
+const loadingKb = ref(false)
+const uploadingKb = ref(false)
+const kbFileInputRef = ref(null)
+const knowledgeBankSectionRef = ref(null)
+const kbPreviewVisible = ref(false)
+const loadingKbQuestions = ref(false)
+const previewBankTitle = ref('')
+const previewQuestions = ref([])
+
+const isBankSelected = (id) => selectedBankIds.value.includes(id)
+const toggleBankSelection = (id) => {
+  if (isBankSelected(id)) {
+    selectedBankIds.value = selectedBankIds.value.filter(x => x !== id)
+  } else {
+    selectedBankIds.value = [...selectedBankIds.value, id]
+  }
+}
+
+const loadKnowledgeBanks = async (autoSelectNewestId = null) => {
+  if (!sessionStorage.getItem('token')) {
+    knowledgeBanks.value = []
+    selectedBankIds.value = []
+    return
+  }
+  loadingKb.value = true
+  try {
+    const res = await getMyKnowledgeBanks()
+    if (res && res.code === 200 && Array.isArray(res.data)) {
+      knowledgeBanks.value = res.data
+      const validIds = new Set(res.data.map(b => b.id))
+      selectedBankIds.value = selectedBankIds.value.filter(id => validIds.has(id))
+      if (autoSelectNewestId && validIds.has(autoSelectNewestId) && !selectedBankIds.value.includes(autoSelectNewestId)) {
+        selectedBankIds.value.push(autoSelectNewestId)
+      } else if (selectedBankIds.value.length === 0 && res.data.length > 0) {
+        selectedBankIds.value = res.data.map(b => b.id)
+      }
+    }
+  } catch (e) {
+    console.warn('加载用户知识题库失败:', e)
+  } finally {
+    loadingKb.value = false
+  }
+}
+
+const triggerKbUpload = () => {
+  if (!sessionStorage.getItem('token')) {
+    ElMessage.warning('请先登录后再上传个人知识题库')
+    router.push(`/login?redirect=${encodeURIComponent('/interview/index')}`)
+    return
+  }
+  if (kbFileInputRef.value) {
+    kbFileInputRef.value.value = ''
+    kbFileInputRef.value.click()
+  }
+}
+
+const handleUploadKnowledgeBank = async (e) => {
+  const file = e.target.files?.[0]
+  if (!file) return
+  uploadingKb.value = true
+  try {
+    const res = await uploadKnowledgeBankFile(file)
+    if (res && res.code === 200 && res.data) {
+      ElMessage.success(`题库「${res.data.bankName}」解析成功，共 ${res.data.questionCount || 0} 道八股题`)
+      await loadKnowledgeBanks(res.data.id)
+    } else {
+      ElMessage.error(res?.msg || '上传解析知识题库失败')
+    }
+  } catch (err) {
+    ElMessage.error('上传知识题库异常，请检查文件格式（支持 md / pdf / docx / txt）')
+  } finally {
+    uploadingKb.value = false
+  }
+}
+
+const openPreviewBank = async (bank) => {
+  previewBankTitle.value = bank.bankName || bank.fileName || ''
+  previewQuestions.value = []
+  kbPreviewVisible.value = true
+  loadingKbQuestions.value = true
+  try {
+    const res = await getKnowledgeBankQuestions(bank.id)
+    if (res && res.code === 200 && Array.isArray(res.data)) {
+      previewQuestions.value = res.data
+    }
+  } finally {
+    loadingKbQuestions.value = false
+  }
+}
+
+const handleDeleteBank = (bank) => {
+  ElMessageBox.confirm(
+    `确定删除知识题库「${bank.bankName}」（${bank.questionCount || 0} 题）吗？`,
+    '删除知识题库',
+    { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+  ).then(async () => {
+    const res = await deleteKnowledgeBank(bank.id)
+    if (res && res.code === 200) {
+      ElMessage.success('已删除该知识题库')
+      selectedBankIds.value = selectedBankIds.value.filter(id => id !== bank.id)
+      await loadKnowledgeBanks()
+    }
+  }).catch(() => {})
+}
 
 const jobGroups = [
   {
@@ -688,6 +812,16 @@ const handleDeviceChange = async () => {
 }
 
 const openDeviceCheckDialog = () => {
+  if (!sessionStorage.getItem('token')) {
+    ElMessage.warning('请先登录后再开启模拟面试')
+    router.push(`/login?redirect=${encodeURIComponent('/interview/index')}`)
+    return
+  }
+  if (selectedBankIds.value.length === 0) {
+    ElMessage.warning('八股文阶段已禁用内部题库，请先上传并勾选至少一份知识题库（.md / .pdf / .docx / .txt）')
+    knowledgeBankSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    return
+  }
   deviceDialogVisible.value = true
   showChromeFlagHelp.value = false
   if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
@@ -888,7 +1022,10 @@ const handleStartInterview = async () => {
       interviewerStyle: form.interviewerStyle,
       totalTurns: form.totalTurns,
       resumeId: hasLinkedResume.value && form.enableResumeCustomization ? linkedResume.value.id : null,
-      enableResumeCustomization: form.enableResumeCustomization
+      enableResumeCustomization: form.enableResumeCustomization,
+      sourceExperienceId: route.query.expId ? Number(route.query.expId) : null,
+      focusCategory: route.query.focusCategory ? String(route.query.focusCategory) : null,
+      knowledgeBankIds: selectedBankIds.value
     })
     if (res && res.code === 200 && res.data && res.data.id) {
       ElMessage.success(
@@ -1015,7 +1152,16 @@ onMounted(() => {
     if (route.query.job) form.targetJob = route.query.job
     if (route.query.company) form.companyTarget = route.query.company
   }
+  if (route.query.expId) {
+    if (route.query.company) form.companyTarget = String(route.query.company)
+    if (route.query.position) form.targetJob = String(route.query.position)
+    ElMessage.info(`已挂载 2026 真实面经（${route.query.company || '目标公司'}）真题上下文，点击开始即刻复刻！`)
+  }
+  if (route.query.focusCategory) {
+    ElMessage.info(`已进入「${route.query.focusCategory}」专项薄弱突击模式`)
+  }
   fetchLinkedResume()
+  loadKnowledgeBanks()
   loadMyHistory()
   initLobbyVoiceCheck()
 })
@@ -1150,12 +1296,247 @@ onBeforeUnmount(() => {
   border-color: #1F5A62;
 }
 
-/* 主体非对称双栏 */
+/* 单栏聚焦配置工作台 */
 .lobby-body {
   display: grid;
-  grid-template-columns: 8fr 4fr;
+  grid-template-columns: 1fr;
+  max-width: 980px;
+  margin: 0 auto;
   gap: 20px;
   align-items: start;
+}
+
+.panel-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.archive-migrate-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #C9DADB;
+  background: #E3EFEF;
+  color: #1F5A62;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.archive-migrate-link:hover {
+  background: #D5E7E7;
+  border-color: #1F5A62;
+}
+
+/* 八股文自定义知识题库卡片 */
+.kb-upload-section {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #F8F7F3;
+  border: 1px solid #DDD8CD;
+}
+
+.kb-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.kb-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kb-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(169, 110, 36, 0.12);
+  color: #8F5B1B;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.kb-desc {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: #646C75;
+  line-height: 1.5;
+}
+
+.kb-hidden-input {
+  display: none;
+}
+
+.kb-hint-row {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: #646C75;
+}
+
+.kb-empty-box {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px dashed #C9C3B6;
+  background: #FCFCFA;
+  color: #646C75;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.kb-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kb-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #FCFCFA;
+  border: 1px solid #E3DFD6;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.kb-item.selected {
+  border-color: #1F5A62;
+  background: #F4F9F9;
+}
+
+.kb-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  flex: 1;
+}
+
+.kb-type-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #E3EFEF;
+  color: #1F5A62;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.kb-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1B2026;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-count {
+  font-size: 12px;
+  color: #646C75;
+  flex-shrink: 0;
+}
+
+.kb-item-ops {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.kb-op-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: #1F5A62;
+  cursor: pointer;
+}
+
+.kb-op-btn:hover {
+  text-decoration: underline;
+}
+
+.kb-op-btn.danger {
+  color: #B4413C;
+}
+
+.kb-preview-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.kb-preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.kb-preview-item {
+  padding: 12px 0;
+  border-bottom: 1px solid #EAE6DC;
+}
+
+.kb-preview-item:last-child {
+  border-bottom: none;
+}
+
+.kb-preview-q {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.kb-preview-idx {
+  font-size: 12px;
+  font-weight: 700;
+  color: #646C75;
+  padding-top: 2px;
+}
+
+.kb-preview-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1B2026;
+  line-height: 1.5;
+}
+
+.kb-preview-cat {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #ECEAE3;
+  color: #5B6470;
+  font-size: 11px;
+}
+
+.kb-preview-ans {
+  margin: 8px 0 0 28px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #F4F3EF;
+  font-size: 12.5px;
+  color: #3E4752;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 /* 左侧配置工作台 */

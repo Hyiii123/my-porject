@@ -14,6 +14,23 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-30 13:17:00 - 面试宝典「真实/模拟」分类与永久评测档案迁移 + 用户自定义八股文知识题库（禁用内部题库） + RapidAI/RapidOCR 全链路集成
+
+* **演进主题**：围绕用户真实面试复盘与个性化备考闭环，完成三项核心能力交付：① 面试宝典增加「真实面试 / 模拟面试」双分类并将原全真考场「面试评测档案」迁入统一展示（全链路禁用自动超时删除，改为永久留存）；② 新增用户自定义知识题库上传（`.md / .pdf / .docx / .txt` 及图片/扫描版 PDF），严格锁定环节二（八股文阶段）仅允许从用户题库抽题并禁用内部题库与向量库；③ 零新增容器复用 `zhiwen-embedding` 集成 **`RapidAI/RapidOCR`（`PP-OCRv4 mobile` ONNX）** 并打通扫描版 PDF / 截图识字全链路（遵循 Rule 1/2/3/4/5/6/8）。
+* **核心成果**：
+  1. **面试宝典分类与永久档案迁移（`V44` + `InterviewServiceImpl` + `portal`）**：
+     - `V44__add_interview_bible_category.sql` 为 `cs_interview_bible_record` 增加 `category`（`real` / `mock`）及复合索引；`interviewBible/index.vue` 增设顶栏分类统计、`全部 / 真实面试 / 模拟面试` 筛选标签、类型徽章及弹窗选择器，并将「新增面试记录」统一替换为 **「去模拟面试」**（直达 `/interview/index`）；
+     - 彻底移除 `InterviewServiceImpl` 中 `submitAnswer` / `submitCode` / `getSessionDetail` 的 2 小时停滞自动清理、`listMySessions` 异步清理触发及 `@Scheduled` 凌晨定时任务，`cleanStagnantSessions` 改为无副作用保留（仅允许本人显式删除）；
+     - 移除 `/interview/index` 右侧评测档案栏收拢为单栏工作台（附迁移链接），在「面试宝典」中统一承载考场永久档案（问答实录、录音播放/下载、跳转报告/考场、一键转存十分制 AI 评阅）。
+  2. **用户自定义八股文知识题库与环节二硬锁定（`V45` + `UserKnowledgeBankController`）**：
+     - `V45__create_user_knowledge_bank.sql` 新增 `cs_user_knowledge_bank` / `cs_user_knowledge_question` 并扩展 `cs_interview_session.knowledge_bank_ids`；
+     - `InterviewServiceImpl` 锁定 `nextStage == 2` **仅从用户上传且勾选的知识题库抽题**（未上传/未勾选直接拦截提示），`submitAnswer` 在环节二跳过内部 Qdrant 向量检索，自我介绍与项目深挖阶段不受影响；
+     - 线上实测：无题库发起被拦截、`.md` 3 题解析入库、环节二返回题严格出自用户题库且 `matchedKnowledgeId = None`。
+  3. **`RapidAI/RapidOCR`（`PP-OCRv4 mobile` ONNX）轻量化集成**：
+     - 复用已有 `onnxruntime 1.29.0` 的 `zhiwen-embedding` 容器安装 `rapidocr==3.10.1` + `opencv-python-headless`（裁剪无用 `v6` 模型后仅留 `15 MB` `PP-OCRv4 mobile`），通过 `ORT_DISABLE_ALL + enable_cpu_mem_arena=False + Det.limit_type="max" + limit_side_len=960` 彻底根治 `512MiB` 限额 OOM（热态仅 `241.4MiB / 512MiB`、`0.32%` CPU）；
+     - 新增 `/ocr` 与 `/ocr/batch`（固化 `tianji-embedding:latest` / `zhiwen-embedding:latest` 镜像），在 `zhiwen-customer` 新增 `RapidOcrClient`、`OcrController`（`/customer/ocr/health`、`/customer/ocr/recognize`）并升级 `ResumeTextExtractor` 与知识题库支持图片及扫描版 PDF 自动 OCR；在面试大厅与面试宝典导入/拆题弹窗新增「图片/PDF OCR」入口；
+     - 线上实测：`/customer/ocr/health` 在线、PNG OCR `200`（`2279ms`）、扫描版 PDF OCR `200`、PNG 直接上传入库生成八股题 `count=1` 且测试数据已清理干净。
+
 ### 2026-12-30 12:42:00 - 上线「面试宝典」个人复盘档案模块（顶栏 9 项单行导航、原声录音持久化绑定与 HTTP 206 回放、字幕/逐字稿一键 AI 拆题导入、十分制大模型整场总分与逐题精析）
 
 * **演进主题**：在学员端顶部胶囊导航栏新增 **「面试宝典」**（`/interviewBible/index`），构建面向个人真实面试复盘的「宣纸柔白 × 深松石青」主从工作台，完整打通数据库（`V43`）、音频持久化与 `206` 分段流式回放、字幕/逐字稿拆题导入以及真实大模型十分制（`0.0 ~ 10.0`）整体总分与逐题点评链路（严格遵循 Rule 1/2/3/4/5/6/8）。

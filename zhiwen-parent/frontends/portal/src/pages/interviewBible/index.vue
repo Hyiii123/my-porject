@@ -15,17 +15,27 @@
               <el-icon><Upload /></el-icon>
               <span>上传录音导入</span>
             </button>
-            <button type="button" class="btn-primary" @click="openCreateRecordDialog">
-              <el-icon><Plus /></el-icon>
-              <span>新增面试记录</span>
+            <button type="button" class="btn-primary" @click="goMockInterview">
+              <el-icon><Microphone /></el-icon>
+              <span>去模拟面试</span>
             </button>
           </div>
         </div>
 
         <div v-if="isLoggedIn" class="bible-stats-strip">
           <div class="stat-item">
-            <span class="stat-val">{{ stats.totalRecords || 0 }}</span>
-            <span class="stat-lbl">面试场次</span>
+            <span class="stat-val">{{ totalAllCount }}</span>
+            <span class="stat-lbl">全部场次</span>
+          </div>
+          <span class="stat-sep"></span>
+          <div class="stat-item">
+            <span class="stat-val">{{ stats.realCount || 0 }}</span>
+            <span class="stat-lbl">真实面试</span>
+          </div>
+          <span class="stat-sep"></span>
+          <div class="stat-item">
+            <span class="stat-val">{{ totalMockCount }}</span>
+            <span class="stat-lbl">模拟面试</span>
           </div>
           <span class="stat-sep"></span>
           <div class="stat-item">
@@ -37,17 +47,12 @@
             <span class="stat-val mono" :class="scoreToneClass(stats.avgOverallScore)">
               {{ stats.avgOverallScore != null ? `${formatScore(stats.avgOverallScore)} / 10` : '—' }}
             </span>
-            <span class="stat-lbl">总均分（十分制）</span>
+            <span class="stat-lbl">宝典均分（十分制）</span>
           </div>
           <span class="stat-sep"></span>
           <div class="stat-item">
-            <span class="stat-val">{{ stats.audioCount || 0 }}</span>
+            <span class="stat-val">{{ totalAudioCount }}</span>
             <span class="stat-lbl">已绑录音</span>
-          </div>
-          <span class="stat-sep"></span>
-          <div class="stat-item">
-            <span class="stat-val">{{ stats.analyzedRecords || 0 }}</span>
-            <span class="stat-lbl">已评场次</span>
           </div>
         </div>
       </div>
@@ -78,6 +83,32 @@
       <!-- 左侧场次列表 -->
       <aside class="ledger-col">
         <div class="ledger-search-box">
+          <div class="category-tabs">
+            <button
+              type="button"
+              class="cat-tab"
+              :class="{ active: categoryFilter === 'all' }"
+              @click="switchCategory('all')"
+            >
+              全部 <span>{{ totalAllCount }}</span>
+            </button>
+            <button
+              type="button"
+              class="cat-tab"
+              :class="{ active: categoryFilter === 'real' }"
+              @click="switchCategory('real')"
+            >
+              真实面试 <span>{{ stats.realCount || 0 }}</span>
+            </button>
+            <button
+              type="button"
+              class="cat-tab"
+              :class="{ active: categoryFilter === 'mock' }"
+              @click="switchCategory('mock')"
+            >
+              模拟面试 <span>{{ totalMockCount }}</span>
+            </button>
+          </div>
           <el-input
             v-model="keyword"
             placeholder="搜索公司、岗位、题目或回答"
@@ -119,36 +150,45 @@
         </div>
 
         <div v-loading="listLoading" class="ledger-list">
-          <div v-if="!listLoading && records.length === 0" class="ledger-empty">
+          <div v-if="!listLoading && combinedEntries.length === 0" class="ledger-empty">
             <p>还没有匹配的面试记录</p>
-            <button type="button" class="text-link" @click="openCreateRecordDialog">立即新增第一场</button>
+            <button type="button" class="text-link" @click="goMockInterview">去模拟面试</button>
           </div>
 
           <button
-            v-for="rec in records"
-            :key="rec.id"
+            v-for="entry in combinedEntries"
+            :key="entry.key"
             type="button"
             class="ledger-row"
-            :class="{ active: activeRecord && activeRecord.id === rec.id }"
-            @click="selectRecord(rec.id)"
+            :class="{ active: isEntryActive(entry) }"
+            @click="selectEntry(entry)"
           >
             <div class="row-head">
-              <span class="row-title">{{ rec.title }}</span>
+              <span class="row-title">{{ entry.title }}</span>
               <span
+                v-if="entry.source === 'bible'"
                 class="row-score mono"
-                :class="rec.overallScore != null ? scoreToneClass(rec.overallScore) : 'is-pending'"
+                :class="entry.raw.overallScore != null ? scoreToneClass(entry.raw.overallScore) : 'is-pending'"
               >
-                {{ rec.overallScore != null ? formatScore(rec.overallScore) : '待评' }}
+                {{ entry.raw.overallScore != null ? formatScore(entry.raw.overallScore) : '待评' }}
+              </span>
+              <span
+                v-else
+                class="row-score mono"
+                :class="entry.raw.status === 2 && entry.raw.score != null ? 'tone-mid' : 'is-pending'"
+              >
+                {{ entry.raw.status === 2 && entry.raw.score != null ? `${entry.raw.score}分` : sessionStatusLabel(entry.raw.status) }}
               </span>
             </div>
-            <div v-if="rec.company || rec.position || rec.roundStage" class="row-meta">
-              {{ [rec.company, rec.position, rec.roundStage].filter(Boolean).join(' · ') }}
-            </div>
+            <div v-if="entry.metaLine" class="row-meta">{{ entry.metaLine }}</div>
             <div class="row-foot">
-              <span class="row-time mono">{{ formatDateTimeShort(rec.interviewDate || rec.createTime) }}</span>
+              <span class="row-time mono">{{ formatDateTimeShort(entry.sortTime) }}</span>
               <span class="row-tags">
-                <span>{{ rec.itemCount || 0 }} 题</span>
-                <span v-if="rec.hasAudio" class="audio-dot" title="已绑定录音">录音</span>
+                <span class="cat-badge" :class="entry.category === 'mock' ? 'is-mock' : 'is-real'">
+                  {{ entry.source === 'session' ? '模拟 · 考场' : (entry.category === 'mock' ? '模拟' : '真实') }}
+                </span>
+                <span>{{ entry.countLabel }}</span>
+                <span v-if="entry.hasAudio" class="audio-dot" title="已绑定录音">录音</span>
               </span>
             </div>
           </button>
@@ -157,14 +197,138 @@
 
       <!-- 右侧评阅工作台 -->
       <section v-loading="detailLoading" class="desk-col">
-        <div v-if="!activeRecord && !detailLoading" class="desk-empty">
-          <h2>从左侧选择一场面试，或新增记录</h2>
-          <p>你可以手动录入题目与我的回答，或者上传面试录音配合逐字稿一键导入，再用 AI 按十分制复盘打分。</p>
+        <div v-if="!activeRecord && !activeSession && !detailLoading" class="desk-empty">
+          <h2>从左侧选择一场面试，或去模拟面试</h2>
+          <p>你可以在全真考场完成 AI 模拟面试，或者上传面试录音配合逐字稿一键导入，再用 AI 按十分制复盘打分。</p>
           <div class="desk-empty-actions">
             <button type="button" class="btn-secondary" @click="openImportDialog">上传录音导入</button>
-            <button type="button" class="btn-primary" @click="openCreateRecordDialog">新增面试记录</button>
+            <button type="button" class="btn-primary" @click="goMockInterview">去模拟面试</button>
           </div>
         </div>
+
+        <!-- 模拟面试永久评测档案详情（从全真考场迁移至此，永不自动删除） -->
+        <template v-else-if="activeSession">
+          <div class="desk-header">
+            <div class="desk-title-block">
+              <div class="desk-title-row">
+                <h2 class="desk-title">{{ activeSession.targetJob }}</h2>
+                <span class="cat-badge is-mock">模拟面试 · 考场</span>
+                <span class="perm-tag">永久记录 · 不自动删除</span>
+              </div>
+              <div class="desk-meta-row">
+                <span>{{ activeSession.companyTarget }}</span>
+                <span class="mono">轮次 {{ activeSession.currentTurn }}/{{ activeSession.totalTurns }}</span>
+                <span class="mono">{{ formatDateTime(activeSession.createTime) }}</span>
+                <span>{{ sessionStatusLabel(activeSession.status) }}</span>
+              </div>
+            </div>
+
+            <div class="desk-score-actions">
+              <div class="overall-score-box tone-mid">
+                <span class="score-num mono">
+                  {{ activeSession.status === 2 && activeSession.score != null ? activeSession.score : '—' }}
+                </span>
+                <span class="score-denom">/ 100</span>
+                <span class="score-cap">综合分</span>
+              </div>
+              <button type="button" class="btn-analyze" @click="openSessionRoomOrReport(activeSession)">
+                <span>{{ activeSession.status === 2 ? '查看完整报告' : (activeSession.status === 3 ? '回顾实录' : '回到考场') }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="desk-subbar">
+            <div class="subbar-left">
+              <button
+                type="button"
+                class="sub-btn"
+                :disabled="convertingSession"
+                @click="convertSessionToBible(activeSession)"
+              >
+                <el-icon><MagicStick /></el-icon>
+                {{ convertingSession ? '导入并评分中…' : '导入宝典并用十分制 AI 分析' }}
+              </button>
+              <span v-if="activeSession.report" class="stage-tag">
+                {{ activeSession.report.offerDecision }} · {{ activeSession.report.levelMatch }}
+              </span>
+            </div>
+            <button type="button" class="sub-btn danger" @click="handleDeleteMockSession(activeSession)">
+              <el-icon><Delete /></el-icon> 删除记录
+            </button>
+          </div>
+
+          <!-- 考场绑定永久录音 -->
+          <section v-if="sessionRecordings.length > 0" class="audio-bar">
+            <div class="audio-bar-top">
+              <div class="audio-info">
+                <span class="audio-badge">考场永久录音（{{ sessionRecordings.length }} 段）</span>
+              </div>
+            </div>
+            <div v-for="rec in sessionRecordings" :key="rec.id" class="session-rec-item">
+              <div class="audio-bar-top">
+                <span class="audio-name">{{ rec.title || rec.originalName }}</span>
+                <div class="audio-actions">
+                  <span class="audio-specs mono">{{ formatDuration(rec.durationSeconds) }} · {{ formatBytes(rec.fileSize) }}</span>
+                  <span class="audio-time mono">{{ formatDateTime(rec.createTime) }}</span>
+                  <button type="button" class="sub-btn" @click="playSessionRecording(rec)">
+                    {{ playingRecId === rec.id ? '加载中…' : '播放' }}
+                  </button>
+                  <button type="button" class="sub-btn" @click="downloadSessionRecording(rec)">下载</button>
+                </div>
+              </div>
+              <audio
+                v-if="playingRecBlobUrl && playingRecActiveId === rec.id"
+                :src="playingRecBlobUrl"
+                controls
+                autoplay
+                class="audio-player"
+              ></audio>
+            </div>
+          </section>
+
+          <!-- 问答实录 -->
+          <section class="items-section">
+            <div class="items-head">
+              <h3>模拟面试问答实录（{{ (activeSession.turns || []).length }} 轮）</h3>
+            </div>
+            <div v-if="!activeSession.turns || activeSession.turns.length === 0" class="items-empty">
+              <p>该场次暂未产生问答记录。</p>
+            </div>
+            <ol v-else class="qa-list">
+              <li v-for="turn in activeSession.turns" :key="turn.id" class="qa-row">
+                <div class="qa-row-top">
+                  <div class="qa-index mono">{{ String(turn.turnNum || 1).padStart(2, '0') }}</div>
+                  <div class="qa-main-head">
+                    <h4 class="qa-question">{{ turn.question }}</h4>
+                    <div class="qa-meta-line">
+                      <span v-if="turn.dimension" class="stage-tag">{{ turn.dimension }}</span>
+                      <span v-if="turn.answerTime || turn.createTime" class="qa-time mono">
+                        {{ formatDateTimeShort(turn.answerTime || turn.createTime) }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="qa-score-col">
+                    <span class="qa-score mono" :class="turn.turnScore != null ? 'tone-mid' : 'is-pending'">
+                      {{ turn.turnScore != null ? turn.turnScore : '—' }}
+                    </span>
+                    <span class="qa-score-sub">/ 100</span>
+                  </div>
+                </div>
+                <div class="qa-answer-block">
+                  <span class="block-label">我的回答</span>
+                  <p v-if="turn.userAnswer" class="qa-answer-text">{{ turn.userAnswer }}</p>
+                  <p v-else class="qa-answer-empty">本轮未作答。</p>
+                </div>
+                <div v-if="turn.aiFeedback" class="qa-eval-block">
+                  <div class="eval-line is-exp">
+                    <span class="eval-tag">点评</span>
+                    <p>{{ turn.aiFeedback }}</p>
+                  </div>
+                </div>
+              </li>
+            </ol>
+          </section>
+        </template>
 
         <template v-else-if="activeRecord">
           <!-- 场次标题与「AI 分析」核心操作条 -->
@@ -172,6 +336,9 @@
             <div class="desk-title-block">
               <div class="desk-title-row">
                 <h2 class="desk-title">{{ activeRecord.title }}</h2>
+                <span class="cat-badge" :class="activeRecord.category === 'mock' ? 'is-mock' : 'is-real'">
+                  {{ activeRecord.category === 'mock' ? '模拟面试' : '真实面试' }}
+                </span>
                 <span v-if="activeRecord.roundStage" class="stage-tag">{{ activeRecord.roundStage }}</span>
               </div>
               <div class="desk-meta-row">
@@ -443,6 +610,14 @@
         </div>
 
         <div class="form-row">
+          <label class="form-label">面试分类 *</label>
+          <el-radio-group v-model="importForm.category">
+            <el-radio-button label="real">真实面试</el-radio-button>
+            <el-radio-button label="mock">模拟面试</el-radio-button>
+          </el-radio-group>
+        </div>
+
+        <div class="form-row">
           <label class="form-label">面试时间</label>
           <el-date-picker
             v-model="importForm.interviewDate"
@@ -457,10 +632,22 @@
         <div class="form-row">
           <div class="label-with-tools">
             <label class="form-label">字幕/逐字稿（可选：支持飞书妙记 / 腾讯会议 / 通义听悟导出）</label>
-            <button type="button" class="tool-chip" :class="{ active: isDictating }" @click="toggleDictation('import')">
-              {{ isDictating ? '停止语音听写' : '实时语音听写' }}
-            </button>
+            <div class="tool-chip-group">
+              <button type="button" class="tool-chip" :disabled="ocrLoading" @click="triggerOcrPick('import')">
+                {{ ocrLoading ? 'OCR 识别中…' : '图片/PDF OCR' }}
+              </button>
+              <button type="button" class="tool-chip" :class="{ active: isDictating }" @click="toggleDictation('import')">
+                {{ isDictating ? '停止语音听写' : '实时语音听写' }}
+              </button>
+            </div>
           </div>
+          <input
+            ref="ocrFileInputRef"
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,image/*,application/pdf"
+            class="hidden-input"
+            @change="handleOcrFilePicked"
+          />
           <div class="file-picker compact">
             <input
               ref="importTranscriptInput"
@@ -503,6 +690,13 @@
         <div class="form-row">
           <label class="form-label">场次标题 *</label>
           <el-input v-model="recordForm.title" placeholder="例如：阿里淘天 Java 暑期一面复盘" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">面试分类 *</label>
+          <el-radio-group v-model="recordForm.category">
+            <el-radio-button label="real">真实面试</el-radio-button>
+            <el-radio-button label="mock">模拟面试</el-radio-button>
+          </el-radio-group>
         </div>
         <div class="form-grid-3">
           <div class="form-row">
@@ -613,9 +807,14 @@
       <div class="dlg-form">
         <div class="label-with-tools">
           <label class="form-label">粘贴面试转写逐字稿或对话记录</label>
-          <button type="button" class="tool-chip" :class="{ active: isDictating }" @click="toggleDictation('parse')">
-            {{ isDictating ? '停止语音听写' : '实时语音听写' }}
-          </button>
+          <div class="tool-chip-group">
+            <button type="button" class="tool-chip" :disabled="ocrLoading" @click="triggerOcrPick('parse')">
+              {{ ocrLoading ? 'OCR 识别中…' : '图片/PDF OCR' }}
+            </button>
+            <button type="button" class="tool-chip" :class="{ active: isDictating }" @click="toggleDictation('parse')">
+              {{ isDictating ? '停止语音听写' : '实时语音听写' }}
+            </button>
+          </div>
         </div>
         <el-input
           v-model="parseForm.transcriptText"
@@ -638,12 +837,19 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Search, Plus, Upload, Edit, Delete, MagicStick, Loading, Microphone, Document
 } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
+import {
+  getMyInterviews,
+  getInterviewDetail,
+  deleteInterviewSession,
+  getInterviewRecordings,
+  fetchInterviewRecordingBlob
+} from '@/api/interview.js'
 import {
   getBibleStats,
   listBibleRecords,
@@ -660,15 +866,19 @@ import {
   uploadBibleAudio,
   deleteBibleAudio,
   importBibleFromAudio,
-  fetchBibleAudioBlob
+  fetchBibleAudioBlob,
+  recognizeOcrFile
 } from '@/api/interviewBible.js'
 
 const router = useRouter()
+const route = useRoute()
 const isLoggedIn = ref(!!sessionStorage.getItem('token'))
 const roundOptions = ['一面', '二面', '三面', '终面', 'HR面', '加面', '模拟复盘']
 
 const stats = ref({
   totalRecords: 0,
+  realCount: 0,
+  mockCount: 0,
   analyzedRecords: 0,
   totalQuestions: 0,
   analyzedQuestions: 0,
@@ -676,11 +886,19 @@ const stats = ref({
   avgOverallScore: null
 })
 const records = ref([])
+const mockSessions = ref([])
 const listLoading = ref(false)
 const detailLoading = ref(false)
 const activeRecord = ref(null)
+const activeSession = ref(null)
+const sessionRecordings = ref([])
+const playingRecId = ref(null)
+const playingRecActiveId = ref(null)
+const playingRecBlobUrl = ref('')
+const convertingSession = ref(false)
 
 const keyword = ref('')
+const categoryFilter = ref('all')
 const filterMode = ref('all')
 
 const analyzing = ref(false)
@@ -721,14 +939,250 @@ const parseDialogVisible = ref(false)
 const parsing = ref(false)
 const parseForm = ref({ transcriptText: '', replaceExisting: false, autoAnalyze: true })
 
-// Browser Web Speech dictation
+// Browser Web Speech dictation + RapidOCR picker
 let recognition = null
 const isDictating = ref(false)
 const dictationTarget = ref('import')
+const ocrFileInputRef = ref(null)
+const ocrLoading = ref(false)
+const ocrTarget = ref('import')
+
+function triggerOcrPick(target) {
+  ocrTarget.value = target
+  if (ocrFileInputRef.value) {
+    ocrFileInputRef.value.value = ''
+    ocrFileInputRef.value.click()
+  }
+}
+
+async function handleOcrFilePicked(e) {
+  const file = e.target.files?.[0]
+  if (!file) return
+  ocrLoading.value = true
+  try {
+    const res = await recognizeOcrFile(file)
+    if (res && res.code === 200 && res.data?.text) {
+      const txt = res.data.text.trim()
+      if (ocrTarget.value === 'import') {
+        importForm.value.transcriptText = (importForm.value.transcriptText + '\n' + txt).trim()
+      } else {
+        parseForm.value.transcriptText = (parseForm.value.transcriptText + '\n' + txt).trim()
+      }
+      ElMessage.success(`RapidOCR 识别成功（共 ${res.data.lineCount || 0} 行），已填入文本框`)
+    } else {
+      ElMessage.error(res?.msg || 'OCR 未能识别出文字')
+    }
+  } catch (err) {
+    ElMessage.error('OCR 识别失败，请检查文件格式（支持图片或 PDF）')
+  } finally {
+    ocrLoading.value = false
+  }
+}
 
 const items = computed(() => activeRecord.value?.items || [])
 const hasAnyItems = computed(() => items.value.length > 0)
 const analyzedItemCount = computed(() => items.value.filter(i => i.score != null).length)
+
+const totalAllCount = computed(() => Number(stats.value.totalRecords || 0) + mockSessions.value.length)
+const totalMockCount = computed(() => Number(stats.value.mockCount || 0) + mockSessions.value.length)
+const mockAudioCount = computed(() => mockSessions.value.filter(s => Number(s.recordingCount || 0) > 0).length)
+const totalAudioCount = computed(() => Number(stats.value.audioCount || 0) + mockAudioCount.value)
+
+const combinedEntries = computed(() => {
+  const list = []
+  for (const r of records.value) {
+    list.push({
+      key: `bible-${r.id}`,
+      source: 'bible',
+      id: r.id,
+      category: r.category === 'mock' ? 'mock' : 'real',
+      title: r.title,
+      metaLine: [r.company, r.position, r.roundStage].filter(Boolean).join(' · '),
+      countLabel: `${r.itemCount || 0} 题`,
+      hasAudio: !!r.hasAudio,
+      sortTime: r.interviewDate || r.createTime || '',
+      raw: r
+    })
+  }
+  const kw = keyword.value.trim().toLowerCase()
+  if (categoryFilter.value === 'all' || categoryFilter.value === 'mock') {
+    for (const s of mockSessions.value) {
+      if (filterMode.value === 'analyzed' && s.status !== 2) continue
+      if (filterMode.value === 'audio' && !(Number(s.recordingCount || 0) > 0)) continue
+      if (kw) {
+        const hay = `${s.targetJob || ''} ${s.companyTarget || ''} ${s.report?.offerDecision || ''}`.toLowerCase()
+        if (!hay.includes(kw)) continue
+      }
+      list.push({
+        key: `session-${s.id}`,
+        source: 'session',
+        id: s.id,
+        category: 'mock',
+        title: s.targetJob || 'AI 模拟面试',
+        metaLine: [s.companyTarget, `轮次 ${s.currentTurn || 0}/${s.totalTurns || 0}`].filter(Boolean).join(' · '),
+        countLabel: s.report?.offerDecision ? s.report.offerDecision : `${s.currentTurn || 0} 轮`,
+        hasAudio: Number(s.recordingCount || 0) > 0,
+        sortTime: s.createTime || '',
+        raw: s
+      })
+    }
+  }
+  return list.sort((a, b) => String(b.sortTime).localeCompare(String(a.sortTime)))
+})
+
+function sessionStatusLabel(status) {
+  if (status === 2) return '已完成'
+  if (status === 3) return '已终止'
+  return '进行中'
+}
+
+function isEntryActive(entry) {
+  if (entry.source === 'bible') {
+    return activeRecord.value && activeRecord.value.id === entry.id
+  }
+  return activeSession.value && activeSession.value.id === entry.id
+}
+
+async function selectEntry(entry) {
+  if (entry.source === 'bible') {
+    activeSession.value = null
+    sessionRecordings.value = []
+    revokePlayingRecBlob()
+    await selectRecord(entry.id)
+  } else {
+    activeRecord.value = null
+    revokeAudioBlob()
+    await selectMockSession(entry.id)
+  }
+}
+
+function revokePlayingRecBlob() {
+  if (playingRecBlobUrl.value) {
+    URL.revokeObjectURL(playingRecBlobUrl.value)
+    playingRecBlobUrl.value = ''
+  }
+  playingRecActiveId.value = null
+  playingRecId.value = null
+}
+
+async function selectMockSession(sessionId) {
+  detailLoading.value = true
+  revokePlayingRecBlob()
+  sessionRecordings.value = []
+  try {
+    const [detailRes, recRes] = await Promise.all([
+      getInterviewDetail(sessionId),
+      getInterviewRecordings(sessionId).catch(() => null)
+    ])
+    if (detailRes && detailRes.code === 200 && detailRes.data) {
+      activeSession.value = detailRes.data
+    }
+    if (recRes && recRes.code === 200 && Array.isArray(recRes.data)) {
+      sessionRecordings.value = recRes.data
+    }
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+function openSessionRoomOrReport(session) {
+  if (session.status === 2) {
+    router.push({ name: 'interviewReport', params: { id: session.id } })
+  } else {
+    router.push({ name: 'interviewRoom', params: { id: session.id } })
+  }
+}
+
+async function playSessionRecording(rec) {
+  playingRecId.value = rec.id
+  try {
+    const blob = await fetchInterviewRecordingBlob(rec.id)
+    revokePlayingRecBlob()
+    playingRecBlobUrl.value = URL.createObjectURL(blob)
+    playingRecActiveId.value = rec.id
+  } catch (e) {
+    ElMessage.error(e?.message || '加载录音失败')
+  } finally {
+    playingRecId.value = null
+  }
+}
+
+async function downloadSessionRecording(rec) {
+  try {
+    const blob = await fetchInterviewRecordingBlob(rec.id, { download: true })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = rec.title || rec.originalName || 'interview_recording.webm'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    ElMessage.error(e?.message || '下载录音失败')
+  }
+}
+
+async function handleDeleteMockSession(session) {
+  try {
+    await ElMessageBox.confirm(
+      `确定彻底删除【${session.targetJob}】的永久模拟面试档案吗？删除后关联问答与录音将不可恢复。`,
+      '删除模拟面试记录',
+      { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' }
+    )
+    const res = await deleteInterviewSession(session.id)
+    if (res && res.code === 200) {
+      ElMessage.success('已删除该模拟面试档案')
+      activeSession.value = null
+      sessionRecordings.value = []
+      revokePlayingRecBlob()
+      await loadRecords(false)
+    } else {
+      ElMessage.error(res?.msg || '删除失败')
+    }
+  } catch (e) {
+    // 取消
+  }
+}
+
+async function convertSessionToBible(session) {
+  const turns = (session.turns || []).filter(t => t.question)
+  if (!turns.length) {
+    ElMessage.warning('该场次暂无可导入的问答轮次')
+    return
+  }
+  convertingSession.value = true
+  try {
+    const payload = {
+      title: `${session.targetJob}（考场复盘）`,
+      company: session.companyTarget || '',
+      position: session.targetJob || '',
+      roundStage: '模拟复盘',
+      category: 'mock',
+      interviewDate: session.createTime ? dayjs(session.createTime).format('YYYY-MM-DDTHH:mm:ss') : null,
+      tags: '全真考场,模拟面试',
+      notes: session.report ? `原考场评定：${session.report.offerDecision} · ${session.report.levelMatch}（${session.score ?? '—'}/100）` : '',
+      items: turns.map((t, idx) => ({
+        sortOrder: idx + 1,
+        questionText: t.question,
+        userAnswer: t.userAnswer || ''
+      }))
+    }
+    const created = await createBibleRecord(payload)
+    if (created && created.code === 200 && created.data?.id) {
+      const analyzed = await analyzeBibleRecord(created.data.id)
+      const finalRec = (analyzed && analyzed.code === 200 && analyzed.data) ? analyzed.data : created.data
+      activeSession.value = null
+      sessionRecordings.value = []
+      revokePlayingRecBlob()
+      activeRecord.value = finalRec
+      ElMessage.success(`已转存至模拟面试并完成十分制 AI 分析：${formatScore(finalRec.overallScore)} / 10`)
+      await Promise.all([loadRecords(true), loadStats()])
+    }
+  } finally {
+    convertingSession.value = false
+  }
+}
 
 function emptyImportForm() {
   return {
@@ -739,6 +1193,7 @@ function emptyImportForm() {
     company: '',
     position: '',
     roundStage: '',
+    category: categoryFilter.value === 'mock' ? 'mock' : 'real',
     interviewDate: dayjs().format('YYYY-MM-DD HH:mm:ss'),
     transcriptText: '',
     autoAnalyze: true
@@ -751,6 +1206,7 @@ function emptyRecordForm() {
     company: '',
     position: '',
     roundStage: '',
+    category: categoryFilter.value === 'mock' ? 'mock' : 'real',
     interviewDate: dayjs().format('YYYY-MM-DDTHH:mm:ss'),
     tags: '',
     notes: '',
@@ -760,6 +1216,10 @@ function emptyRecordForm() {
 
 function goLogin() {
   router.push(`/login?redirect=${encodeURIComponent('/interviewBible/index')}`)
+}
+
+function goMockInterview() {
+  router.push({ name: 'interviewIndex' })
 }
 
 function formatScore(val) {
@@ -857,25 +1317,42 @@ async function loadRecords(keepSelection = false) {
       pageNum: 1,
       pageSize: 50,
       keyword: keyword.value.trim() || undefined,
+      category: categoryFilter.value !== 'all' ? categoryFilter.value : undefined,
       analyzedOnly: filterMode.value === 'analyzed' ? true : undefined,
       hasAudio: filterMode.value === 'audio' ? true : undefined
     }
-    const res = await listBibleRecords(params)
-    if (res && res.code === 200) {
-      records.value = res.rows || []
-      const currentId = activeRecord.value?.id
-      if (keepSelection && currentId && records.value.some(r => r.id === currentId)) {
-        // 保持当前选中
-      } else if (records.value.length > 0) {
-        await selectRecord(records.value[0].id)
+    const [bibleRes, mockRes] = await Promise.all([
+      listBibleRecords(params),
+      getMyInterviews({ pageNum: 1, pageSize: 50 }).catch(() => null)
+    ])
+    if (bibleRes && bibleRes.code === 200) {
+      records.value = bibleRes.rows || []
+    }
+    if (mockRes && Array.isArray(mockRes.rows)) {
+      mockSessions.value = mockRes.rows
+    }
+    const list = combinedEntries.value
+    const keepBible = keepSelection && activeRecord.value && list.some(e => e.source === 'bible' && e.id === activeRecord.value.id)
+    const keepMock = keepSelection && activeSession.value && list.some(e => e.source === 'session' && e.id === activeSession.value.id)
+    if (!keepBible && !keepMock) {
+      if (list.length > 0) {
+        await selectEntry(list[0])
       } else {
         activeRecord.value = null
+        activeSession.value = null
+        sessionRecordings.value = []
         revokeAudioBlob()
+        revokePlayingRecBlob()
       }
     }
   } finally {
     listLoading.value = false
   }
+}
+
+function switchCategory(cat) {
+  categoryFilter.value = cat
+  loadRecords(false)
 }
 
 function switchFilter(mode) {
@@ -1116,6 +1593,7 @@ async function submitImport() {
     if (f.company.trim()) fd.append('company', f.company.trim())
     if (f.position.trim()) fd.append('position', f.position.trim())
     if (f.roundStage) fd.append('roundStage', f.roundStage)
+    if (f.category) fd.append('category', f.category)
     if (f.interviewDate) fd.append('interviewDate', f.interviewDate)
     fd.append('autoAnalyze', f.autoAnalyze ? 'true' : 'false')
 
@@ -1160,6 +1638,7 @@ function openEditRecordDialog() {
     company: r.company || '',
     position: r.position || '',
     roundStage: r.roundStage || '',
+    category: r.category === 'mock' ? 'mock' : 'real',
     interviewDate: r.interviewDate ? dayjs(r.interviewDate).format('YYYY-MM-DDTHH:mm:ss') : dayjs().format('YYYY-MM-DDTHH:mm:ss'),
     tags: r.tags || '',
     notes: r.notes || '',
@@ -1196,6 +1675,7 @@ async function submitRecordForm() {
       company: recordForm.value.company.trim(),
       position: recordForm.value.position.trim(),
       roundStage: recordForm.value.roundStage,
+      category: recordForm.value.category || 'real',
       interviewDate: recordForm.value.interviewDate || null,
       tags: recordForm.value.tags.trim(),
       notes: recordForm.value.notes.trim(),
@@ -1406,6 +1886,10 @@ function stopDictation() {
 }
 
 onMounted(() => {
+  const qCat = route.query.category
+  if (qCat === 'mock' || qCat === 'real' || qCat === 'all') {
+    categoryFilter.value = qCat
+  }
   if (isLoggedIn.value) {
     loadStats()
     loadRecords(false)
@@ -1415,6 +1899,7 @@ onMounted(() => {
 onUnmounted(() => {
   stopDictation()
   revokeAudioBlob()
+  revokePlayingRecBlob()
 })
 </script>
 
@@ -1637,6 +2122,65 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--line);
 }
 
+.category-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.cat-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+
+  span {
+    font-size: 11px;
+    opacity: 0.72;
+  }
+
+  &.active {
+    background: var(--surface);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(24, 28, 32, 0.08);
+  }
+}
+
+.cat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.is-real {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  &.is-mock {
+    background: rgba(169, 110, 36, 0.12);
+    color: #8F5B1B;
+  }
+}
+
 .ledger-filters {
   display: flex;
   gap: 6px;
@@ -1838,6 +2382,21 @@ onUnmounted(() => {
   color: var(--ink-muted);
   font-size: 12px;
   font-weight: 600;
+}
+
+.perm-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--signal-soft);
+  color: var(--signal);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.session-rec-item {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
 }
 
 .desk-meta-row {
@@ -2425,6 +2984,12 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.tool-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .tool-chip {

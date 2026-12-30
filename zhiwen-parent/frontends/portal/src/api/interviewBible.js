@@ -81,3 +81,15 @@ export const fetchBibleAudioBlob = async (recordId, { download = false } = {}) =
   }
   return resp.blob()
 }
+
+// RapidAI/RapidOCR 文字识别（支持图片截图与扫描版 PDF）
+export const recognizeOcrFile = async (file) => {
+  const fd = new FormData()
+  fd.append('file', file)
+  const resp = await fetch('/customer/ocr/recognize', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: fd
+  })
+  return resp.json()
+}

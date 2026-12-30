@@ -107,16 +107,24 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         Long userId = requireUserId();
         List<InterviewBibleRecord> records = recordMapper.selectList(
                 new LambdaQueryWrapper<InterviewBibleRecord>()
-                        .select(InterviewBibleRecord::getId, InterviewBibleRecord::getOverallScore,
+                        .select(InterviewBibleRecord::getId, InterviewBibleRecord::getCategory,
+                                InterviewBibleRecord::getOverallScore,
                                 InterviewBibleRecord::getAudioFileName, InterviewBibleRecord::getAudioDurationSeconds)
                         .eq(InterviewBibleRecord::getUserId, userId));
         long totalRecords = records.size();
+        long realCount = 0;
+        long mockCount = 0;
         long analyzedRecords = 0;
         long audioCount = 0;
         long totalAudioSeconds = 0;
         BigDecimal scoreSum = BigDecimal.ZERO;
 
         for (InterviewBibleRecord r : records) {
+            if ("mock".equalsIgnoreCase(r.getCategory())) {
+                mockCount++;
+            } else {
+                realCount++;
+            }
             if (r.getOverallScore() != null) {
                 analyzedRecords++;
                 scoreSum = scoreSum.add(r.getOverallScore());
@@ -140,6 +148,8 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
 
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("totalRecords", totalRecords);
+        stats.put("realCount", realCount);
+        stats.put("mockCount", mockCount);
         stats.put("analyzedRecords", analyzedRecords);
         stats.put("totalQuestions", totalQuestions);
         stats.put("analyzedQuestions", analyzedQuestions);
@@ -150,14 +160,18 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
     }
 
     @Override
-    public IPage<InterviewBibleRecord> listMyRecords(String keyword, String company, Boolean analyzedOnly,
-                                                     Boolean hasAudio, long pageNum, long pageSize) {
+    public IPage<InterviewBibleRecord> listMyRecords(String keyword, String company, String category,
+                                                     Boolean analyzedOnly, Boolean hasAudio, long pageNum, long pageSize) {
         Long userId = requireUserId();
         long safePage = Math.max(1L, pageNum);
         long safeSize = Math.min(50L, Math.max(1L, pageSize));
 
         LambdaQueryWrapper<InterviewBibleRecord> qw = new LambdaQueryWrapper<>();
         qw.eq(InterviewBibleRecord::getUserId, userId);
+        if (StringUtils.hasText(category) && !"all".equalsIgnoreCase(category.trim())) {
+            String normCat = normalizeCategory(category, null);
+            qw.eq(InterviewBibleRecord::getCategory, normCat);
+        }
         if (StringUtils.hasText(company)) {
             qw.like(InterviewBibleRecord::getCompany, company.trim());
         }
@@ -240,6 +254,7 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         record.setCompany(safeTrim(request.getCompany(), 110));
         record.setPosition(safeTrim(request.getPosition(), 110));
         record.setRoundStage(safeTrim(request.getRoundStage(), 60));
+        record.setCategory(normalizeCategory(request.getCategory(), request.getRoundStage()));
         record.setInterviewDate(request.getInterviewDate() != null ? request.getInterviewDate() : now);
         record.setTags(safeTrim(request.getTags(), 240));
         record.setSourceType(normalizeSourceType(request.getSourceType()));
@@ -289,6 +304,9 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         if (request.getCompany() != null) record.setCompany(safeTrim(request.getCompany(), 110));
         if (request.getPosition() != null) record.setPosition(safeTrim(request.getPosition(), 110));
         if (request.getRoundStage() != null) record.setRoundStage(safeTrim(request.getRoundStage(), 60));
+        if (StringUtils.hasText(request.getCategory())) {
+            record.setCategory(normalizeCategory(request.getCategory(), record.getRoundStage()));
+        }
         if (request.getInterviewDate() != null) record.setInterviewDate(request.getInterviewDate());
         if (request.getTags() != null) record.setTags(safeTrim(request.getTags(), 240));
         if (request.getNotes() != null) record.setNotes(request.getNotes());
@@ -484,6 +502,7 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
                                                             String company,
                                                             String position,
                                                             String roundStage,
+                                                            String category,
                                                             String interviewDate,
                                                             boolean autoAnalyze) {
         Long userId = requireUserId();
@@ -542,7 +561,9 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         record.setTitle(InterviewQuestionEngine.safeTruncate(finalTitle, 150));
         record.setCompany(safeTrim(firstNonBlank(company, parsed.company(), ""), 110));
         record.setPosition(safeTrim(firstNonBlank(position, parsed.position(), ""), 110));
-        record.setRoundStage(safeTrim(firstNonBlank(roundStage, parsed.roundStage(), ""), 60));
+        String finalRound = safeTrim(firstNonBlank(roundStage, parsed.roundStage(), ""), 60);
+        record.setRoundStage(finalRound);
+        record.setCategory(normalizeCategory(category, finalRound));
         record.setInterviewDate(finalDate);
         record.setTags("");
         record.setSourceType(stored != null ? "audio_import" : "transcript_import");
@@ -1346,6 +1367,22 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
             return raw.toLowerCase(Locale.ROOT);
         }
         return "manual";
+    }
+
+    private String normalizeCategory(String raw, String roundStage) {
+        if (StringUtils.hasText(raw)) {
+            String t = raw.trim().toLowerCase(Locale.ROOT);
+            if ("mock".equals(t) || t.contains("模拟")) {
+                return "mock";
+            }
+            if ("real".equals(t) || t.contains("真实")) {
+                return "real";
+            }
+        }
+        if (StringUtils.hasText(roundStage) && roundStage.contains("模拟")) {
+            return "mock";
+        }
+        return "real";
     }
 
     private Integer sanitizeTimestamp(Integer sec) {

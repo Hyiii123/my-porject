@@ -30,4 +30,7 @@ public class StartInterviewRequest implements Serializable {
 
     /** 定向注入的真题或自定义问题列表 */
     private java.util.List<String> customQuestions;
+
+    /** 本场八股文阶段绑定的用户上传知识题库ID列表 */
+    private java.util.List<Long> knowledgeBankIds;
 }

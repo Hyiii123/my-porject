@@ -95,3 +95,27 @@ export const fetchInterviewRecordingBlob = async (recordingId, { download = fals
   }
   return resp.blob()
 }
+
+// 用户自定义八股文知识题库 API（md / pdf / docx / txt，仅限八股文阶段抽题）
+export const getMyKnowledgeBanks = () =>
+  request({ url: '/customer/interview/knowledge-bank/list', method: 'get' })
+
+export const getKnowledgeBankQuestions = (bankId) =>
+  request({ url: `/customer/interview/knowledge-bank/${bankId}/questions`, method: 'get' })
+
+export const uploadKnowledgeBankFile = async (file, bankName = '') => {
+  const fd = new FormData()
+  fd.append('file', file)
+  if (bankName && bankName.trim()) {
+    fd.append('bankName', bankName.trim())
+  }
+  const resp = await fetch('/customer/interview/knowledge-bank/upload', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: fd
+  })
+  return resp.json()
+}
+
+export const deleteKnowledgeBank = (bankId) =>
+  request({ url: `/customer/interview/knowledge-bank/${bankId}`, method: 'delete' })

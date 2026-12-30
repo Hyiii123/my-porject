@@ -58,6 +58,9 @@ public class InterviewServiceImpl implements IInterviewService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private IUserKnowledgeBankService userKnowledgeBankService;
+
     public InterviewServiceImpl(
             InterviewSessionMapper sessionMapper,
             InterviewTurnMapper turnMapper,
@@ -163,6 +166,12 @@ public class InterviewServiceImpl implements IInterviewService {
             session.setResumeSummary(prev + customFocusContext);
         }
 
+        // 校验并绑定用户自定义八股文知识题库（八股文阶段禁用内部题库，只允许从用户上传题库抽题）
+        if (userKnowledgeBankService != null) {
+            List<Long> validBankIds = userKnowledgeBankService.resolveValidBankIdsForStart(userId, request.getKnowledgeBankIds());
+            session.setKnowledgeBankIds(validBankIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+        }
+
         sessionMapper.insert(session);
 
         // 生成第 1 轮开篇题目：若指定专项突击则点题开场，否则严格为【环节一·自我介绍】
@@ -200,11 +209,6 @@ public class InterviewServiceImpl implements IInterviewService {
         }
         assertOwner(session);
 
-        if (isSessionStagnant(session, 2)) {
-            deleteSessionCascade(Collections.singletonList(session.getId()));
-            throw new ServiceException("该面试场次停滞超过2小时已超时，记录已自动清理");
-        }
-
         InterviewTurn currentTurn = turnMapper.selectById(request.getTurnId());
         if (currentTurn == null || !currentTurn.getSessionId().equals(session.getId())) {
             throw new ServiceException("问答轮次不存在或不匹配");
@@ -233,8 +237,13 @@ public class InterviewServiceImpl implements IInterviewService {
         currentTurn.setUserAnswer(answer);
         currentTurn.setAnswerTime(now);
 
-        // 1. Qdrant 影子语义检定 (BUG-22)
-        InterviewEvaluator.SemanticHit hit = evaluator.searchSemanticKnowledge(currentTurn.getQuestion() + " " + answer);
+        // 1. Qdrant 影子语义检定（环节二八股文阶段严格禁用内部题库与向量库，仅使用用户上传题库的参考答案）
+        int totalTurnsForStage = (session.getTotalTurns() != null && session.getTotalTurns() >= 5) ? session.getTotalTurns() : 20;
+        int currentTurnNumForStage = currentTurn.getTurnNum() != null ? currentTurn.getTurnNum() : 1;
+        int currentStage = InterviewQuestionEngine.resolveStage(currentTurnNumForStage, totalTurnsForStage);
+        InterviewEvaluator.SemanticHit hit = currentStage == 2
+                ? null
+                : evaluator.searchSemanticKnowledge(currentTurn.getQuestion() + " " + answer);
         if (hit != null) {
             if (currentTurn.getMatchedKnowledgeId() == null) {
                 currentTurn.setMatchedKnowledgeId(hit.id());
@@ -337,11 +346,6 @@ public class InterviewServiceImpl implements IInterviewService {
             throw new ServiceException("该面试场次已结束或已终止");
         }
         assertOwner(session);
-
-        if (isSessionStagnant(session, 2)) {
-            deleteSessionCascade(Collections.singletonList(session.getId()));
-            throw new ServiceException("该面试场次停滞超过2小时已超时，记录已自动清理");
-        }
 
         if (!StringUtils.hasText(request.getUserCode())) {
             throw new ServiceException("代码内容不能为空");
@@ -505,11 +509,6 @@ public class InterviewServiceImpl implements IInterviewService {
         }
         assertOwner(session);
 
-        if (isSessionStagnant(session, 2)) {
-            deleteSessionCascade(Collections.singletonList(session.getId()));
-            throw new ServiceException("该面试场次停滞超过2小时已超时，记录已自动清理");
-        }
-
         List<InterviewTurn> turns = turnMapper.selectList(new LambdaQueryWrapper<InterviewTurn>()
                 .eq(InterviewTurn::getSessionId, session.getId())
                 .orderByAsc(InterviewTurn::getTurnNum));
@@ -554,15 +553,7 @@ public class InterviewServiceImpl implements IInterviewService {
     @Override
     public IPage<InterviewSession> listMySessions(long pageNum, long pageSize, Integer status, Boolean hasRecording) {
         Long userId = currentUserId();
-        // 异步执行超时场次巡检，降频至最多10分钟执行一次，避免高频请求阻塞与MySQL行锁抖动
-        if (System.currentTimeMillis() - lastCleanStagnantTime > 600000L) {
-            lastCleanStagnantTime = System.currentTimeMillis();
-            java.util.concurrent.CompletableFuture.runAsync(() -> {
-                try {
-                    cleanStagnantSessions(2);
-                } catch (Exception ignored) {}
-            });
-        }
+        // 面试档案已改为永久记录策略，不再自动超时清理
 
         Page<InterviewSession> page = new Page<>(pageNum < 1 ? 1 : pageNum, pageSize < 1 ? 10 : Math.min(pageSize, 50));
         LambdaQueryWrapper<InterviewSession> wrapper = new LambdaQueryWrapper<InterviewSession>()
@@ -630,29 +621,10 @@ public class InterviewServiceImpl implements IInterviewService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public int cleanStagnantSessions(int expireHours) {
-        int hours = expireHours > 0 ? expireHours : 2;
-        LocalDateTime threshold = LocalDateTime.now().minusHours(hours);
-        List<InterviewSession> stagnantSessions = sessionMapper.selectList(new LambdaQueryWrapper<InterviewSession>()
-                .eq(InterviewSession::getStatus, 1)
-                .and(w -> w.lt(InterviewSession::getUpdateTime, threshold)
-                        .or(ow -> ow.isNull(InterviewSession::getUpdateTime).lt(InterviewSession::getCreateTime, threshold))));
-        if (stagnantSessions == null || stagnantSessions.isEmpty()) {
-            return 0;
-        }
-        List<Long> candidateIds = stagnantSessions.stream().map(InterviewSession::getId).filter(Objects::nonNull).toList();
-        if (candidateIds.isEmpty()) {
-            return 0;
-        }
-        // 含永久录音归档的场次豁免自动超时清理，确保候选人录音永久留存
-        Set<Long> protectedIds = recordingService.findSessionIdsWithRecordings(candidateIds);
-        List<Long> expiredIds = candidateIds.stream().filter(id -> !protectedIds.contains(id)).toList();
-        if (!expiredIds.isEmpty()) {
-            deleteSessionCascade(expiredIds);
-            log.info("【AI模拟面试超时治理】成功自动清理 {} 个停滞超过 {} 小时的进行中场次: {}", expiredIds.size(), hours, expiredIds);
-        }
-        return expiredIds.size();
+        // 面试评测档案改为永久记录，禁止任何自动超时删除行为；仅允许用户本人主动删除
+        log.debug("【AI模拟面试永久归档】已禁用自动超时清理策略（requested expireHours={}），所有场次永久保留", expireHours);
+        return 0;
     }
 
     @Override
@@ -718,16 +690,9 @@ public class InterviewServiceImpl implements IInterviewService {
         return evaluator.chatWithTaffy(request);
     }
 
-    @Scheduled(cron = "0 0 3 * * ?")
+    // 面试评测档案已升级为永久记录，下线自动定时清理任务
     public void scheduleCleanStagnantSessions() {
-        try {
-            int cleaned = cleanStagnantSessions(2);
-            if (cleaned > 0) {
-                log.info("【AI模拟面试每日巡检】凌晨任务已自动清理 {} 个停滞超过2小时的过期场次", cleaned);
-            }
-        } catch (Exception e) {
-            log.warn("【AI模拟面试每日巡检】清理超时场次异常: {}", e.getMessage());
-        }
+        log.debug("【AI模拟面试每日巡检】已禁用自动清理，所有模拟面试场次永久保留");
     }
 
     private void advanceTurnOrFinish(InterviewSession session, InterviewTurn currentTurn, Integer lastScore, String lastFeedback) {
@@ -768,15 +733,35 @@ public class InterviewServiceImpl implements IInterviewService {
                 : loadRecentHistoryTurns(session.getUserId(), session.getId());
 
         if (nextStage == 2) {
-            int fundamentalIndex = nextTurnNum - 1;
-            InterviewQuestionEngine.XiaolinQuestionResult xq = questionEngine.resolveXiaolinFundamentalQuestion(
-                    session, track, fundamentalIndex, existTurns, lastScore,
-                    recentHistory.knowledgeIds(), recentHistory.questions());
-            nextDimension = xq.dimension();
-            nextQuestion = xq.question();
-            nextStandardReference = xq.standardReference();
-            matchedKnowledgeId = xq.knowledgeId();
-            nextDepth = xq.depthLevel();
+            if (userKnowledgeBankService == null) {
+                throw new ServiceException("八股文自建题库服务未就绪（内部题库已禁用）");
+            }
+            Set<String> sessionAskedNorms = new HashSet<>();
+            if (existTurns != null) {
+                for (InterviewTurn et : existTurns) {
+                    String norm = InterviewQuestionEngine.normalizeQuestionForDedup(et.getQuestion());
+                    if (StringUtils.hasText(norm)) {
+                        sessionAskedNorms.add(norm);
+                    }
+                }
+            }
+            com.zhiwen.customer.domain.interview.UserKnowledgeQuestion uq = userKnowledgeBankService.pickQuestionForStage2(
+                    session.getUserId(),
+                    session.getKnowledgeBankIds(),
+                    sessionAskedNorms,
+                    recentHistory.questions(),
+                    session.getTargetJob());
+            String baseQ = uq.getQuestionText() != null ? uq.getQuestionText().trim() : "";
+            String normBase = InterviewQuestionEngine.normalizeQuestionForDedup(baseQ);
+            boolean repeatedInSession = StringUtils.hasText(normBase) && sessionAskedNorms.contains(normBase);
+            String categoryLabel = StringUtils.hasText(uq.getCategory()) ? uq.getCategory().trim() : "自建题库";
+            nextDimension = "【环节二·自建题库八股】" + categoryLabel;
+            nextQuestion = repeatedInSession
+                    ? ("（基于你上传题库的深化追问）结合上一轮回答，再深入阐述一下：" + baseQ)
+                    : baseQ;
+            nextStandardReference = StringUtils.hasText(uq.getAnswerText()) ? uq.getAnswerText().trim() : null;
+            matchedKnowledgeId = null;
+            nextDepth = (lastScore != null && lastScore >= 85) ? 3 : ((lastScore != null && lastScore >= 70) ? 2 : 1);
         } else {
             Set<String> combinedExcludedQuestions = new LinkedHashSet<>(recentHistory.questions());
             if (existTurns != null) {

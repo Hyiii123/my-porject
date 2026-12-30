@@ -19,7 +19,7 @@ public interface IInterviewBibleService {
 
     Map<String, Object> getStats();
 
-    IPage<InterviewBibleRecord> listMyRecords(String keyword, String company, Boolean analyzedOnly, Boolean hasAudio,
+    IPage<InterviewBibleRecord> listMyRecords(String keyword, String company, String category, Boolean analyzedOnly, Boolean hasAudio,
                                               long pageNum, long pageSize);
 
     InterviewBibleRecord getRecordDetail(Long recordId);
@@ -51,6 +51,7 @@ public interface IInterviewBibleService {
                                                      String company,
                                                      String position,
                                                      String roundStage,
+                                                     String category,
                                                      String interviewDate,
                                                      boolean autoAnalyze);
 

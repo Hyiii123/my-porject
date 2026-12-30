@@ -49,11 +49,12 @@ public class InterviewBibleController extends BaseController {
     public TableDataInfo list(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String company,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false) Boolean analyzedOnly,
             @RequestParam(required = false) Boolean hasAudio,
             @RequestParam(defaultValue = "1") long pageNum,
             @RequestParam(defaultValue = "20") long pageSize) {
-        IPage<InterviewBibleRecord> page = bibleService.listMyRecords(keyword, company, analyzedOnly, hasAudio, pageNum, pageSize);
+        IPage<InterviewBibleRecord> page = bibleService.listMyRecords(keyword, company, category, analyzedOnly, hasAudio, pageNum, pageSize);
         return getDataTable(page);
     }
 
@@ -215,11 +216,12 @@ public class InterviewBibleController extends BaseController {
             @RequestParam(required = false) String company,
             @RequestParam(required = false) String position,
             @RequestParam(required = false) String roundStage,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false) String interviewDate,
             @RequestParam(defaultValue = "false") boolean autoAnalyze) {
         Map<String, Object> res = bibleService.importFromAudioAndTranscript(
                 file, transcriptFile, transcriptText, transcriptSource, durationSeconds,
-                title, company, position, roundStage, interviewDate, autoAnalyze);
+                title, company, position, roundStage, category, interviewDate, autoAnalyze);
         return success(res);
     }
 

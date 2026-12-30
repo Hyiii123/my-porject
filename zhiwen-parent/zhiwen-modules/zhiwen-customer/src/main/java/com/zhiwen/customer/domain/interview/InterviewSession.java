@@ -39,6 +39,8 @@ public class InterviewSession implements Serializable {
     @JsonSerialize(using = ToStringSerializer.class)
     private Long resumeId;
     private String resumeSummary;
+    /** 本场八股文阶段绑定的用户自定义知识题库ID列表（逗号分隔） */
+    private String knowledgeBankIds;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 

@@ -13,6 +13,8 @@ public class InterviewBibleSaveRequest {
     private String company;
     private String position;
     private String roundStage;
+    /** 分类: real(真实面试) / mock(模拟面试) */
+    private String category;
     private LocalDateTime interviewDate;
     private String tags;
     private String sourceType;
