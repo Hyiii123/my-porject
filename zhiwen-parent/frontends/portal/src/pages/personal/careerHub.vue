@@ -18,7 +18,10 @@
               <span class="col-count">{{ stageCounts[col.key] || 0 }}</span>
             </div>
             <div v-for="app in byStage(col.key)" :key="app.id" class="app-card">
-              <div class="app-company">{{ app.company }}</div>
+              <div class="app-card-head">
+                <div class="app-company">{{ app.company }}</div>
+                <button type="button" class="app-del-btn" title="删除投递记录" @click="removeApp(app)">删除</button>
+              </div>
               <div class="app-pos">{{ app.position }}</div>
               <div class="app-meta">
                 <span v-if="app.city">{{ app.city }}</span>
@@ -26,10 +29,9 @@
                 <span v-if="app.appliedDate">{{ app.appliedDate }}</span>
               </div>
               <div class="app-actions">
-                <el-select :model-value="app.stage" size="small" style="width: 96px" @change="(val) => moveStage(app, val)">
+                <el-select :model-value="app.stage" size="small" style="width: 100%" @change="(val) => moveStage(app, val)">
                   <el-option v-for="sc in stageCols" :key="sc.key" :label="sc.label" :value="sc.key" />
                 </el-select>
-                <el-button link type="danger" size="small" @click="removeApp(app.id)">删除</el-button>
               </div>
             </div>
             <div v-if="byStage(col.key).length === 0" class="col-empty">暂无记录</div>
@@ -119,7 +121,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { getJobApplications, addJobApplication, updateJobApplication, deleteJobApplication, runJdMatch, runStarRewrite } from '@/api/growth.js';
 
 const stageCols = [
@@ -175,10 +177,23 @@ const moveStage = async (app, nextStage) => {
   await loadApps();
 };
 
-const removeApp = async (id) => {
-  await deleteJobApplication(id);
-  ElMessage.success('已删除');
-  await loadApps();
+const removeApp = async (app) => {
+  try {
+    await ElMessageBox.confirm(`确定删除「${app.company}${app.position ? ' · ' + app.position : ''}」这条投递记录吗？`, '删除投递记录', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    });
+    const res = await deleteJobApplication(app.id);
+    if (res?.code === 200) {
+      ElMessage.success('已删除');
+      await loadApps();
+    } else {
+      ElMessage.error(res?.msg || '删除失败');
+    }
+  } catch (e) {
+    // 取消或忽略
+  }
 };
 
 const handleJdMatch = async () => {
@@ -216,11 +231,15 @@ onMounted(loadApps);
 .col-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: #1d232a; margin-bottom: 10px;
   .col-count { background: #FCFCFA; padding: 1px 8px; border-radius: 99px; font-size: 12px; color: #245b63; border: 1px solid #dce3e1; }
 }
-.app-card { background: #FCFCFA; border: 1px solid #E2DFD6; border-radius: 10px; padding: 10px; margin-bottom: 8px;
-  .app-company { font-weight: 600; font-size: 13px; color: #1d232a; }
-  .app-pos { font-size: 12px; color: #5c6670; margin: 2px 0 6px; }
+.app-card { background: #FCFCFA; border: 1px solid #E2DFD6; border-radius: 10px; padding: 10px; margin-bottom: 8px; min-width: 0; overflow: hidden; box-sizing: border-box;
+  .app-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+  .app-company { font-weight: 600; font-size: 13px; color: #1d232a; word-break: break-word; flex: 1; min-width: 0; }
+  .app-del-btn { flex-shrink: 0; border: 1px solid #ebd0cd; background: #fdf4f3; color: #b4413c; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; cursor: pointer; line-height: 1.5; transition: background-color 0.15s ease, color 0.15s ease;
+    &:hover { background: #b4413c; color: #fcfcfa; border-color: #b4413c; }
+  }
+  .app-pos { font-size: 12px; color: #5c6670; margin: 2px 0 6px; word-break: break-word; }
   .app-meta { font-size: 11px; color: #838d97; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .app-actions { display: flex; justify-content: space-between; align-items: center; }
+  .app-actions { display: flex; align-items: center; width: 100%; }
 }
 .col-empty { font-size: 12px; color: #9aa3ac; text-align: center; padding: 24px 0; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
