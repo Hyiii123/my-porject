@@ -3,27 +3,49 @@ import gc
 import os
 import threading
 import time
-from typing import List, Optional
+from typing import List
 
 import requests
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
-from fastembed import TextEmbedding
 
 app = FastAPI(title="Zhiwen Knowledge Embedding, Semantic Search & RapidOCR Service")
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "zhiwen_knowledge")
 CACHE_DIR = os.getenv("FASTEMBED_CACHE_PATH", "/root/.cache/fastembed")
+OCR_ONLY_MODE = os.getenv("OCR_ONLY_MODE", "false").strip().lower() in ("1", "true", "yes")
+OCR_IDLE_UNLOAD_SECONDS = max(0, int(os.getenv("OCR_IDLE_UNLOAD_SECONDS", "0") or "0"))
 
 model = None
 _ocr_engine = None
+_ocr_last_used = 0.0
 _ocr_lock = threading.Lock()
+
+
+def _ocr_idle_reaper():
+    global _ocr_engine
+    while True:
+        time.sleep(30)
+        if _ocr_engine is not None and OCR_IDLE_UNLOAD_SECONDS > 0:
+            if time.time() - _ocr_last_used >= OCR_IDLE_UNLOAD_SECONDS:
+                with _ocr_lock:
+                    if _ocr_engine is not None and time.time() - _ocr_last_used >= OCR_IDLE_UNLOAD_SECONDS:
+                        _ocr_engine = None
+                        gc.collect()
+                        print("RapidOCR idle timeout reached; unloaded engine to reclaim memory.")
 
 
 @app.on_event("startup")
 def load_model():
     global model
+    if OCR_IDLE_UNLOAD_SECONDS > 0:
+        threading.Thread(target=_ocr_idle_reaper, daemon=True, name="ocr-idle-reaper").start()
+    if OCR_ONLY_MODE:
+        print("Started in OCR_ONLY_MODE (2C2G lightweight). Skipping FastEmbed BGE model; RapidOCR will lazy-load on demand.")
+        return
+    from fastembed import TextEmbedding
+
     print(f"Loading BAAI/bge-small-zh-v1.5 model from {CACHE_DIR}...")
     model = TextEmbedding(model_name="BAAI/bge-small-zh-v1.5", cache_dir=CACHE_DIR)
     print("Embedding model loaded successfully! RapidOCR will lazy-load on first /ocr call.")
@@ -31,7 +53,8 @@ def load_model():
 
 def get_ocr_engine():
     """Lazy-load RapidAI/RapidOCR (PP-OCRv4 mobile) with low-memory ONNX Runtime options."""
-    global _ocr_engine
+    global _ocr_engine, _ocr_last_used
+    _ocr_last_used = time.time()
     if _ocr_engine is not None:
         return _ocr_engine
     with _ocr_lock:
@@ -41,7 +64,7 @@ def get_ocr_engine():
         import rapidocr.inference_engine.onnxruntime.main as ort_main
         from rapidocr import ModelType, OCRVersion, RapidOCR
 
-        # Guard against ONNX Runtime 1.29 graph-optimizer & arena spikes inside 512MB container
+        # Guard against ONNX Runtime 1.29 graph-optimizer & arena spikes inside low-memory containers
         if not getattr(ort_main, "_zhiwen_low_mem_patched", False):
             orig_is = ort_main.InferenceSession
 
@@ -71,6 +94,7 @@ def get_ocr_engine():
                 "Global.max_side_len": 1280,
             }
         )
+        _ocr_last_used = time.time()
         print("RapidAI/RapidOCR (PP-OCRv4 mobile) initialized!")
         return _ocr_engine
 
@@ -93,10 +117,12 @@ def _decode_base64_image(raw_b64: str) -> bytes:
 
 
 def _run_ocr_bytes(img_bytes: bytes):
+    global _ocr_last_used
     engine = get_ocr_engine()
     t0 = time.time()
     with _ocr_lock:
         res = engine(img_bytes)
+        _ocr_last_used = time.time()
     elapsed_ms = int((time.time() - t0) * 1000)
 
     txts = list(getattr(res, "txts", None) or [])
@@ -132,7 +158,9 @@ def _run_ocr_bytes(img_bytes: bytes):
 def health():
     return {
         "status": "ok",
+        "mode": "ocr-only" if OCR_ONLY_MODE else "embedding+ocr",
         "collection": COLLECTION_NAME,
+        "embeddingLoaded": model is not None,
         "ocr": "RapidAI/RapidOCR (PP-OCRv4 mobile)",
         "ocrLoaded": _ocr_engine is not None,
     }
@@ -144,6 +172,8 @@ class EmbedRequest(BaseModel):
 
 @app.post("/embed")
 def embed(req: EmbedRequest):
+    if model is None:
+        raise HTTPException(status_code=503, detail="Embedding disabled in OCR_ONLY_MODE")
     vec = list(model.embed([req.text]))[0]
     return {"vector": [round(float(v), 6) for v in vec]}
 
@@ -200,6 +230,8 @@ def ocr_batch(req: OcrBatchRequest):
 
 @app.get("/search")
 def search(q: str = Query(..., description="Query text"), limit: int = 3):
+    if model is None:
+        return {"hits": []}
     from urllib.parse import unquote
 
     clean_q = unquote(q).strip()

@@ -48,6 +48,11 @@ for i in $(seq 1 30); do
   sleep 3
 done
 
+if [[ "${INIT_FRESH_DB:-false}" == "true" ]]; then
+  echo "==> [1.5/4] 执行全新空库全量初始化与 V2..V46 增量迁移..."
+  bash "${ROOT_DIR}/deploy/monolith/init-fresh-db.sh"
+fi
+
 echo "==> [2/4] 顺序构建并启动单体后端 zhiwen-monolith..."
 "${COMPOSE_CMD[@]}" up -d --build monolith
 

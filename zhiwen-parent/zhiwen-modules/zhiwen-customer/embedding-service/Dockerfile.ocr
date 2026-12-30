@@ -1,0 +1,14 @@
+ARG ZW_DOCKER_REGISTRY=docker.m.daocloud.io
+FROM ${ZW_DOCKER_REGISTRY}/library/python:3.11-slim
+
+WORKDIR /app
+COPY requirements-ocr.txt .
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r requirements-ocr.txt
+COPY main.py .
+
+ENV OCR_ONLY_MODE=true
+ENV OCR_IDLE_UNLOAD_SECONDS=300
+ENV TZ=Asia/Shanghai
+
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

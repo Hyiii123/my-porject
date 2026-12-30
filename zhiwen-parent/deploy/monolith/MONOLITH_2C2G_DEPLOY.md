@@ -52,9 +52,25 @@ Set-Location ..\business-admin; npm run build
    ```bash
    cp deploy/monolith/.env.monolith.example .env.monolith
    vim .env.monolith   # 填入数据库密码与大模型 API Key
+
+   # 场景 A：全新空白服务器从零初始化（自动补全 5 基础库 + V2..V46 全部 46 份增量迁移）
+   INIT_FRESH_DB=true bash deploy/monolith/start-monolith.sh
+
+   # 场景 B：已通过 migrate-from-microservices.sh 导入旧库数据，直接启动
    bash deploy/monolith/start-monolith.sh
    ```
-4. **验证入口**：
+4. **按需开启可选 AI 侧车（默认全部关闭以保持 < 1.3GB 内存）**：
+   ```bash
+   # ① 极轻量纯 RapidOCR（OCR_ONLY_MODE=true，空闲 ~45MB、5 分钟无请求自动卸载，2C2G+Swap 可用）
+   docker compose --env-file .env.monolith -f docker-compose.monolith.yml -p zhiwen-monolith --profile ai-ocr up -d --build ocr
+
+   # ② 全量 Qdrant + FastEmbed 语义向量检索（推荐 2C4G+；并在 .env.monolith 设 ZW_EMBEDDING_ENABLED=true）
+   docker compose --env-file .env.monolith -f docker-compose.monolith.yml -p zhiwen-monolith --profile ai-vector up -d --build qdrant embedding
+
+   # ③ Python DRAG-KP4SR 深度推荐推理服务（推荐 2C4G+；并在 .env.monolith 设 ZW_PYTHON_REC_ENABLED=true）
+   docker compose --env-file .env.monolith -f docker-compose.monolith.yml -p zhiwen-monolith --profile ai-rec up -d --build recommend
+   ```
+5. **验证入口**：
    - 单体健康与堆内存探针：`http://<IP>:8080/health`、`http://<IP>:8080/monolith/info`
    - 学员门户端：`http://<IP>:18081`（Cloudflare Tunnel 指向 `http://127.0.0.1:18081`）
    - 业务管理端：`http://<IP>:18082`（Cloudflare Tunnel 指向 `http://127.0.0.1:18082`）

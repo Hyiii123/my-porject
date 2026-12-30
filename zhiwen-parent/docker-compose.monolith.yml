@@ -1,17 +1,19 @@
 # =====================================================================
-# 智问学伴 2C2G 单体轻量版 Docker Compose（全站 4 容器，总内存压降至 < 1.3GB）
+# 智问学伴 2C2G 单体轻量版 Docker Compose（默认 4 容器，总内存压降至 < 1.3GB）
 # 与微服务版 docker-compose.yml（2C8G 生产集群）完全共存、零干扰
 #
-# 内存预算（2C2G 宿主机可用 ~1950MB + 建议配置 2GB Swap）：
-#   1. zhiwen-mysql     : mem_limit 420m  (实测常驻 ~240–320MB, performance_schema=OFF)
-#   2. zhiwen-redis     : mem_limit 128m  (实测常驻 ~25–45MB, maxmemory 96mb)
-#   3. zhiwen-monolith  : mem_limit 720m  (单 JVM 装配 6 域+网关+进程内MQ, 实测常驻 ~430–560MB)
-#   4. zhiwen-web       : mem_limit 64m   (单 Nginx 同时托管 portal + business-admin, ~15–25MB)
-#   合计容器常驻 ≈ 0.75–0.95GB；叠加 Linux 内核/Docker/cloudflared (~280MB) ≈ 1.05–1.25GB < 2GB！
+# 默认 4 容器内存预算（2C2G 宿主机可用 ~1950MB + 建议配置 2GB Swap）：
+#   1. zhiwen-mono-mysql    : mem_limit 420m  (调优常驻 ~240–320MB, performance_schema=OFF)
+#   2. zhiwen-mono-redis    : mem_limit 128m  (常驻 ~10–40MB, maxmemory 96mb)
+#   3. zhiwen-monolith      : mem_limit 720m  (实测热态 427MiB, 合并 6 域+网关+进程内MQ)
+#   4. zhiwen-mono-web      : mem_limit 64m   (单 Nginx 同时托管 portal + business-admin, ~10–25MB)
+#   合计容器常驻 ≈ 0.70–0.85GB；叠加 Linux 内核/Docker/cloudflared (~280MB) ≈ 1.00–1.15GB < 2GB！
 #
-# 可选扩展 Profile（默认不启动，按需开启）：
-#   --profile ai-ocr   : 启动 RapidOCR / FastEmbed 容器（需额外 ~250MB 内存或 2C4G）
-#   --profile dev-tool : 启动若依基础管理端 (ruoyi-ui)
+# 可选扩展 Profile（默认不启动，一条命令按需开关）：
+#   --profile ai-ocr     : 极轻量纯 RapidOCR 扫描件/截图识字（OCR_ONLY_MODE=true，空闲 ~45MB，
+#                          识字峰值 ~150–200MB，5 分钟空闲自动卸载；2C2G+Swap 亦可顺畅启用！）
+#   --profile ai-vector  : Qdrant + FastEmbed BGE-small-zh 向量检索 + OCR（推荐 2C4G+）
+#   --profile ai-rec     : Python DRAG-KP4SR 深度推荐算法侧车（推荐 2C4G+）
 # =====================================================================
 name: zhiwen-monolith
 
@@ -108,7 +110,10 @@ services:
       ZW_FILE_DOMAIN: "${ZW_FILE_DOMAIN:-/file}"
       ZW_RECORDING_DIR: /app/recordings
       ZW_EMBEDDING_ENABLED: "${ZW_EMBEDDING_ENABLED:-false}"
+      ZW_EMBEDDING_URL: "${ZW_EMBEDDING_URL:-http://zhiwen-mono-embedding:8000/embed}"
+      ZW_EMBEDDING_SEARCH_URL: "${ZW_EMBEDDING_SEARCH_URL:-http://zhiwen-mono-embedding:8000/search}"
       ZW_PYTHON_REC_ENABLED: "${ZW_PYTHON_REC_ENABLED:-false}"
+      PYTHON_REC_SERVICE_URL: "${PYTHON_REC_SERVICE_URL:-http://zhiwen-mono-recommend:5000/api/recommend/predict}"
       ZW_OCR_SERVICE_URL: "${ZW_OCR_SERVICE_URL:-http://zhiwen-mono-ocr:8000}"
       AI_BASE_URL: "${AI_BASE_URL:-https://api.ai-pixel.online}"
       AI_MODEL: "${AI_MODEL:-gpt-6.2-sol}"
@@ -178,15 +183,92 @@ services:
     networks:
       - zhiwen-monolith-net
 
-  # 可选：RapidOCR 扫描件/截图识字服务（默认不启，需要时加 --profile ai-ocr 启动）
+  # ==================== 可选侧车 1：极轻量纯 RapidOCR（2C2G+Swap 亦可启用） ====================
+  # 启用方式：docker compose -f docker-compose.monolith.yml -p zhiwen-monolith --profile ai-ocr up -d --build ocr
   ocr:
     profiles: ["ai-ocr"]
-    image: zhiwen-embedding:latest
+    build:
+      context: ./zhiwen-modules/zhiwen-customer/embedding-service
+      dockerfile: Dockerfile.ocr
+      args:
+        ZW_DOCKER_REGISTRY: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}
+    image: zhiwen/zhiwen-ocr-lite:local
     container_name: zhiwen-mono-ocr
     restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
-    mem_limit: 384m
+      OCR_ONLY_MODE: "true"
+      OCR_IDLE_UNLOAD_SECONDS: "${ZW_OCR_IDLE_UNLOAD_SECONDS:-300}"
+    mem_limit: 320m
+    memswap_limit: 640m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+  # ==================== 可选侧车 2：Qdrant + FastEmbed 向量检索（推荐 2C4G+） ====================
+  # 启用后在 .env.monolith 设 ZW_EMBEDDING_ENABLED=true 并可设 ZW_OCR_SERVICE_URL=http://zhiwen-mono-embedding:8000
+  qdrant:
+    profiles: ["ai-vector"]
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/qdrant/qdrant:latest
+    container_name: zhiwen-mono-qdrant
+    restart: unless-stopped
+    volumes:
+      - zhiwen_mono_qdrant_data:/qdrant/storage
+    environment:
+      TZ: Asia/Shanghai
+    mem_limit: 192m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+  embedding:
+    profiles: ["ai-vector"]
+    build:
+      context: ./zhiwen-modules/zhiwen-customer/embedding-service
+      dockerfile: Dockerfile
+    image: zhiwen/zhiwen-embedding:local
+    container_name: zhiwen-mono-embedding
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      OCR_ONLY_MODE: "false"
+      QDRANT_URL: http://zhiwen-mono-qdrant:6333
+      COLLECTION_NAME: zhiwen_knowledge
+    depends_on:
+      - qdrant
+    mem_limit: 448m
+    memswap_limit: 768m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+  # ==================== 可选侧车 3：DRAG-KP4SR Python 推荐推理服务（推荐 2C4G+） ====================
+  # 启用后在 .env.monolith 设 ZW_PYTHON_REC_ENABLED=true
+  recommend:
+    profiles: ["ai-rec"]
+    build:
+      context: ./recommend-service
+      dockerfile: Dockerfile
+    image: zhiwen/zhiwen-recommend:local
+    container_name: zhiwen-mono-recommend
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      PORT: 5000
+    mem_limit: 320m
+    memswap_limit: 640m
     logging:
       driver: "json-file"
       options:
@@ -200,6 +282,7 @@ volumes:
   zhiwen_mono_redis_data:
   zhiwen_mono_uploads:
   zhiwen_mono_recordings:
+  zhiwen_mono_qdrant_data:
 
 networks:
   zhiwen-monolith-net:
