@@ -32,7 +32,10 @@
         <router-link to="/interviewExp/index" :class="{ active: route.path.startsWith('/interviewExp') }">
           面试经验
         </router-link>
-        <router-link :to="{ name: 'interviewIndex' }" :class="{ active: route.path.startsWith('/interview') && !route.path.startsWith('/interviewExp') }">
+        <router-link to="/interviewBible/index" :class="{ active: route.path.startsWith('/interviewBible') }">
+          面试宝典
+        </router-link>
+        <router-link :to="{ name: 'interviewIndex' }" :class="{ active: route.path.startsWith('/interview') && !route.path.startsWith('/interviewExp') && !route.path.startsWith('/interviewBible') }">
           全真考场
         </router-link>
         <router-link :to="{ name: 'customerServiceIndex' }" :class="{ active: route.path.startsWith('/customer-service') }">
@@ -275,7 +278,7 @@ onUnmounted(() => {
 }
 
 .home-wrap {
-  max-width: 1240px;
+  max-width: 1296px;
   margin: 0 auto;
   padding: 0 10px 0 14px;
 }
@@ -358,7 +361,7 @@ onUnmounted(() => {
     font-weight: 500;
     color: var(--ink-muted);
     text-decoration: none;
-    padding: 6px 11px;
+    padding: 6px 9px;
     border-radius: 999px;
     transition: color 0.2s ease;
     white-space: nowrap;
@@ -375,7 +378,7 @@ onUnmounted(() => {
 }
 
 .home-nav-search {
-  width: 170px;
+  width: 152px;
   flex-shrink: 0;
   .nav-search-input {
     :deep(.el-input__wrapper) {

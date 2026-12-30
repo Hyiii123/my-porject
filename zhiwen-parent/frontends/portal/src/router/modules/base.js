@@ -160,6 +160,21 @@ export default [
     ],
   },
   {
+    path: '/interviewBible',
+    component: Layout,
+    name: 'interviewBible',
+    redirect: '/interviewBible/index',
+    meta: { title: '面试宝典' },
+    children: [
+      {
+        path: 'index',
+        name: 'interviewBibleIndex',
+        component: () => import('@/pages/interviewBible/index.vue'),
+        meta: { title: '面试宝典' },
+      }
+    ],
+  },
+  {
     path: '/personal',
     component: Layout,
     name: 'personal',

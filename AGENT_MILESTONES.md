@@ -14,6 +14,26 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-30 12:42:00 - 上线「面试宝典」个人复盘档案模块（顶栏 9 项单行导航、原声录音持久化绑定与 HTTP 206 回放、字幕/逐字稿一键 AI 拆题导入、十分制大模型整场总分与逐题精析）
+
+* **演进主题**：在学员端顶部胶囊导航栏新增 **「面试宝典」**（`/interviewBible/index`），构建面向个人真实面试复盘的「宣纸柔白 × 深松石青」主从工作台，完整打通数据库（`V43`）、音频持久化与 `206` 分段流式回放、字幕/逐字稿拆题导入以及真实大模型十分制（`0.0 ~ 10.0`）整体总分与逐题点评链路（严格遵循 Rule 1/2/3/4/5/6/8）。
+* **核心成果**：
+  1. **增量表结构与持久化音频挂载（`V43__create_interview_bible_tables.sql`）**：
+     - 在 `zhiwen_customer` 库新增 `cs_interview_bible_record` 与 `cs_interview_bible_item` 两张表（统一 `utf8mb4_0900_ai_ci` 排序规则，含 `overall_score` / `score` `DECIMAL(3,1)` 十分制字段、亮点/不足/解析字段、绑定录音元数据及上传时间、`timestamp_sec` 音频时间锚点）；
+     - 复用既有宿主机挂载卷 `/opt/zhiwen/data/interview-recordings/bible` 持久化存储音频（≤80MB，原子写入、安全扩展名白名单与路径穿越防护），零容器卷重建风险。
+  2. **后端微服务接口与真实大模型十分制评阅（`zhiwen-customer`）**：
+     - 新增 `InterviewBibleController`（`/interview-bible/**`）与 `InterviewBibleServiceImpl`，全部接口启用 `@RequiresLogin` 与严格 `user_id` 归属权校验防 IDOR 越权，并在 `CustomerL1HttpCacheConfig` 中显式排除 `/interview-bible` 缓存；
+     - 支持完整场次与单题 CRUD、HTTP `206` Range 分段音频回放/下载、`.txt/.srt/.vtt/.lrc/.md` 字幕解析（保留 `[mm:ss]` 时间锚点）、`gpt-6.2-sol` 逐字稿拆题（带正则兜底）以及独立无熔断污染的可选 Whisper STT 接口探测；
+     - **「AI 分析」十分制评阅**：按十分制（`0.0 ~ 10.0`）同步输出整场总分、整体评价与每道题得分、等级（`优秀/良好/一般/需加强/未作答`）、亮点、不足与综合改进解析，含防提示词注入约束与透明 `rule-fallback` 兜底；同时支持单题编辑后「AI 重评」并自动重算整场均分。
+  3. **学员端主从评阅工作台与顶栏适配（`portal` + `nginx.conf`）**：
+     - 升级 `Header.vue` 在「面试经验」与「全真考场」之间加入「面试宝典」并收紧间距，1440×900 与 1280×800 下 9 项导航均单行无换行、无溢出且激活态互不串扰；`permission.js` 放行访客页温和引导零 401；
+     - 新增 `interviewBible.js` 与 `pages/interviewBible/index.vue`（左侧场次台账、右侧标题+总分+醒目「AI 分析」按钮、常驻原声绑定播放条与倍速/时间点一键跳转、逐题评阅解析及录音一键导入/新增编辑/单题/逐字稿拆题 4 个弹窗，内置浏览器原生语音听写辅助）；
+     - `frontends/nginx.conf` 新增 `/customer/interview-bible` `120s` 长超时代理通道。
+  4. **定向验收与上线闭环**：
+     - 本地 JDK 17 编译 `zhiwen-customer`（11/11 `BUILD SUCCESS`）与 Portal Vite 生产构建（`follow-redirects=0`），串行热更并永久固化 `zhiwen/zhiwen-customer:local` 镜像（Nacos 72s 健康注册、启动零 ERROR）；
+     - 线上定向接口烟测：未登录拦截 `code=401`、真实 `gpt-6.2-sol` 十分制分析耗时 `19.15s`（总分 `4.0/10`，`Q1 8.0/10 良好` / `Q2 0.0/10 未作答`）、音频上传与 HTTP `206` Range（`bytes 0-15/8044`）、导入拆题及删除清理全绿（数据库与磁盘零残留）；
+     - 1440×900 / 1280×800 真机浏览器验收：顶栏 9 项单行对齐、激活态准确、零控制台报错、零 HTTP 401/404/500。
+
 ### 2026-12-28 00:08:00 - 全栈源码设计模式深度重构（净减 `22,754` 行冗余代码）+ 智能客服全端用户代办 Copilot 与语音/图片多模态能力上线
 
 * **演进主题**：全面审查前后端源码，综合应用 **Template Method、Strategy + OCP Registry、Facade/Factory、Observer/Sink、Config-Table、Shared Package** 等设计模式清理死代码并抽取跨服务公共基座；同步将智能客服板块升级为**全端用户操作代办 Copilot + 实时中文语音听写 + 多模态图片上传/粘贴/拖拽识图**并完成界面精简净化，全部严格串行部署至 ECS 并通过后端定向接口与真机浏览器验收（遵循 Rule 1/2/3/4/5/6/7/8）。
