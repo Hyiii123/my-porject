@@ -3,20 +3,29 @@ package com.zhiwen.common.redis.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.zhiwen.common.core.domain.R;
+import com.zhiwen.common.core.web.page.TableDataInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.InputStream;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
+import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
  * 全局 HTTP 读请求 L1 本地缓存抽象模板 (Template Method Pattern)
@@ -63,6 +72,15 @@ public abstract class AbstractL1HttpCacheConfig implements WebMvcConfigurer {
     }
 
     /**
+     * 工具方法：判断当前请求是否未携带任何登录身份头（仅纯匿名请求允许命中无用户态的共享缓存）
+     */
+    protected static boolean isAnonymousRequest(HttpServletRequest request) {
+        String uid = request.getHeader("user_id");
+        String auth = request.getHeader("Authorization");
+        return (uid == null || uid.isBlank()) && (auth == null || auth.isBlank());
+    }
+
+    /**
      * 工具方法：为包含用户私有状态的接口追加用户隔离后缀
      *
      * @param requireIdentity 为 true 时若无 user_id 与 Authorization 则返回 null（禁止匿名共享私有接口）
@@ -80,6 +98,39 @@ public abstract class AbstractL1HttpCacheConfig implements WebMvcConfigurer {
                     : auth);
         }
         return requireIdentity ? null : key;
+    }
+
+    /**
+     * 判断响应体是否属于可安全缓存的成功 JSON 载荷（严禁缓存二进制/流式下载与业务异常响应）
+     */
+    private static boolean isCacheableJsonBody(Object body, MediaType contentType, ServerHttpResponse response) {
+        if (body == null
+                || body instanceof byte[]
+                || body instanceof Resource
+                || body instanceof StreamingResponseBody
+                || body instanceof InputStream) {
+            return false;
+        }
+        if (contentType != null && !contentType.isCompatibleWith(MediaType.APPLICATION_JSON)) {
+            return false;
+        }
+        if (response.getHeaders().containsKey(HttpHeaders.CONTENT_DISPOSITION)) {
+            return false;
+        }
+        if (response instanceof ServletServerHttpResponse servletResp
+                && servletResp.getServletResponse().getStatus() != HttpServletResponse.SC_OK) {
+            return false;
+        }
+        if (body instanceof R<?> r) {
+            return r.getCode() == R.SUCCESS;
+        }
+        if (body instanceof TableDataInfo table) {
+            return table.getCode() == 200;
+        }
+        if (body instanceof Map<?, ?> map && map.containsKey("code")) {
+            return Objects.equals(String.valueOf(map.get("code")), "200");
+        }
+        return true;
     }
 
     /**
@@ -149,7 +200,8 @@ public abstract class AbstractL1HttpCacheConfig implements WebMvcConfigurer {
         public Object beforeBodyWrite(Object body, MethodParameter returnType, MediaType selectedContentType,
                                       Class<? extends HttpMessageConverter<?>> selectedConverterType,
                                       ServerHttpRequest request, ServerHttpResponse response) {
-            if (body != null && request instanceof ServletServerHttpRequest servletReq) {
+            if (isCacheableJsonBody(body, selectedContentType, response)
+                    && request instanceof ServletServerHttpRequest servletReq) {
                 String key = owner.resolveCacheKey(servletReq.getServletRequest());
                 if (key != null) {
                     try {

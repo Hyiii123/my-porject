@@ -61,10 +61,18 @@ public class ResumeTextExtractor {
                 throw new ServiceException("暂不支持旧版二进制 .doc 格式，请在 Word/WPS 中「另存为」.docx 或 .pdf 后上传");
             }
 
-            // 1.5 图片文件直接走 RapidAI/RapidOCR 识别
+            // 1.5 位图图片文件直接走 RapidAI/RapidOCR 识别（显式排除 SVG 矢量图）
+            String ct = file.getContentType() != null
+                    ? file.getContentType().toLowerCase().split(";")[0].trim() : "";
+            if (lowerName.endsWith(".svg") || "image/svg+xml".equals(ct)) {
+                throw new ServiceException("暂不支持 SVG 矢量图识别，请转为 PNG / JPG 图片或 PDF 后上传");
+            }
             boolean isImage = lowerName.endsWith(".png") || lowerName.endsWith(".jpg")
                     || lowerName.endsWith(".jpeg") || lowerName.endsWith(".webp") || lowerName.endsWith(".bmp")
-                    || (file.getContentType() != null && file.getContentType().startsWith("image/"));
+                    || lowerName.endsWith(".tif") || lowerName.endsWith(".tiff")
+                    || "image/png".equals(ct) || "image/jpeg".equals(ct) || "image/jpg".equals(ct)
+                    || "image/webp".equals(ct) || "image/bmp".equals(ct) || "image/x-ms-bmp".equals(ct)
+                    || "image/tiff".equals(ct);
             if (isImage) {
                 if (rapidOcrClient == null) {
                     throw new ServiceException("OCR 识别引擎暂未就绪，请改传文字版 PDF / DOCX / MD / TXT");

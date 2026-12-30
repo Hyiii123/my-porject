@@ -1151,10 +1151,24 @@ async function convertSessionToBible(session) {
     ElMessage.warning('该场次暂无可导入的问答轮次')
     return
   }
+  const expectedTitle = `${session.targetJob}（考场复盘）`
+  const sessionTimeTag = session.createTime ? dayjs(session.createTime).format('YYYY-MM-DD HH:mm') : ''
+  const existing = records.value.find(
+    r => r.category === 'mock' && r.title === expectedTitle
+      && (!sessionTimeTag || formatDateTime(r.interviewDate || r.createTime) === sessionTimeTag)
+  )
+  if (existing) {
+    activeSession.value = null
+    sessionRecordings.value = []
+    revokePlayingRecBlob()
+    await selectRecord(existing.id)
+    ElMessage.info('该场次已导入过宝典复盘，已为您直接定位到对应记录')
+    return
+  }
   convertingSession.value = true
   try {
     const payload = {
-      title: `${session.targetJob}（考场复盘）`,
+      title: expectedTitle,
       company: session.companyTarget || '',
       position: session.targetJob || '',
       roundStage: '模拟复盘',
@@ -1172,11 +1186,13 @@ async function convertSessionToBible(session) {
     if (created && created.code === 200 && created.data?.id) {
       const analyzed = await analyzeBibleRecord(created.data.id)
       const finalRec = (analyzed && analyzed.code === 200 && analyzed.data) ? analyzed.data : created.data
+      const hasRecs = sessionRecordings.value.length > 0
       activeSession.value = null
       sessionRecordings.value = []
       revokePlayingRecBlob()
       activeRecord.value = finalRec
-      ElMessage.success(`已转存至模拟面试并完成十分制 AI 分析：${formatScore(finalRec.overallScore)} / 10`)
+      const recTip = hasRecs ? '（原考场录音仍永久保留在考场档案中）' : ''
+      ElMessage.success(`已转存至模拟面试并完成十分制 AI 分析：${formatScore(finalRec.overallScore)} / 10${recTip}`)
       await Promise.all([loadRecords(true), loadStats()])
     }
   } finally {

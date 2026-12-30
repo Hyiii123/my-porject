@@ -1,9 +1,12 @@
 package com.zhiwen.monolith.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 class MonolithRoutingTest {
 
@@ -53,5 +56,52 @@ class MonolithRoutingTest {
                 com.zhiwen.system.controller.SysUserController.class));
         assertEquals("file", MonolithDomainRoutingConfig.resolveDomainPrefix(
                 com.zhiwen.file.controller.MediaController.class));
+    }
+
+    @Test
+    void shouldIsolatePrivateUsersAndSkipExportsAndTokensInL1Cache() {
+        MonolithL1HttpCacheConfig cfg = new MonolithL1HttpCacheConfig();
+
+        // 1. 购物车 / 优惠券 / 菜单路由 / 学习进度 必须按用户严格隔离，且匿名直接跳过
+        MockHttpServletRequest cartAnon = new MockHttpServletRequest("GET", "/__mod/trade/carts");
+        assertNull(cfg.resolveCacheKey(cartAnon));
+
+        MockHttpServletRequest cartU1 = new MockHttpServletRequest("GET", "/__mod/trade/carts");
+        cartU1.addHeader("user_id", "101");
+        MockHttpServletRequest cartU2 = new MockHttpServletRequest("GET", "/__mod/trade/carts");
+        cartU2.addHeader("user_id", "202");
+        assertNotEquals(cfg.resolveCacheKey(cartU1), cfg.resolveCacheKey(cartU2));
+
+        MockHttpServletRequest routersAdmin = new MockHttpServletRequest("GET", "/__mod/system/menu/getRouters");
+        routersAdmin.addHeader("user_id", "1");
+        MockHttpServletRequest routersUser = new MockHttpServletRequest("GET", "/__mod/system/menu/getRouters");
+        routersUser.addHeader("user_id", "202");
+        assertNotEquals(cfg.resolveCacheKey(routersAdmin), cfg.resolveCacheKey(routersUser));
+
+        MockHttpServletRequest lessonsU1 = new MockHttpServletRequest("GET", "/__mod/education/lessons/page");
+        lessonsU1.addHeader("user_id", "101");
+        MockHttpServletRequest lessonsU2 = new MockHttpServletRequest("GET", "/__mod/education/lessons/page");
+        lessonsU2.addHeader("user_id", "202");
+        assertNotEquals(cfg.resolveCacheKey(lessonsU1), cfg.resolveCacheKey(lessonsU2));
+
+        // 2. 一次性幂等 Token 与 CSV 导出严禁进入 L1 缓存
+        MockHttpServletRequest tokenReq = new MockHttpServletRequest("GET", "/__mod/trade/orders/token");
+        tokenReq.addHeader("user_id", "101");
+        assertNull(cfg.resolveCacheKey(tokenReq));
+
+        MockHttpServletRequest exportOrders = new MockHttpServletRequest("GET", "/__mod/trade/trade-growth/admin/export/orders");
+        exportOrders.addHeader("user_id", "1");
+        assertNull(cfg.resolveCacheKey(exportOrders));
+
+        MockHttpServletRequest exportCohort = new MockHttpServletRequest("GET", "/__mod/education/admin/institution/cohorts/1/export");
+        exportCohort.addHeader("user_id", "1");
+        assertNull(cfg.resolveCacheKey(exportCohort));
+
+        // 3. 公开课程大厅匿名共享、登录态按用户隔离
+        MockHttpServletRequest portalAnon = new MockHttpServletRequest("GET", "/__mod/education/courses/portal");
+        assertNotNull(cfg.resolveCacheKey(portalAnon));
+        MockHttpServletRequest portalU1 = new MockHttpServletRequest("GET", "/__mod/education/courses/portal");
+        portalU1.addHeader("user_id", "101");
+        assertNotEquals(cfg.resolveCacheKey(portalAnon), cfg.resolveCacheKey(portalU1));
     }
 }

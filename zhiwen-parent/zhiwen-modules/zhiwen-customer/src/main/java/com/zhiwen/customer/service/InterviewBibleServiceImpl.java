@@ -1,6 +1,7 @@
 package com.zhiwen.customer.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -21,6 +22,7 @@ import com.zhiwen.customer.domain.interview.dto.InterviewBibleSaveRequest;
 import com.zhiwen.customer.mapper.InterviewBibleItemMapper;
 import com.zhiwen.customer.mapper.InterviewBibleRecordMapper;
 import com.zhiwen.customer.service.support.CustomerAiHelper;
+import com.zhiwen.customer.service.support.CustomerTxHelper;
 import com.zhiwen.customer.service.support.InterviewQuestionEngine;
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,6 +41,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
@@ -76,6 +79,9 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
     private final CustomerAiProperties aiProperties;
     private final RedisService redisService;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private CustomerTxHelper txHelper;
 
     @Value("${interview.recording.dir:/app/recordings}")
     private String baseRecordingDir;
@@ -435,9 +441,38 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteItem(Long itemId) {
         InterviewBibleItem item = requireOwnedItem(itemId);
+        Long recordId = item.getRecordId();
         itemMapper.deleteById(item.getId());
+        recalculateRecordOverallScore(recordId);
+    }
+
+    private void recalculateRecordOverallScore(Long recordId) {
+        if (recordId == null) {
+            return;
+        }
+        List<InterviewBibleItem> remaining = itemMapper.selectList(
+                new LambdaQueryWrapper<InterviewBibleItem>().eq(InterviewBibleItem::getRecordId, recordId));
+        BigDecimal sum = BigDecimal.ZERO;
+        int scoredCnt = 0;
+        if (remaining != null) {
+            for (InterviewBibleItem it : remaining) {
+                if (it.getScore() != null) {
+                    sum = sum.add(it.getScore());
+                    scoredCnt++;
+                }
+            }
+        }
+        BigDecimal avg = scoredCnt > 0
+                ? sum.divide(BigDecimal.valueOf(scoredCnt), 1, RoundingMode.HALF_UP)
+                : null;
+        // 必须用 LambdaUpdateWrapper 显式置 NULL，避免 MyBatis-Plus updateById 跳过 null 字段
+        recordMapper.update(null, new LambdaUpdateWrapper<InterviewBibleRecord>()
+                .eq(InterviewBibleRecord::getId, recordId)
+                .set(InterviewBibleRecord::getOverallScore, avg)
+                .set(InterviewBibleRecord::getUpdateTime, LocalDateTime.now()));
     }
 
     @Override
@@ -466,14 +501,16 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
     public void deleteAudio(Long recordId) {
         InterviewBibleRecord record = requireOwnedRecord(recordId);
         String oldFile = record.getAudioFileName();
-        record.setAudioFileName(null);
-        record.setAudioOriginalName(null);
-        record.setAudioMimeType(null);
-        record.setAudioFileSize(0L);
-        record.setAudioDurationSeconds(0);
-        record.setAudioUploadedAt(null);
-        record.setUpdateTime(LocalDateTime.now());
-        recordMapper.updateById(record);
+        // 必须用 LambdaUpdateWrapper 显式清空 NULL 字段，否则 updateById 默认策略会跳过 null 导致数据库残留幽灵文件名
+        recordMapper.update(null, new LambdaUpdateWrapper<InterviewBibleRecord>()
+                .eq(InterviewBibleRecord::getId, record.getId())
+                .set(InterviewBibleRecord::getAudioFileName, null)
+                .set(InterviewBibleRecord::getAudioOriginalName, null)
+                .set(InterviewBibleRecord::getAudioMimeType, null)
+                .set(InterviewBibleRecord::getAudioFileSize, 0L)
+                .set(InterviewBibleRecord::getAudioDurationSeconds, 0)
+                .set(InterviewBibleRecord::getAudioUploadedAt, null)
+                .set(InterviewBibleRecord::getUpdateTime, LocalDateTime.now()));
         if (StringUtils.hasText(oldFile)) {
             safeDelete(resolveAudioFile(oldFile));
         }
@@ -628,7 +665,7 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    // 剥离方法级 @Transactional：外部大模型拆题(最长38s)与自动AI分析(最长38s)严禁占用 HikariCP 数据库连接
     public InterviewBibleRecord parseTranscriptIntoRecord(Long recordId, InterviewBibleParseRequest request) {
         InterviewBibleRecord record = requireOwnedRecord(recordId);
         String text = request != null && StringUtils.hasText(request.getTranscriptText())
@@ -644,44 +681,52 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
             throw new ServiceException("未能从文本中识别出明确的面试问答，请尝试使用「问：.../答：...」格式或手动添加题目");
         }
 
-        record.setTranscriptText(cleanText);
-        record.setTranscriptSource(StringUtils.hasText(request != null ? request.getTranscriptSource() : null)
-                ? safeTrim(request.getTranscriptSource(), 32) : "manual_paste");
-        if (!StringUtils.hasText(record.getCompany()) && StringUtils.hasText(parsed.company())) {
-            record.setCompany(safeTrim(parsed.company(), 110));
-        }
-        if (!StringUtils.hasText(record.getPosition()) && StringUtils.hasText(parsed.position())) {
-            record.setPosition(safeTrim(parsed.position(), 110));
-        }
-        if (!StringUtils.hasText(record.getRoundStage()) && StringUtils.hasText(parsed.roundStage())) {
-            record.setRoundStage(safeTrim(parsed.roundStage(), 60));
-        }
-        record.setUpdateTime(LocalDateTime.now());
-        recordMapper.updateById(record);
+        Runnable persistAction = () -> {
+            record.setTranscriptText(cleanText);
+            record.setTranscriptSource(StringUtils.hasText(request != null ? request.getTranscriptSource() : null)
+                    ? safeTrim(request.getTranscriptSource(), 32) : "manual_paste");
+            if (!StringUtils.hasText(record.getCompany()) && StringUtils.hasText(parsed.company())) {
+                record.setCompany(safeTrim(parsed.company(), 110));
+            }
+            if (!StringUtils.hasText(record.getPosition()) && StringUtils.hasText(parsed.position())) {
+                record.setPosition(safeTrim(parsed.position(), 110));
+            }
+            if (!StringUtils.hasText(record.getRoundStage()) && StringUtils.hasText(parsed.roundStage())) {
+                record.setRoundStage(safeTrim(parsed.roundStage(), 60));
+            }
+            record.setUpdateTime(LocalDateTime.now());
+            recordMapper.updateById(record);
 
-        boolean replace = request != null && Boolean.TRUE.equals(request.getReplaceExisting());
-        int startOrder = 1;
-        if (replace) {
-            itemMapper.delete(new LambdaQueryWrapper<InterviewBibleItem>().eq(InterviewBibleItem::getRecordId, record.getId()));
+            boolean replace = request != null && Boolean.TRUE.equals(request.getReplaceExisting());
+            int startOrder = 1;
+            if (replace) {
+                itemMapper.delete(new LambdaQueryWrapper<InterviewBibleItem>().eq(InterviewBibleItem::getRecordId, record.getId()));
+            } else {
+                int existing = Math.toIntExact(itemMapper.selectCount(
+                        new LambdaQueryWrapper<InterviewBibleItem>().eq(InterviewBibleItem::getRecordId, record.getId())));
+                startOrder = existing + 1;
+            }
+            LocalDateTime now = LocalDateTime.now();
+            for (ParsedItem pi : parsed.items()) {
+                InterviewBibleItem item = new InterviewBibleItem();
+                item.setRecordId(record.getId());
+                item.setUserId(record.getUserId());
+                item.setSortOrder(startOrder++);
+                item.setQuestionText(pi.questionText().trim());
+                item.setUserAnswer(pi.userAnswer() != null ? pi.userAnswer().trim() : "");
+                item.setTimestampSec(sanitizeTimestamp(pi.timestampSec()));
+                item.setQuestionTime(record.getInterviewDate() != null ? record.getInterviewDate() : now);
+                item.setVerdict("");
+                item.setCreateTime(now);
+                item.setUpdateTime(now);
+                itemMapper.insert(item);
+            }
+        };
+
+        if (txHelper != null) {
+            txHelper.runInTxVoid(persistAction);
         } else {
-            int existing = Math.toIntExact(itemMapper.selectCount(
-                    new LambdaQueryWrapper<InterviewBibleItem>().eq(InterviewBibleItem::getRecordId, record.getId())));
-            startOrder = existing + 1;
-        }
-        LocalDateTime now = LocalDateTime.now();
-        for (ParsedItem pi : parsed.items()) {
-            InterviewBibleItem item = new InterviewBibleItem();
-            item.setRecordId(record.getId());
-            item.setUserId(record.getUserId());
-            item.setSortOrder(startOrder++);
-            item.setQuestionText(pi.questionText().trim());
-            item.setUserAnswer(pi.userAnswer() != null ? pi.userAnswer().trim() : "");
-            item.setTimestampSec(sanitizeTimestamp(pi.timestampSec()));
-            item.setQuestionTime(record.getInterviewDate() != null ? record.getInterviewDate() : now);
-            item.setVerdict("");
-            item.setCreateTime(now);
-            item.setUpdateTime(now);
-            itemMapper.insert(item);
+            persistAction.run();
         }
 
         if (request != null && Boolean.TRUE.equals(request.getAutoAnalyze())) {

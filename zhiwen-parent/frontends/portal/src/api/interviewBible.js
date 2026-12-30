@@ -47,6 +47,24 @@ export const parseBibleTranscript = (recordId, data) =>
 export const deleteBibleAudio = (recordId) =>
   request({ url: `/customer/interview-bible/${recordId}/audio`, method: 'delete' })
 
+const parseFetchJson = async (resp) => {
+  const text = await resp.text()
+  try {
+    return text ? JSON.parse(text) : { code: resp.ok ? 200 : resp.status, msg: '' }
+  } catch (e) {
+    if (resp.status === 413) {
+      return { code: 413, msg: '上传文件超出服务器大小限制（单个录音最大 80MB）' }
+    }
+    if (resp.status === 504 || resp.status === 502) {
+      return { code: resp.status, msg: '服务端处理超时或暂时繁忙，请稍后重试' }
+    }
+    if (resp.status === 401) {
+      return { code: 401, msg: '登录状态已失效，请重新登录' }
+    }
+    return { code: resp.status || 500, msg: `请求失败（HTTP ${resp.status}）` }
+  }
+}
+
 export const uploadBibleAudio = async (recordId, file, durationSeconds = 0) => {
   const fd = new FormData()
   fd.append('file', file)
@@ -58,7 +76,7 @@ export const uploadBibleAudio = async (recordId, file, durationSeconds = 0) => {
     headers: getAuthHeaders(),
     body: fd
   })
-  return resp.json()
+  return parseFetchJson(resp)
 }
 
 export const importBibleFromAudio = async (formData) => {
@@ -67,7 +85,7 @@ export const importBibleFromAudio = async (formData) => {
     headers: getAuthHeaders(),
     body: formData
   })
-  return resp.json()
+  return parseFetchJson(resp)
 }
 
 export const fetchBibleAudioBlob = async (recordId, { download = false } = {}) => {
@@ -91,5 +109,5 @@ export const recognizeOcrFile = async (file) => {
     headers: getAuthHeaders(),
     body: fd
   })
-  return resp.json()
+  return parseFetchJson(resp)
 }

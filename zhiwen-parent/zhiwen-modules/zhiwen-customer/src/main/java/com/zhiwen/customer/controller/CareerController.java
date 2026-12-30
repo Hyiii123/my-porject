@@ -208,24 +208,58 @@ public class CareerController extends BaseController {
     @PutMapping("/applications/{id}")
     public AjaxResult updateApplication(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Long userId = uid();
-        String stage = str(body, "stage");
-        if (StringUtils.hasText(stage) && !VALID_STAGES.contains(stage)) {
-            throw new ServiceException("不支持的投递阶段：" + stage);
+        if (body == null) {
+            return AjaxResult.success("已更新投递进度");
         }
-        String rawRej = str(body, "rejectedStage");
-        String rejectedStage = ("rejected".equals(stage) && VALID_REJECTED_STAGES.contains(rawRej)) ? rawRej : null;
+        List<Map<String, Object>> existingList = jdbcTemplate.queryForList(
+                "SELECT company, position, city, salary_range, stage, rejected_stage, applied_date, source_url, jd_text, notes "
+                        + "FROM cs_job_application WHERE id = ? AND user_id = ? LIMIT 1",
+                id, userId);
+        if (existingList.isEmpty()) {
+            throw new ServiceException("投递记录不存在或无权修改");
+        }
+        Map<String, Object> cur = existingList.get(0);
+
+        String company = body.containsKey("company") && StringUtils.hasText(str(body, "company"))
+                ? str(body, "company") : str(cur, "company");
+        String position = body.containsKey("position") && StringUtils.hasText(str(body, "position"))
+                ? str(body, "position") : str(cur, "position");
+        String city = body.containsKey("city") ? str(body, "city") : str(cur, "city");
+        String salaryRange = body.containsKey("salaryRange") ? str(body, "salaryRange") : str(cur, "salary_range");
+        String sourceUrl = body.containsKey("sourceUrl") ? str(body, "sourceUrl") : str(cur, "source_url");
+        String jdText = body.containsKey("jdText") ? str(body, "jdText") : str(cur, "jd_text");
+        String notes = body.containsKey("notes") ? str(body, "notes") : str(cur, "notes");
+        String appliedDate = body.containsKey("appliedDate") ? str(body, "appliedDate") : "";
+
+        String stage = str(cur, "stage");
+        if (body.containsKey("stage") && StringUtils.hasText(str(body, "stage"))) {
+            String nextStage = str(body, "stage");
+            if (!VALID_STAGES.contains(nextStage)) {
+                throw new ServiceException("不支持的投递阶段：" + nextStage);
+            }
+            stage = nextStage;
+        }
+
+        String rejectedStage = null;
+        if ("rejected".equals(stage)) {
+            if (body.containsKey("rejectedStage")) {
+                String rawRej = str(body, "rejectedStage");
+                rejectedStage = VALID_REJECTED_STAGES.contains(rawRej) ? rawRej : null;
+            } else {
+                String curRej = str(cur, "rejected_stage");
+                rejectedStage = VALID_REJECTED_STAGES.contains(curRej) ? curRej : null;
+            }
+        }
+
         jdbcTemplate.update(
                 "UPDATE cs_job_application SET "
-                        + "company = COALESCE(NULLIF(?, ''), company), "
-                        + "position = COALESCE(NULLIF(?, ''), position), "
-                        + "city = ?, salary_range = ?, "
-                        + "stage = COALESCE(NULLIF(?, ''), stage), "
-                        + "rejected_stage = ?, "
+                        + "company = ?, position = ?, city = ?, salary_range = ?, "
+                        + "stage = ?, rejected_stage = ?, "
                         + "applied_date = COALESCE(NULLIF(?, ''), applied_date), "
                         + "source_url = ?, jd_text = ?, notes = ? "
                         + "WHERE id = ? AND user_id = ?",
-                str(body, "company"), str(body, "position"), str(body, "city"), str(body, "salaryRange"),
-                stage, rejectedStage, str(body, "appliedDate"), str(body, "sourceUrl"), str(body, "jdText"), str(body, "notes"),
+                company, position, city, salaryRange,
+                stage, rejectedStage, appliedDate, sourceUrl, jdText, notes,
                 id, userId);
         return AjaxResult.success("已更新投递进度");
     }

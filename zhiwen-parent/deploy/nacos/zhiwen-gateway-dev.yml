@@ -17,7 +17,7 @@ spring:
     gateway:
       httpclient:
         connect-timeout: 15000
-        response-timeout: 45s
+        response-timeout: 65s
         pool:
           type: ELASTIC
           max-connections: 4000
@@ -94,6 +94,9 @@ spring:
             - Path=/customer/**
           filters:
             - StripPrefix=1
+          metadata:
+            response-timeout: 120000
+            connect-timeout: 15000
         # 旧客服路径必须在通用 /cs/** 之前匹配，否则会被教育服务接收。
         - id: zhiwen-customer-legacy
           uri: lb://zhiwen-customer

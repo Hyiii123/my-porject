@@ -228,13 +228,17 @@ def ocr_batch(req: OcrBatchRequest):
     }
 
 
-@app.get("/search")
-def search(q: str = Query(..., description="Query text"), limit: int = 3):
+class SearchRequest(BaseModel):
+    query: str
+    limit: int = 3
+
+
+def _execute_search(raw_query: str, limit: int):
     if model is None:
         return {"hits": []}
     from urllib.parse import unquote
 
-    clean_q = unquote(q).strip()
+    clean_q = unquote(raw_query or "").strip()
     while "%" in clean_q:
         new_q = unquote(clean_q)
         if new_q == clean_q:
@@ -242,10 +246,11 @@ def search(q: str = Query(..., description="Query text"), limit: int = 3):
         clean_q = new_q
     if not clean_q:
         return {"hits": []}
+    safe_limit = max(1, min(int(limit or 3), 20))
     vec = list(model.embed([clean_q]))[0]
     vec_list = [round(float(v), 6) for v in vec]
 
-    search_payload = {"vector": vec_list, "limit": limit, "with_payload": True}
+    search_payload = {"vector": vec_list, "limit": safe_limit, "with_payload": True}
     try:
         resp = requests.post(
             f"{QDRANT_URL}/collections/{COLLECTION_NAME}/points/search",
@@ -271,3 +276,13 @@ def search(q: str = Query(..., description="Query text"), limit: int = 3):
     except Exception as e:
         print(f"Error querying Qdrant: {e}")
     return {"hits": []}
+
+
+@app.get("/search")
+def search(q: str = Query(..., description="Query text"), limit: int = 3):
+    return _execute_search(q, limit)
+
+
+@app.post("/search")
+def search_post(req: SearchRequest):
+    return _execute_search(req.query, req.limit)

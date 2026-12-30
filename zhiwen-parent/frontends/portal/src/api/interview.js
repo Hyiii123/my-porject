@@ -68,6 +68,24 @@ const getAuthHeaders = () => {
   return {}
 }
 
+const parseFetchJson = async (resp) => {
+  const text = await resp.text()
+  try {
+    return text ? JSON.parse(text) : { code: resp.ok ? 200 : resp.status, msg: '' }
+  } catch (e) {
+    if (resp.status === 413) {
+      return { code: 413, msg: '上传文件超出服务器大小限制' }
+    }
+    if (resp.status === 504 || resp.status === 502) {
+      return { code: resp.status, msg: '服务端解析或处理超时，请稍后重试' }
+    }
+    if (resp.status === 401) {
+      return { code: 401, msg: '登录状态已失效，请重新登录' }
+    }
+    return { code: resp.status || 500, msg: `请求失败（HTTP ${resp.status}）` }
+  }
+}
+
 export const uploadInterviewRecording = async (sessionId, formData, { keepalive = false } = {}) => {
   const resp = await fetch(`/customer/interview/${sessionId}/recordings`, {
     method: 'POST',
@@ -75,7 +93,7 @@ export const uploadInterviewRecording = async (sessionId, formData, { keepalive 
     body: formData,
     keepalive
   })
-  return resp.json()
+  return parseFetchJson(resp)
 }
 
 export const getInterviewRecordings = (sessionId) =>
@@ -114,7 +132,7 @@ export const uploadKnowledgeBankFile = async (file, bankName = '') => {
     headers: getAuthHeaders(),
     body: fd
   })
-  return resp.json()
+  return parseFetchJson(resp)
 }
 
 export const deleteKnowledgeBank = (bankId) =>

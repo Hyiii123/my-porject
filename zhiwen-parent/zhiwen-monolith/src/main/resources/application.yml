@@ -43,8 +43,8 @@ spring:
       write-dates-as-timestamps: false
   servlet:
     multipart:
-      max-file-size: 80MB
-      max-request-size: 80MB
+      max-file-size: 100MB
+      max-request-size: 100MB
   ai:
     openai:
       api-key: ${AI_RECOMMEND_API_KEY:dummy-key-for-spring-ai-init}

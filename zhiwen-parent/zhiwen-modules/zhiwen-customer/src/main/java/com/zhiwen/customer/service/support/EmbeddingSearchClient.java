@@ -2,12 +2,11 @@ package com.zhiwen.customer.service.support;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.Map;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -50,12 +49,11 @@ public class EmbeddingSearchClient {
             if (cleanQuery.length() > 500) {
                 cleanQuery = cleanQuery.substring(0, 500);
             }
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(
-                    Map.of("query", cleanQuery, "limit", 1), headers);
+            String encodedQuery = URLEncoder.encode(cleanQuery, StandardCharsets.UTF_8).replace("+", "%20");
+            String sep = searchUrl.contains("?") ? "&" : "?";
+            URI targetUri = URI.create(searchUrl + sep + "q=" + encodedQuery + "&limit=1");
 
-            ResponseEntity<String> response = fastRestTemplate.postForEntity(searchUrl, entity, String.class);
+            ResponseEntity<String> response = fastRestTemplate.getForEntity(targetUri, String.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 JsonNode hits = objectMapper.readTree(response.getBody()).path("hits");
                 if (hits.isArray() && !hits.isEmpty()) {

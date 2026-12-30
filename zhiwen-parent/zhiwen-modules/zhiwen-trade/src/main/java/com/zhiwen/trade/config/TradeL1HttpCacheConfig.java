@@ -29,10 +29,19 @@ public class TradeL1HttpCacheConfig extends AbstractL1HttpCacheConfig {
             return null;
         }
         String uri = request.getRequestURI();
-        if (uri.contains("/my") || uri.contains("/me") || uri.contains("/orders")) {
-            return appendUserKey(key, request, 20, false);
+        // 严禁缓存一次性幂等 Token、实时状态轮询、CSV 导出、预下单计算与内部调用
+        if (uri.contains("/token") || uri.contains("/idempotency-token")
+                || uri.contains("/export") || uri.contains("/status")
+                || uri.contains("/next") || uri.contains("/prePlaceOrder")
+                || uri.contains("/internal/")) {
+            return null;
         }
-        return key;
+        // 仅明确无用户状态的公共接口允许匿名共享；其余全部按用户严格隔离，杜绝购物车/优惠券/订单/退款跨用户串读
+        boolean isPublicShared = uri.startsWith("/trade-growth/plans") || uri.startsWith("/pay/channels");
+        if (isPublicShared && isAnonymousRequest(request)) {
+            return key;
+        }
+        return appendUserKey(key, request, 24, true);
     }
 
     @ControllerAdvice

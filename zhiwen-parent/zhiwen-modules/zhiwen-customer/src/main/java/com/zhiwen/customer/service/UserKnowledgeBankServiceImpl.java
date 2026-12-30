@@ -11,6 +11,7 @@ import com.zhiwen.customer.domain.interview.UserKnowledgeQuestion;
 import com.zhiwen.customer.mapper.UserKnowledgeBankMapper;
 import com.zhiwen.customer.mapper.UserKnowledgeQuestionMapper;
 import com.zhiwen.customer.service.support.CustomerAiHelper;
+import com.zhiwen.customer.service.support.CustomerTxHelper;
 import com.zhiwen.customer.service.support.InterviewQuestionEngine;
 import com.zhiwen.customer.service.support.ResumeTextExtractor;
 import java.time.LocalDateTime;
@@ -19,6 +20,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -47,6 +49,9 @@ public class UserKnowledgeBankServiceImpl implements IUserKnowledgeBankService {
     private final CustomerAiHelper aiHelper;
     private final CustomerAiClient aiClient;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private CustomerTxHelper txHelper;
 
     public UserKnowledgeBankServiceImpl(UserKnowledgeBankMapper bankMapper,
                                         UserKnowledgeQuestionMapper questionMapper,
@@ -88,7 +93,7 @@ public class UserKnowledgeBankServiceImpl implements IUserKnowledgeBankService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    // 剥离方法级 @Transactional：文档提取/RapidOCR(最长60s)与LLM兜底抽取(最长30s)严禁持有数据库连接
     public UserKnowledgeBank uploadAndParse(MultipartFile file, String bankName) {
         Long userId = requireUserId();
         if (file == null || file.isEmpty()) {
@@ -121,34 +126,40 @@ public class UserKnowledgeBankServiceImpl implements IUserKnowledgeBankService {
                 ? InterviewQuestionEngine.safeTruncate(bankName.trim(), 150)
                 : InterviewQuestionEngine.safeTruncate(stripExt(originalName), 150);
 
-        UserKnowledgeBank bank = new UserKnowledgeBank();
-        bank.setUserId(userId);
-        bank.setBankName(finalName);
-        bank.setFileName(InterviewQuestionEngine.safeTruncate(originalName, 190));
-        bank.setFileType(ext);
-        bank.setQuestionCount(Math.min(parsed.size(), MAX_QUESTIONS_PER_FILE));
-        bank.setRawCharCount(rawText.length());
-        bank.setCreateTime(now);
-        bank.setUpdateTime(now);
-        bankMapper.insert(bank);
+        final List<ParsedQ> finalParsed = parsed;
+        final int rawLen = rawText.length();
+        java.util.function.Supplier<UserKnowledgeBank> persistAction = () -> {
+            UserKnowledgeBank bank = new UserKnowledgeBank();
+            bank.setUserId(userId);
+            bank.setBankName(finalName);
+            bank.setFileName(InterviewQuestionEngine.safeTruncate(originalName, 190));
+            bank.setFileType(ext);
+            bank.setQuestionCount(Math.min(finalParsed.size(), MAX_QUESTIONS_PER_FILE));
+            bank.setRawCharCount(rawLen);
+            bank.setCreateTime(now);
+            bank.setUpdateTime(now);
+            bankMapper.insert(bank);
 
-        int order = 1;
-        for (ParsedQ pq : parsed) {
-            if (order > MAX_QUESTIONS_PER_FILE) break;
-            if (!StringUtils.hasText(pq.questionText())) continue;
-            UserKnowledgeQuestion q = new UserKnowledgeQuestion();
-            q.setBankId(bank.getId());
-            q.setUserId(userId);
-            q.setCategory(InterviewQuestionEngine.safeTruncate(pq.category() != null ? pq.category() : "", 75));
-            q.setQuestionText(pq.questionText().trim());
-            q.setAnswerText(pq.answerText() != null ? pq.answerText().trim() : "");
-            q.setSortOrder(order++);
-            q.setCreateTime(now);
-            questionMapper.insert(q);
-        }
-        bank.setQuestionCount(order - 1);
-        bankMapper.updateById(bank);
+            int order = 1;
+            for (ParsedQ pq : finalParsed) {
+                if (order > MAX_QUESTIONS_PER_FILE) break;
+                if (!StringUtils.hasText(pq.questionText())) continue;
+                UserKnowledgeQuestion q = new UserKnowledgeQuestion();
+                q.setBankId(bank.getId());
+                q.setUserId(userId);
+                q.setCategory(InterviewQuestionEngine.safeTruncate(pq.category() != null ? pq.category() : "", 75));
+                q.setQuestionText(pq.questionText().trim());
+                q.setAnswerText(pq.answerText() != null ? pq.answerText().trim() : "");
+                q.setSortOrder(order++);
+                q.setCreateTime(now);
+                questionMapper.insert(q);
+            }
+            bank.setQuestionCount(order - 1);
+            bankMapper.updateById(bank);
+            return bank;
+        };
 
+        UserKnowledgeBank bank = txHelper != null ? txHelper.runInTx(persistAction) : persistAction.get();
         log.info("【用户自定义八股题库】上传解析成功 userId={} bankId={} file={} type={} count={}",
                 userId, bank.getId(), originalName, ext, bank.getQuestionCount());
         return bank;

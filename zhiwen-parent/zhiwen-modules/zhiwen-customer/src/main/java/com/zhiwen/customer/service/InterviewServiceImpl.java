@@ -23,7 +23,6 @@ import com.zhiwen.customer.mapper.InterviewTurnMapper;
 import com.zhiwen.customer.service.support.InterviewEvaluator;
 import com.zhiwen.customer.service.support.InterviewQuestionEngine;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -40,8 +39,6 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 public class InterviewServiceImpl implements IInterviewService {
-
-    private static volatile long lastCleanStagnantTime = 0L;
 
     private final InterviewSessionMapper sessionMapper;
     private final InterviewTurnMapper turnMapper;
@@ -86,6 +83,13 @@ public class InterviewServiceImpl implements IInterviewService {
         Long userId = currentUserId();
         String userName = currentUserName();
         LocalDateTime now = LocalDateTime.now();
+
+        // 先校验用户自定义八股文知识题库，再扣减每日开考配额，避免未传题库白扣额度
+        String boundKnowledgeBankIds = null;
+        if (userKnowledgeBankService != null) {
+            List<Long> validBankIds = userKnowledgeBankService.resolveValidBankIdsForStart(userId, request.getKnowledgeBankIds());
+            boundKnowledgeBankIds = validBankIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+        }
 
         if (aiHelper != null) {
             aiHelper.checkAndConsumeQuota(userId, "interview_start");
@@ -166,10 +170,9 @@ public class InterviewServiceImpl implements IInterviewService {
             session.setResumeSummary(prev + customFocusContext);
         }
 
-        // 校验并绑定用户自定义八股文知识题库（八股文阶段禁用内部题库，只允许从用户上传题库抽题）
-        if (userKnowledgeBankService != null) {
-            List<Long> validBankIds = userKnowledgeBankService.resolveValidBankIdsForStart(userId, request.getKnowledgeBankIds());
-            session.setKnowledgeBankIds(validBankIds.stream().map(String::valueOf).collect(Collectors.joining(",")));
+        // 绑定前置校验通过的用户自定义八股文知识题库（八股文阶段禁用内部题库，只允许从用户上传题库抽题）
+        if (boundKnowledgeBankIds != null) {
+            session.setKnowledgeBankIds(boundKnowledgeBankIds);
         }
 
         sessionMapper.insert(session);
@@ -864,14 +867,6 @@ public class InterviewServiceImpl implements IInterviewService {
             log.warn("查询历史面试已考题目失败，跳过跨场次去重: {}", ex.getMessage());
             return new RecentHistory(Collections.emptySet(), Collections.emptySet());
         }
-    }
-
-    private boolean isSessionStagnant(InterviewSession session, int hours) {
-        if (session == null || session.getStatus() == null || session.getStatus() != 1) {
-            return false;
-        }
-        LocalDateTime lastActivity = session.getUpdateTime() != null ? session.getUpdateTime() : session.getCreateTime();
-        return lastActivity != null && lastActivity.plusHours(hours).isBefore(LocalDateTime.now());
     }
 
     @Transactional(rollbackFor = Exception.class)

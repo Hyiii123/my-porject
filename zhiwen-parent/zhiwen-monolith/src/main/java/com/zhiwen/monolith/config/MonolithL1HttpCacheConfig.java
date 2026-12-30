@@ -29,9 +29,9 @@ public class MonolithL1HttpCacheConfig extends AbstractL1HttpCacheConfig {
             return null;
         }
 
-        // 1. Customer 领域：默认强按用户隔离，高敏/动态接口直接跳过缓存
+        // 1. Customer 领域：默认强按用户隔离，高敏/动态/导出接口直接跳过缓存
         if (uri.startsWith(MonolithWebConfig.INTERNAL_PREFIX + "/customer/")) {
-            if (uri.contains("/stream") || uri.contains("/mastery")
+            if (uri.contains("/stream") || uri.contains("/export") || uri.contains("/mastery")
                     || uri.contains("/recordings") || uri.contains("/interview-bible")
                     || uri.contains("/knowledge-bank") || uri.contains("/ocr")
                     || uri.contains("/study-hub") || uri.contains("/career")
@@ -47,32 +47,59 @@ public class MonolithL1HttpCacheConfig extends AbstractL1HttpCacheConfig {
             return isPublicShared ? key : appendUserKey(key, request, 24, true);
         }
 
-        // 2. Education 领域
+        // 2. Education 领域：仅纯公共目录允许匿名共享，所有个人学习/考试/推荐/管理列表均按用户严格隔离
         if (uri.startsWith(MonolithWebConfig.INTERNAL_PREFIX + "/education/")) {
-            if (uri.contains("/stream/")) {
+            if (uri.contains("/stream/") || uri.contains("/export")
+                    || uri.contains("/internal/") || uri.contains("/checkName")
+                    || uri.contains("/checkBeforeUpShelf") || uri.contains("/generator")) {
                 return null;
             }
-            if (uri.contains("/my") || uri.contains("/me") || uri.contains("/portrait")
-                    || uri.contains("/sign-records") || uri.contains("/today")) {
-                return appendUserKey(key, request, 20, false);
+            String sub = uri.substring((MonolithWebConfig.INTERNAL_PREFIX + "/education").length());
+            boolean isPublicShared = sub.startsWith("/categorys/") || sub.startsWith("/categories/")
+                    || sub.equals("/courses/page") || sub.equals("/courses/statistics") || sub.equals("/courses/stats")
+                    || sub.equals("/courses/portal") || sub.startsWith("/courses/ranking/")
+                    || sub.startsWith("/courses/baseInfo/") || sub.startsWith("/courses/teachers")
+                    || sub.startsWith("/courses/catas/") || sub.startsWith("/courses/catalogs/")
+                    || sub.startsWith("/courses/simpleInfo/") || sub.equals("/banners")
+                    || sub.startsWith("/growth/reviews/") || sub.startsWith("/growth/certificates/verify/")
+                    || sub.equals("/growth/search") || sub.equals("/boards/seasons/list")
+                    || sub.startsWith("/courses/ai/market/trends") || sub.startsWith("/courses/ai/tools/catalog")
+                    || sub.startsWith("/courses/ai/ragas/benchmark") || sub.startsWith("/courses/recommendations/evals/metrics");
+            if (isPublicShared && isAnonymousRequest(request)) {
+                return key;
             }
-            return key;
+            return appendUserKey(key, request, 24, true);
         }
 
-        // 3. System 领域
+        // 3. System 领域：菜单路由(/menu/getRouters)及含 DataScope 列表必须按用户隔离
         if (uri.startsWith(MonolithWebConfig.INTERNAL_PREFIX + "/system/")) {
-            if (uri.contains("/getInfo") || uri.contains("/profile") || uri.contains("/users/me")) {
-                return appendUserKey(key, request, 20, false);
+            if (uri.contains("/export") || uri.contains("/unlock/")
+                    || uri.contains("/online/") || uri.contains("/internal/")
+                    || uri.startsWith(MonolithWebConfig.INTERNAL_PREFIX + "/system/user/info/")) {
+                return null;
             }
-            return key;
+            String sub = uri.substring((MonolithWebConfig.INTERNAL_PREFIX + "/system").length());
+            boolean isPublicShared = sub.startsWith("/dict/data/type/") || sub.startsWith("/config/configKey/");
+            if (isPublicShared && isAnonymousRequest(request)) {
+                return key;
+            }
+            return appendUserKey(key, request, 24, true);
         }
 
-        // 4. Trade 领域
+        // 4. Trade 领域：严禁缓存幂等 Token 与 CSV 导出；购物车/优惠券/订单/退款全部按用户严格隔离
         if (uri.startsWith(MonolithWebConfig.INTERNAL_PREFIX + "/trade/")) {
-            if (uri.contains("/my") || uri.contains("/me") || uri.contains("/orders")) {
-                return appendUserKey(key, request, 20, false);
+            if (uri.contains("/token") || uri.contains("/idempotency-token")
+                    || uri.contains("/export") || uri.contains("/status")
+                    || uri.contains("/next") || uri.contains("/prePlaceOrder")
+                    || uri.contains("/internal/")) {
+                return null;
             }
-            return key;
+            String sub = uri.substring((MonolithWebConfig.INTERNAL_PREFIX + "/trade").length());
+            boolean isPublicShared = sub.startsWith("/trade-growth/plans") || sub.startsWith("/pay/channels");
+            if (isPublicShared && isAnonymousRequest(request)) {
+                return key;
+            }
+            return appendUserKey(key, request, 24, true);
         }
 
         // Auth / File 等不进入 L1 HTTP 缓存

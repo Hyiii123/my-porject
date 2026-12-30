@@ -21,7 +21,9 @@ import org.springframework.web.multipart.MultipartFile;
 public class OcrController extends BaseController {
 
     private static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
-    private static final Set<String> IMAGE_EXTS = Set.of("png", "jpg", "jpeg", "webp", "bmp");
+    private static final Set<String> IMAGE_EXTS = Set.of("png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff");
+    private static final Set<String> IMAGE_MIMES = Set.of(
+            "image/png", "image/jpeg", "image/jpg", "image/webp", "image/bmp", "image/x-ms-bmp", "image/tiff");
 
     private final RapidOcrClient rapidOcrClient;
     private final ResumeTextExtractor textExtractor;
@@ -50,7 +52,12 @@ public class OcrController extends BaseController {
         int dot = name.lastIndexOf('.');
         String ext = dot >= 0 ? name.substring(dot + 1) : "";
 
-        if (IMAGE_EXTS.contains(ext) || (file.getContentType() != null && file.getContentType().startsWith("image/"))) {
+        String ct = file.getContentType() != null
+                ? file.getContentType().toLowerCase(Locale.ROOT).split(";")[0].trim() : "";
+        if ("svg".equals(ext) || "image/svg+xml".equals(ct)) {
+            throw new ServiceException("暂不支持 SVG 矢量图 OCR，请转为 PNG / JPG 位图后上传");
+        }
+        if (IMAGE_EXTS.contains(ext) || IMAGE_MIMES.contains(ct)) {
             try {
                 return success(rapidOcrClient.recognizeImage(file.getBytes()));
             } catch (ServiceException se) {

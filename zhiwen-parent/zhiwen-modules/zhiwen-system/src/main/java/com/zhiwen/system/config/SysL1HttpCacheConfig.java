@@ -29,10 +29,18 @@ public class SysL1HttpCacheConfig extends AbstractL1HttpCacheConfig {
             return null;
         }
         String uri = request.getRequestURI();
-        if (uri.contains("/getInfo") || uri.contains("/profile") || uri.contains("/users/me")) {
-            return appendUserKey(key, request, 20, false);
+        // 严禁缓存在线会话、导出、解锁与内部登录态查询
+        if (uri.contains("/export") || uri.contains("/unlock/")
+                || uri.contains("/online/") || uri.contains("/internal/")
+                || uri.startsWith("/user/info/")) {
+            return null;
         }
-        return key;
+        // 仅字典与公开参数配置允许匿名共享；菜单路由(/menu/getRouters)与含 DataScope 列表全部按用户严格隔离
+        boolean isPublicShared = uri.startsWith("/dict/data/type/") || uri.startsWith("/config/configKey/");
+        if (isPublicShared && isAnonymousRequest(request)) {
+            return key;
+        }
+        return appendUserKey(key, request, 24, true);
     }
 
     @ControllerAdvice

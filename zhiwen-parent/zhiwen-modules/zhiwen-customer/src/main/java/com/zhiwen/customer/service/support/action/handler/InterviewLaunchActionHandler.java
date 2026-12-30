@@ -1,6 +1,7 @@
 package com.zhiwen.customer.service.support.action.handler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhiwen.common.core.exception.ServiceException;
 import com.zhiwen.customer.domain.interview.InterviewSession;
 import com.zhiwen.customer.domain.interview.dto.StartInterviewRequest;
 import com.zhiwen.customer.service.IInterviewService;
@@ -77,11 +78,26 @@ public class InterviewLaunchActionHandler extends AbstractActionCardHandler {
 
             String body = "🎯 **全真 AI 模拟面试考场已为您极速就绪！**\n\n"
                     + "已为您成功开辟面向【" + company + "】的【" + targetJob + "】全真考核专场：\n"
-                    + "• **考核架构**：全真三环节 20 题 60 分钟限时考核（环节一：破题自我介绍 ➔ 环节二：小林coding 10大独立模块八股文 ➔ 环节三：真实项目上下文深度深挖连环追问）；\n"
+                    + "• **考核架构**：全真三环节 20 题 60 分钟限时考核（环节一：破题自我介绍 ➔ 环节二：专属自建知识题库八股文深度考察 ➔ 环节三：真实项目上下文深度深挖连环追问）；\n"
                     + "• **考官引擎**：微软晓晓 (Xiaoxiao Neural TTS) 真实级语音朗读 + 数字人口型毫秒级音画协同；\n"
                     + "• **考场场次**：#" + sId + "，第一题考题已生成完毕。\n\n"
                     + "点击下方考场卡片，即可立即入场进入沉浸式考场开考：\n\n";
             return renderCard(body, card);
+        } catch (ServiceException se) {
+            String msg = se.getMessage() != null ? se.getMessage() : "开启模拟面试失败";
+            if (msg.contains("知识题库") || msg.contains("内部题库")) {
+                Map<String, Object> navCard = new LinkedHashMap<>();
+                navCard.put("action", "page_navigator");
+                navCard.put("targetRoute", "/interview/index");
+                navCard.put("pageTitle", "前往全真考场上传八股知识题库");
+                String guide = "📚 **开考前需先上传您的专属八股知识题库**\n\n"
+                        + msg + "\n\n"
+                        + "点击下方卡片前往「全真考场」上传 `.md / .pdf / .docx / .txt` 或截图（支持 RapidOCR 自动识字）后，即可一键开启【"
+                        + company + " · " + targetJob + "】全真模拟面试：\n\n";
+                return renderCard(guide, navCard);
+            }
+            log.warn("智能体自动开辟面试考场被业务规则拦截: {}", msg);
+            return "⚠️ 暂时无法为您开启模拟面试：" + msg;
         } catch (Exception ex) {
             log.error("智能体自动开辟面试考场失败: {}", ex.getMessage(), ex);
             return null;

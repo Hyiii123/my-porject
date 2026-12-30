@@ -485,9 +485,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   startInterview,
-  getMyInterviews,
   getMyResume,
-  deleteInterviewSession,
   getMyKnowledgeBanks,
   getKnowledgeBankQuestions,
   uploadKnowledgeBankFile,
@@ -509,8 +507,6 @@ const isHttpsOrigin = typeof window !== 'undefined' ? window.location.protocol =
 const route = useRoute()
 
 const starting = ref(false)
-const loadingHistory = ref(false)
-const historyList = ref([])
 const linkedResume = ref(null)
 const hasLinkedResume = computed(() => Boolean(linkedResume.value && linkedResume.value.id))
 
@@ -1044,62 +1040,6 @@ const handleStartInterview = async () => {
   }
 }
 
-const loadMyHistory = async () => {
-  if (!sessionStorage.getItem('token')) {
-    historyList.value = []
-    loadingHistory.value = false
-    return
-  }
-  try {
-    loadingHistory.value = true
-    const res = await getMyInterviews({ pageNum: 1, pageSize: 20 })
-    if (res && res.rows) {
-      historyList.value = res.rows
-    }
-  } catch (err) {
-    console.error('加载历史战报失败:', err)
-  } finally {
-    loadingHistory.value = false
-  }
-}
-
-const handleOpenSession = (item) => {
-  if (item.status === 2) {
-    router.push({ name: 'interviewReport', params: { id: item.id } })
-  } else {
-    router.push({ name: 'interviewRoom', params: { id: item.id } })
-  }
-}
-
-const deletingSessionId = ref(null)
-
-const handleDeleteSession = (item) => {
-  ElMessageBox.confirm(
-    `确定要彻底删除【${item.targetJob}】的面试记录吗？删除后该场次关联的问答轮次与评测数据将不可恢复。`,
-    '删除面试记录',
-    {
-      confirmButtonText: '确定删除',
-      cancelButtonText: '取消',
-      type: 'warning'
-    }
-  ).then(async () => {
-    try {
-      deletingSessionId.value = item.id
-      const res = await deleteInterviewSession(item.id)
-      if (res && res.code === 200) {
-        ElMessage.success('该面试记录已成功删除')
-        await loadMyHistory()
-      } else {
-        ElMessage.error(res?.msg || '删除记录失败')
-      }
-    } catch (err) {
-      ElMessage.error('删除记录异常：' + (err.message || '网络连接失败'))
-    } finally {
-      deletingSessionId.value = null
-    }
-  }).catch(() => {})
-}
-
 // ==================== 考前音色检定 (微软晓晓) ====================
 const isXiaoxiaoAvailable = ref(false)
 let cachedLobbyVoice = null
@@ -1162,7 +1102,6 @@ onMounted(() => {
   }
   fetchLinkedResume()
   loadKnowledgeBanks()
-  loadMyHistory()
   initLobbyVoiceCheck()
 })
 
