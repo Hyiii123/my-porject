@@ -1,6 +1,7 @@
 # 智问学伴（Zhiwen Study Companion）
 
-> 面向软件工程学习与求职全流程的 **AI 驱动在线教育与模拟面试微服务平台**  
+> 面向软件工程学习与求职全流程的 **AI 驱动在线教育与模拟面试平台**  
+> **双架构同仓共存**：默认保留 **微服务生产版（2C8G 集群）**，并内置 **2C2G 轻量模块化单体版（总内存 < 1.3 GB）**，共享 100% 领域业务源码与 5 逻辑库结构，零代码分叉。  
 > 打通 **「学 → 练 → 测 → 面 → 投」** 学员闭环，以及 **「教研 → 督学 → 审核 → 变现 → 合规」** 机构闭环。
 
 ---
@@ -45,6 +46,20 @@ zhiwen-auth zhiwen-system zhiwen-file zhiwen-edu  zhiwen-trade zhiwen-customer
                       (5000)      (9215)     (9876)   (6333)
                   DRAG-KP4SR + EASE-MO                10k 向量知识库
 ```
+
+### 双架构共存矩阵（同仓共享 100% 业务源码）
+
+| 对比维度 | 微服务生产版（当前云服务器线上运行） | 2C2G 模块化单体版（随时可低成本迁移） |
+| :--- | :--- | :--- |
+| **Compose 编排** | `zhiwen-parent/docker-compose.yml` | `zhiwen-parent/docker-compose.monolith.yml` |
+| **后端形态** | 8 个独立 Java 微服务容器（Gateway / Auth / System / Edu / Trade / Customer / File / MQ） | **1 个装配容器 `zhiwen-monolith`**（合并 6 域 + 内置网关过滤 + 进程内事件调度） |
+| **中间件与 AI 侧车** | MySQL + Redis + Nacos + RocketMQ(2) + Qdrant + Embedding/RapidOCR + Recommend | **MySQL 8（2C2G 调优）+ Redis 7（96MB 上限）**；大模型走外置 API，OCR 可通过 `--profile ai-ocr` 按需启停 |
+| **前端网关** | 2~3 个 Nginx 容器（`frontends/nginx.conf`） | **1 个合并 Nginx 容器**（`frontends/nginx.monolith.conf`，同时托管 Portal `:18081` + Admin `:18082`） |
+| **活跃容器总数** | 18 个 | **4 个** |
+| **实测内存占用** | ~6.4 GB（推荐 2C8G） | **单体 JVM 实测热态 `427 MiB`；全站 4 容器 + OS 合计 ~`1.05–1.25 GB`（稳跑 2C2G）** |
+| **数据库结构** | 5 逻辑库（`zhiwen_system` / `education` / `trade` / `customer` / `file`） | **完全一致的 5 逻辑库**，通过 `deploy/monolith/migrate-from-microservices.sh` 零改造迁移 |
+
+> 完整 2C2G 单体部署与无损迁移手册见：[zhiwen-parent/deploy/monolith/MONOLITH_2C2G_DEPLOY.md](zhiwen-parent/deploy/monolith/MONOLITH_2C2G_DEPLOY.md)
 
 ### 技术栈概览
 - **后端微服务**：Spring Boot 3、Spring Cloud 2022、Spring Cloud Alibaba、Nacos、MyBatis-Plus、Caffeine L1 + Redis L2 双层缓存、RocketMQ 5.1.4。
@@ -94,6 +109,7 @@ zhiwen-auth zhiwen-system zhiwen-file zhiwen-edu  zhiwen-trade zhiwen-customer
 ```text
 zhiwen-parent/
 ├── zhiwen-gateway/                  # API 网关（鉴权、路由转发、CORS、Token L1 缓存与驱逐）
+├── zhiwen-monolith/                 # 2C2G 轻量模块化单体装配模块（单 JVM 合并 6 域 + 网关 + 进程内 MQ）
 ├── zhiwen-auth/                     # 认证服务（账号/邮箱验证码登录、异步登录日志、BCrypt 摘要 L1）
 ├── zhiwen-api/                      # 跨服务 Feign / DTO 契约
 ├── zhiwen-common/                   # 公共核心（core / security / redis / log / datasource / seata）
@@ -111,7 +127,10 @@ zhiwen-parent/
 │   ├── business-admin/             # 业务管理端 Vue 3 工程
 │   ├── nginx.conf / nginx-main.conf# 反向代理与微缓存隔离配置
 ├── sql/migrations/                 # Flyway 增量迁移脚本（V*.sql，含 V34 慢 SQL 索引与 V35–V40 业务表）
-├── deploy/nacos/                   # Nacos 配置基线
+├── deploy/nacos/                   # 微服务版 Nacos 配置基线
+├── deploy/monolith/                # 2C2G 单体版 MySQL 调优、启动脚本、数据迁移与部署手册
+├── docker-compose.yml              # 微服务版编排（当前 ECS 线上版本）
+├── docker-compose.monolith.yml     # 2C2G 单体版编排（4 容器 < 1.3GB 内存）
 └── docs/AGENT_HANDOFF.md           # 架构边界、端口与发布交接手册
 ```
 
@@ -134,7 +153,12 @@ zhiwen-parent/
    Set-Location 'zhiwen-parent'
    $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
    $env:Path = "$env:JAVA_HOME\bin;$env:Path"
+
+   # 微服务版：按需定向打包目标服务
    mvn -pl zhiwen-modules/zhiwen-customer,zhiwen-modules/zhiwen-education,zhiwen-modules/zhiwen-trade -am -DskipTests package
+
+   # 2C2G 单体版：一键产出 6 域 lib 类库并装配单 JAR (zhiwen-monolith/target/zhiwen-monolith.jar)
+   mvn -pl zhiwen-monolith -am -DskipTests install
    ```
 2. **前端构建**：
    ```powershell
@@ -152,6 +176,7 @@ zhiwen-parent/
 
 ## 六、相关文档
 
+- 2C2G 单体部署与迁移手册：[zhiwen-parent/deploy/monolith/MONOLITH_2C2G_DEPLOY.md](zhiwen-parent/deploy/monolith/MONOLITH_2C2G_DEPLOY.md)
 - 工程里程碑演进：[AGENT_MILESTONES.md](AGENT_MILESTONES.md)
 - 运维索引与踩坑手册：[AGENT_WORKLOG.md](AGENT_WORKLOG.md)
 - 架构与发布交接手册：[zhiwen-parent/docs/AGENT_HANDOFF.md](zhiwen-parent/docs/AGENT_HANDOFF.md)

@@ -1,0 +1,207 @@
+# =====================================================================
+# 智问学伴 2C2G 单体轻量版 Docker Compose（全站 4 容器，总内存压降至 < 1.3GB）
+# 与微服务版 docker-compose.yml（2C8G 生产集群）完全共存、零干扰
+#
+# 内存预算（2C2G 宿主机可用 ~1950MB + 建议配置 2GB Swap）：
+#   1. zhiwen-mysql     : mem_limit 420m  (实测常驻 ~240–320MB, performance_schema=OFF)
+#   2. zhiwen-redis     : mem_limit 128m  (实测常驻 ~25–45MB, maxmemory 96mb)
+#   3. zhiwen-monolith  : mem_limit 720m  (单 JVM 装配 6 域+网关+进程内MQ, 实测常驻 ~430–560MB)
+#   4. zhiwen-web       : mem_limit 64m   (单 Nginx 同时托管 portal + business-admin, ~15–25MB)
+#   合计容器常驻 ≈ 0.75–0.95GB；叠加 Linux 内核/Docker/cloudflared (~280MB) ≈ 1.05–1.25GB < 2GB！
+#
+# 可选扩展 Profile（默认不启动，按需开启）：
+#   --profile ai-ocr   : 启动 RapidOCR / FastEmbed 容器（需额外 ~250MB 内存或 2C4G）
+#   --profile dev-tool : 启动若依基础管理端 (ruoyi-ui)
+# =====================================================================
+name: zhiwen-monolith
+
+services:
+  mysql:
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/mysql:8.0
+    container_name: zhiwen-mono-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      MYSQL_DATABASE: zhiwen_system
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${ZW_MYSQL_PORT:-13306}:3306"
+    volumes:
+      - zhiwen_mono_mysql_data:/var/lib/mysql
+      - ./deploy/monolith/mysql-2c2g.cnf:/etc/mysql/conf.d/mysql-2c2g.cnf:ro
+      - ./sql/zhiwen-system.sql:/docker-entrypoint-initdb.d/01-zhiwen-system.sql:ro
+      - ./sql/zhiwen-education.sql:/docker-entrypoint-initdb.d/10-zhiwen-education.sql:ro
+      - ./sql/zhiwen-trade.sql:/docker-entrypoint-initdb.d/11-zhiwen-trade.sql:ro
+      - ./sql/zhiwen-customer.sql:/docker-entrypoint-initdb.d/12-zhiwen-customer.sql:ro
+      - ./sql/zhiwen-file.sql:/docker-entrypoint-initdb.d/13-zhiwen-file.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    mem_limit: 420m
+    memswap_limit: 768m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+  redis:
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/redis:7-alpine
+    container_name: zhiwen-mono-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 96mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${ZW_REDIS_PORT:-6379}:6379"
+    volumes:
+      - zhiwen_mono_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 128m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+  monolith:
+    build:
+      context: ./zhiwen-monolith
+      dockerfile: ../Dockerfile
+      args:
+        ZW_DOCKER_REGISTRY: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}
+        JAR_FILE: target/zhiwen-monolith.jar
+    image: zhiwen/zhiwen-monolith:local
+    container_name: zhiwen-monolith
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      ZW_MONOLITH_PORT: 18080
+      ZW_MYSQL_HOST: mysql
+      ZW_MYSQL_PORT: 3306
+      ZW_MYSQL_USERNAME: root
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_REDIS_HOST: redis
+      ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:-}"
+      ZW_FILE_PATH: /app/uploads
+      ZW_FILE_DOMAIN: "${ZW_FILE_DOMAIN:-/file}"
+      ZW_RECORDING_DIR: /app/recordings
+      ZW_EMBEDDING_ENABLED: "${ZW_EMBEDDING_ENABLED:-false}"
+      ZW_PYTHON_REC_ENABLED: "${ZW_PYTHON_REC_ENABLED:-false}"
+      ZW_OCR_SERVICE_URL: "${ZW_OCR_SERVICE_URL:-http://zhiwen-mono-ocr:8000}"
+      AI_BASE_URL: "${AI_BASE_URL:-https://api.ai-pixel.online}"
+      AI_MODEL: "${AI_MODEL:-gpt-6.2-sol}"
+      AI_API_KEY: "${AI_API_KEY:-}"
+      ZW_PIXEL_API_BASE_URL: "${ZW_PIXEL_API_BASE_URL:-https://api.ai-pixel.online}"
+      ZW_PIXEL_API_ENDPOINT: "${ZW_PIXEL_API_ENDPOINT:-/v1/chat/completions}"
+      ZW_PIXEL_API_MODEL: "${ZW_PIXEL_API_MODEL:-gpt-6.2-sol}"
+      ZW_AI_SECRET: "${ZW_AI_SECRET:-}"
+      QQ_MAIL_HOST: "${QQ_MAIL_HOST:-smtp.qq.com}"
+      QQ_MAIL_PORT: "${QQ_MAIL_PORT:-465}"
+      QQ_MAIL_USERNAME: "${QQ_MAIL_USERNAME:-}"
+      QQ_MAIL_PASSWORD: "${QQ_MAIL_PASSWORD:-}"
+      QQ_MAIL_SENDER: "${QQ_MAIL_SENDER:-}"
+      # 2C2G 极限低内存 JVM 参数：SerialGC 避免 G1GC RememberedSet 40~60MB 原生内存开销
+      JAVA_OPTS: "${ZW_MONOLITH_JAVA_OPTS:--Xms128m -Xmx320m -Xss256k -XX:MaxMetaspaceSize=224m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Djava.security.egd=file:/dev/./urandom}"
+    ports:
+      - "${ZW_MONOLITH_HOST_PORT:-8080}:18080"
+    volumes:
+      - zhiwen_mono_uploads:/app/uploads
+      - zhiwen_mono_recordings:/app/recordings
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:18080/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    mem_limit: 720m
+    memswap_limit: 1280m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "15m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+  # 合并双端 Nginx 容器：单进程同时提供学员端 (:18081) 与业务管理端 (:18082)
+  # 请先在本地构建 frontends/portal/dist 与 frontends/business-admin/dist 后同步到服务器
+  web:
+    image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/nginx:1.25-alpine
+    container_name: zhiwen-mono-web
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "${ZW_PORTAL_UI_PORT:-18081}:80"
+      - "${ZW_BUSINESS_ADMIN_UI_PORT:-18082}:18082"
+    volumes:
+      - ./frontends/portal/dist:/usr/share/nginx/portal:ro
+      - ./frontends/business-admin/dist:/usr/share/nginx/business-admin:ro
+      - ./frontends/nginx-main.monolith.conf:/etc/nginx/nginx.conf:ro
+      - ./frontends/nginx.monolith.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      monolith:
+        condition: service_healthy
+    mem_limit: 64m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+  # 可选：RapidOCR 扫描件/截图识字服务（默认不启，需要时加 --profile ai-ocr 启动）
+  ocr:
+    profiles: ["ai-ocr"]
+    image: zhiwen-embedding:latest
+    container_name: zhiwen-mono-ocr
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+    mem_limit: 384m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+    networks:
+      - zhiwen-monolith-net
+
+volumes:
+  zhiwen_mono_mysql_data:
+  zhiwen_mono_redis_data:
+  zhiwen_mono_uploads:
+  zhiwen_mono_recordings:
+
+networks:
+  zhiwen-monolith-net:
+    name: zhiwen-monolith-net
+    driver: bridge

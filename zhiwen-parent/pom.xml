@@ -38,7 +38,7 @@
         <transmittable-thread-local.version>2.14.4</transmittable-thread-local.version>
 
         <knife4j.version>4.1.0</knife4j.version>
-        <mybatis-plus.version>3.5.3.1</mybatis-plus.version>
+        <mybatis-plus.version>3.5.6</mybatis-plus.version>
         <lombok.version>1.18.30</lombok.version>
         <redisson.version>3.23.3</redisson.version>
         <wxpay.version>0.2.11</wxpay.version>
@@ -245,10 +245,10 @@
                 <version>${knife4j.version}</version>
             </dependency>
 
-            <!--mybatis-plus 持久层-->
+            <!--mybatis-plus 持久层 (统一 Spring Boot 3.x Starter 3.5.6，消除微服务与单体 ABI 差异)-->
             <dependency>
                 <groupId>com.baomidou</groupId>
-                <artifactId>mybatis-plus-boot-starter</artifactId>
+                <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
                 <version>${mybatis-plus.version}</version>
             </dependency>
 
@@ -332,6 +332,11 @@
                         <parameters>true</parameters>
                     </configuration>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.1</version>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>
@@ -396,6 +401,7 @@
         <module>zhiwen-api</module>
         <module>zhiwen-common</module>
         <module>zhiwen-modules/zhiwen-rule</module>
+        <module>zhiwen-monolith</module>
     </modules>
     <packaging>pom</packaging>
 

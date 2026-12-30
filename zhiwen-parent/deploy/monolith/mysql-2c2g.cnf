@@ -1,0 +1,40 @@
+[mysqld]
+# =====================================================================
+# MySQL 8.0 2C2G 极限内存精简配置（常驻物理内存稳定控制在 ~240–320MB）
+# =====================================================================
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+default-authentication-plugin = mysql_native_password
+
+# 关闭 Performance Schema（2C2G 下直接省下 ~150–250MB 静态内存）
+performance_schema = OFF
+
+# InnoDB 核心缓冲（2C2G 推荐 160M~192M）
+innodb_buffer_pool_size = 192M
+innodb_buffer_pool_instances = 1
+innodb_log_buffer_size = 4M
+innodb_redo_log_capacity = 67108864
+innodb_flush_log_at_trx_commit = 2
+innodb_flush_method = O_DIRECT
+
+# 连接数与线程缓存精简（单体 5 个小池最大合计 32 连接，80 充裕留余）
+max_connections = 80
+thread_cache_size = 8
+table_open_cache = 256
+table_definition_cache = 256
+
+# 每连接临时缓冲严格封顶，防复杂排序 OOM
+tmp_table_size = 16M
+max_heap_table_size = 16M
+sort_buffer_size = 256K
+join_buffer_size = 256K
+read_buffer_size = 128K
+read_rnd_buffer_size = 256K
+
+# 慢查询审计保留
+slow_query_log = 1
+long_query_time = 0.5
+slow_query_log_file = /var/lib/mysql/slow.log
+
+# 跳过反向 DNS 解析加快连接建立
+skip-name-resolve = 1

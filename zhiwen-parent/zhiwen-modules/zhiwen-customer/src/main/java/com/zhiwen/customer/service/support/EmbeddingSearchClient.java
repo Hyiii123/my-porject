@@ -27,6 +27,9 @@ public class EmbeddingSearchClient {
     private final ObjectMapper objectMapper;
     private final RestTemplate fastRestTemplate;
 
+    @Value("${zhiwen.embedding.enabled:true}")
+    private boolean enabled = true;
+
     @Value("${zhiwen.embedding.search-url:http://zhiwen-embedding:8000/search}")
     private String searchUrl = "http://zhiwen-embedding:8000/search";
 
@@ -39,7 +42,7 @@ public class EmbeddingSearchClient {
     }
 
     public SearchHit searchTopHit(String query, double minScore) {
-        if (!StringUtils.hasText(query) || query.trim().length() < 2) {
+        if (!enabled || !StringUtils.hasText(query) || query.trim().length() < 2) {
             return null;
         }
         try {

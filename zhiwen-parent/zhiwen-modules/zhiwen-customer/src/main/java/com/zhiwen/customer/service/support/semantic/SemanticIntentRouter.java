@@ -26,6 +26,9 @@ import org.springframework.web.client.RestTemplate;
 @Component
 public class SemanticIntentRouter {
 
+    @Value("${zhiwen.embedding.enabled:true}")
+    private boolean embeddingEnabled = true;
+
     @Value("${zhiwen.embedding.url:http://zhiwen-embedding:8000/embed}")
     private String embeddingServiceUrl;
 
@@ -189,6 +192,16 @@ public class SemanticIntentRouter {
 
     private void warmUpVectors() {
         try {
+            if (!embeddingEnabled) {
+                for (Map.Entry<UserIntent, List<String>> entry : INTENT_ANCHORS.entrySet()) {
+                    for (String text : entry.getValue()) {
+                        localIntentCache.put(text.trim(), entry.getKey());
+                    }
+                }
+                log.info("[SemanticIntentRouter] 向量服务已禁用 (zhiwen.embedding.enabled=false)，启用零开销规则意图路由模式，预载锚点 {} 条",
+                        localIntentCache.size());
+                return;
+            }
             log.info("[SemanticIntentRouter] 正在初始化意图锚点向量库...");
             for (Map.Entry<UserIntent, List<String>> entry : INTENT_ANCHORS.entrySet()) {
                 List<float[]> vecs = new ArrayList<>();
@@ -266,7 +279,7 @@ public class SemanticIntentRouter {
     }
 
     public float[] fetchEmbedding(String text) {
-        if (!StringUtils.hasText(text)) {
+        if (!embeddingEnabled || !StringUtils.hasText(text)) {
             return null;
         }
         String trimmed = text.trim();

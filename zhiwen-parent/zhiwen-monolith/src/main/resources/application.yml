@@ -1,0 +1,200 @@
+# =====================================================================
+# 智问学伴 2C2G 轻量模块化单体版统一配置 (零 Nacos / 零 RocketMQ / 零 Gateway)
+# =====================================================================
+server:
+  port: ${ZW_MONOLITH_PORT:18080}
+  servlet:
+    context-path: /
+  tomcat:
+    threads:
+      max: ${ZW_TOMCAT_MAX_THREADS:80}
+      min-spare: ${ZW_TOMCAT_MIN_SPARE:8}
+    accept-count: 256
+    max-connections: 2048
+
+spring:
+  application:
+    name: zhiwen-monolith
+  main:
+    allow-bean-definition-overriding: true
+    allow-circular-references: true
+  cloud:
+    bootstrap:
+      enabled: false
+    compatibility-verifier:
+      enabled: false
+  data:
+    redis:
+      host: ${ZW_REDIS_HOST:127.0.0.1}
+      port: ${ZW_REDIS_PORT:6379}
+      password: ${ZW_REDIS_PASSWORD:}
+      database: ${ZW_REDIS_DATABASE:0}
+      timeout: 8s
+      connect-timeout: 5s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 4
+          min-idle: 1
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+    serialization:
+      write-dates-as-timestamps: false
+  servlet:
+    multipart:
+      max-file-size: 80MB
+      max-request-size: 80MB
+  ai:
+    openai:
+      api-key: ${AI_RECOMMEND_API_KEY:dummy-key-for-spring-ai-init}
+
+# ==================== 五逻辑库共享单 MySQL 实例 ====================
+zhiwen:
+  monolith:
+    mysql:
+      host: ${ZW_MYSQL_HOST:127.0.0.1}
+      port: ${ZW_MYSQL_PORT:3306}
+      username: ${ZW_MYSQL_USERNAME:root}
+      password: ${ZW_MYSQL_PASSWORD:ZwLocalRoot@2026}
+      schema:
+        system: ${ZW_MYSQL_DB_SYSTEM:zhiwen_system}
+        education: ${ZW_MYSQL_DB_EDUCATION:zhiwen_education}
+        trade: ${ZW_MYSQL_DB_TRADE:zhiwen_trade}
+        customer: ${ZW_MYSQL_DB_CUSTOMER:zhiwen_customer}
+        file: ${ZW_MYSQL_DB_FILE:zhiwen_file}
+  embedding:
+    # 2C2G 默认关闭常驻 Python Embedding/Qdrant 容器，自动使用零内存占用的规则/MySQL 检索；
+    # 若通过 --profile ai-ocr 启停或外置服务，可设为 true 并指向外部 URL
+    enabled: ${ZW_EMBEDDING_ENABLED:false}
+    url: ${ZW_EMBEDDING_URL:http://zhiwen-embedding:8000/embed}
+    search-url: ${ZW_EMBEDDING_SEARCH_URL:http://zhiwen-embedding:8000/search}
+
+# ==================== 文件上传与面试录音持久路径 ====================
+file:
+  path: ${ZW_FILE_PATH:/app/uploads}
+  prefix: /profile
+  domain: ${ZW_FILE_DOMAIN:/file}
+
+minio:
+  enabled: false
+
+interview:
+  recording:
+    dir: ${ZW_RECORDING_DIR:/app/recordings}
+  stt:
+    url: ${ZW_INTERVIEW_STT_URL:}
+    model: ${ZW_INTERVIEW_STT_MODEL:whisper-1}
+
+ocr:
+  service:
+    url: ${ZW_OCR_SERVICE_URL:http://zhiwen-embedding:8000}
+
+# ==================== 外部大模型 API（轻量化核心：算力全外置，本机零推理内存） ====================
+ai:
+  recommend:
+    enabled: true
+    api-key: ${AI_API_KEY:}
+    base-url: ${AI_BASE_URL:https://api.ai-pixel.online}
+    model: ${AI_MODEL:gpt-6.2-sol}
+    temperature: 0.7
+    timeout-ms: 30000
+    cache-ttl-minutes: 15
+    python-service:
+      # 2C2G 默认关闭独立 Python DRAG-KP4SR 容器，自动毫秒级走内置 Java DefaultHybridAlgorithmEngine
+      enabled: ${ZW_PYTHON_REC_ENABLED:false}
+      url: ${PYTHON_REC_SERVICE_URL:http://zhiwen-recommend:5000/api/recommend/predict}
+      timeout-ms: 2500
+
+customer:
+  ai:
+    base-url: ${ZW_PIXEL_API_BASE_URL:https://api.ai-pixel.online}
+    endpoint-path: ${ZW_PIXEL_API_ENDPOINT:/v1/chat/completions}
+    model: ${ZW_PIXEL_API_MODEL:gpt-6.2-sol}
+    secret: ${ZW_AI_SECRET:}
+    timeout-ms: ${ZW_PIXEL_API_TIMEOUT_MS:30000}
+    max-retries: ${ZW_PIXEL_API_MAX_RETRIES:1}
+    system-prompt: ${ZW_PIXEL_API_SYSTEM_PROMPT:你是智问学伴的在线客服，请使用简洁、友好、准确的中文回答学习平台用户的问题；不确定时请明确说明，不要编造订单或账号信息。}
+  session:
+    expire-days: ${CUSTOMER_SESSION_EXPIRE_DAYS:2}
+    clean-cron: ${CUSTOMER_SESSION_CLEAN_CRON:0 0 2 */2 * ?}
+    auto-clean-enabled: ${CUSTOMER_SESSION_AUTO_CLEAN_ENABLED:true}
+
+# ==================== QQ 邮箱验证码配置（通过环境变量注入） ====================
+qq:
+  mail:
+    host: ${QQ_MAIL_HOST:smtp.qq.com}
+    port: ${QQ_MAIL_PORT:465}
+    username: ${QQ_MAIL_USERNAME:}
+    password: ${QQ_MAIL_PASSWORD:}
+    sender: ${QQ_MAIL_SENDER:}
+
+# ==================== 内置网关白名单（与微服务版 zhiwen-gateway-dev.yml 100% 同步） ====================
+security:
+  ignore:
+    whites:
+      - /auth/login
+      - /auth/register
+      - /as/accounts/login
+      - /as/accounts/admin/login
+      - /as/users/register
+      - /as/code/verifycode
+      - /as/accounts/logout
+      - /file/**
+      - /profile/**
+      - /cs/categorys/**
+      - /cs/courses/page
+      - /cs/courses/statistics
+      - /cs/courses/stats
+      - /cs/courses/portal
+      - /ss/courses/portal
+      - /cs/courses/ranking/**
+      - /cs/courses/recommendations/**
+      - /cs/courses/recommend/**
+      - /cs/user/portrait/**
+      - /cs/user/portrait
+      - /cs/courses/baseInfo/**
+      - /cs/courses/teachers/**
+      - /cs/courses/catas/**
+      - /cs/customer-service/faqs
+      - /
+      - /health
+      - /monolith/info
+      - /actuator/health
+      - /actuator/info
+      - /cs/courses/ai/**
+      - /cs/recommend/**
+      - /ls/questions/page
+      - /ls/notes/page
+      - /ls/questions/*
+      - /ls/notes/*
+      - /ls/replies/page
+      - /customer/faq/public
+      - /customer/question-bank/**
+      - /customer/interview-experience/**
+      - /customer/oj/problems
+      - /customer/oj/problems/**
+      - /cs/growth/reviews/**
+      - /cs/growth/certificates/verify/**
+      - /cs/growth/groups
+      - /cs/growth/search
+      - /ts/trade-growth/plans
+      - /code
+      - /error
+      - /favicon.ico
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    root: info
+    com.zhiwen: info
+    org.apache.rocketmq: warn
+    org.springframework.cloud: warn

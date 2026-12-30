@@ -14,6 +14,25 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2026-12-30 14:21:00 - 2C2G 模块化单体版重构交付与「微服务 / 单体」同仓双版共存（实测单 JVM 热态仅 427 MiB、26/26 全域验收零报错、线上 18 微服务零中断保留）
+
+* **演进主题**：在 100% 保留现有 2C8G 微服务生产集群（线上继续稳定运行、零改动停机）的前提下，完成面向低成本 2核2G 云服务器的**模块化单体架构重构（`zhiwen-monolith`）**并在 GitHub 同仓双版共存、共享同一份业务源码与五逻辑库结构，实现零代码分叉维护与后续一键无损迁服。
+* **核心成果**：
+  1. **零分叉双打包机制与 MyBatis-Plus 3.5.6 ABI 统一**：
+     - 为 `zhiwen-auth` / `system` / `education` / `trade` / `customer` / `file` 6 大领域模块增加 `maven-jar-plugin` `monolith-lib-jar`（`<classifier>lib</classifier>`，自动剔除各模块 `bootstrap*.yml` / `application*.yml` / `logback*.xml`），原微服务 Fat JAR（`target/zhiwen-*.jar`）保持 100% 不变；
+     - 统一全仓持久层为 `mybatis-plus-spring-boot3-starter:3.5.6`（并在 `MybatisPlusConfig` 兜底 `ddlApplicationRunner`），彻底根治 `QueryWrapper.select(String...)` 跨版本 `NoSuchMethodError`，`zhiwen-customer` 27/27 与 `zhiwen-monolith` 2/2 单测全绿，微服务 `gateway`/`mq` 11/11 编译无损通过。
+  2. **单体装配核心基座（`zhiwen-parent/zhiwen-monolith/`）**：
+     - **零冲突路由与内置网关**：`MonolithWebConfig` 按包自动隔离 `/__mod/{domain}` 前缀彻底消除多个 `/admin` 与 `/internal` 冲突；`MonolithGatewayFilter` 100% 复刻 `zhiwen-gateway` 白名单、JWT+Redis L1 鉴权、伪造头（`from-source`/`user_id`）剥离、CORS 预检、`/as/roles` 与 `/cs/customer-service/**` 特例优先级、`/file/profile/**` 静态资源直通及 `/__mod/**` 外部封锁；`MonolithL1HttpCacheConfig` 提供 2C2G 紧凑容量（500 条）分域强隔离 L1 缓存；
+     - **五逻辑库无侵入自动路由**：`MonolithDataSourceConfig` + `MonolithDomainRoutingConfig` 保持原 5 库不变（`minIdle=1` 合计仅 5 条空闲连接），分别绑定独立 `SqlSessionFactory`（`system` 含 XML 与 `PageInterceptor`）、按包自动注入对应 `JdbcTemplate` 并自动为 `@Transactional` 匹配领域 `DataSourceTransactionManager`；
+     - **进程内 Feign 与轻量事件调度**：5 个 `LocalRemote*Service` 直接委派领域 Service 零网络开销；`MonolithInProcessRocketMQTemplate` + `MonolithOrderTimeoutSweeper` 完整接管支付开课、退款撤课、15 分钟延时关单、催付预警与重启兜底巡检，直接省下 RocketMQ 三容器 ~1.1 GB 内存；
+     - **AI/Embedding 零超时降级**：为 `EmbeddingSearchClient` 与 `SemanticIntentRouter` 增加 `zhiwen.embedding.enabled` 开关（微服务默认 `true`，单体 2C2G 默认 `false` 0ms 切换规则路由），`RemotePythonAlgorithmEngine` 切回内置 Java `DefaultHybridAlgorithmEngine`。
+  3. **2C2G 极限压缩编排与一键迁移套件**：
+     - 新增 `docker-compose.monolith.yml`（全站仅 4 容器：调优 MySQL `420m` + 调优 Redis `128m` + 单体后端 `720m` + 合并双端 Nginx `64m`；附可选 `--profile ai-ocr`）、`frontends/nginx.monolith.conf`、`frontends/nginx-main.monolith.conf` 及 `deploy/monolith/`（`mysql-2c2g.cnf`、`.env.monolith.example`、`start-monolith.sh`、`migrate-from-microservices.sh`、`MONOLITH_2C2G_DEPLOY.md`），同步更新根目录 `README.md`。
+  4. **ECS 隔离实机验收全绿与零残留清理**：
+     - 在 ECS 隔离端口 `127.0.0.1:18090` 临时拉起 `zhiwen-monolith-verify`（零 Nacos、零 RocketMQ、零 Embedding/Recommend 容器），54s 启动成功、日志 `ERROR` 数为 **`0`**；
+     - 覆盖全部 6 域、跨库 `JdbcTemplate`、L1 缓存 `HIT-L1`、未登录 401、伪造 `from-source: inner` 拦截、内部 `/__mod` 404 封锁与 CORS 预检共 **26/26 项全绿通过**；
+     - 实测热态物理内存仅 **`427.2 MiB`**（堆 `115 MB` / 非堆 `117 MB`，CPU `0.16%`），整站 4 容器 + OS 预计稳定在 **`~1.05–1.25 GB`（充裕运行于 2核2G）**；验收完毕立即销毁临时容器与文件，核验线上 18 个微服务容器与 Gateway `UP` 零受影响。
+
 ### 2026-12-30 13:17:00 - 面试宝典「真实/模拟」分类与永久评测档案迁移 + 用户自定义八股文知识题库（禁用内部题库） + RapidAI/RapidOCR 全链路集成
 
 * **演进主题**：围绕用户真实面试复盘与个性化备考闭环，完成三项核心能力交付：① 面试宝典增加「真实面试 / 模拟面试」双分类并将原全真考场「面试评测档案」迁入统一展示（全链路禁用自动超时删除，改为永久留存）；② 新增用户自定义知识题库上传（`.md / .pdf / .docx / .txt` 及图片/扫描版 PDF），严格锁定环节二（八股文阶段）仅允许从用户题库抽题并禁用内部题库与向量库；③ 零新增容器复用 `zhiwen-embedding` 集成 **`RapidAI/RapidOCR`（`PP-OCRv4 mobile` ONNX）** 并打通扫描版 PDF / 截图识字全链路（遵循 Rule 1/2/3/4/5/6/8）。
