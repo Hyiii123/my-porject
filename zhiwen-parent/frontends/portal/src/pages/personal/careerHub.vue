@@ -15,7 +15,7 @@
           <div v-for="col in stageCols" :key="col.key" class="kanban-col">
             <div class="col-head">
               <span>{{ col.label }}</span>
-              <span class="col-count">{{ stageCounts[col.key] || 0 }}</span>
+              <span class="col-count" :class="{ 'is-offer': col.key === 'offer', 'is-rejected': col.key === 'rejected' }">{{ stageCounts[col.key] || 0 }}</span>
             </div>
             <div v-for="app in byStage(col.key)" :key="app.id" class="app-card">
               <div class="app-card-head">
@@ -131,7 +131,7 @@ const stageCols = [
   { key: 'second', label: '二面' },
   { key: 'hr', label: 'HR面' },
   { key: 'offer', label: 'Offer' },
-  { key: 'rejected', label: '已结束' },
+  { key: 'rejected', label: '面试挂' },
 ];
 
 const activeTab = ref('kanban');
@@ -226,10 +226,13 @@ onMounted(loadApps);
   h2 { margin: 0 0 6px; font-size: 20px; color: #1d232a; }
   p { margin: 0; font-size: 13px; color: #64707c; }
 }
-.kanban-scroll { display: grid; grid-template-columns: repeat(7, minmax(156px, 1fr)); gap: 10px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; padding-bottom: 10px; }
-.kanban-col { background: #f4f3ef; border: 1px solid #e5e2d9; border-radius: 12px; padding: 10px; min-height: 260px; }
-.col-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: #1d232a; margin-bottom: 10px;
-  .col-count { background: #FCFCFA; padding: 1px 8px; border-radius: 99px; font-size: 12px; color: #245b63; border: 1px solid #dce3e1; }
+.kanban-scroll { display: grid; grid-template-columns: repeat(7, minmax(128px, 1fr)); gap: 8px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: auto; padding-bottom: 10px; }
+.kanban-col { background: #f4f3ef; border: 1px solid #e5e2d9; border-radius: 12px; padding: 8px; min-height: 260px; }
+.col-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; color: #1d232a; margin-bottom: 8px;
+  .col-count { background: #FCFCFA; padding: 1px 7px; border-radius: 99px; font-size: 11.5px; color: #245b63; border: 1px solid #dce3e1;
+    &.is-offer { color: #2e7d5b; border-color: #c3dfd0; background: #f1f8f4; }
+    &.is-rejected { color: #b4413c; border-color: #ebd0cd; background: #fdf4f3; }
+  }
 }
 .app-card { background: #FCFCFA; border: 1px solid #E2DFD6; border-radius: 10px; padding: 10px; margin-bottom: 8px; min-width: 0; overflow: hidden; box-sizing: border-box;
   .app-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
