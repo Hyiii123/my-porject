@@ -17,12 +17,38 @@
               <span>{{ col.label }}</span>
               <span class="col-count" :class="{ 'is-offer': col.key === 'offer', 'is-rejected': col.key === 'rejected' }">{{ stageCounts[col.key] || 0 }}</span>
             </div>
+            <!-- 面试挂列顶部：按挂掉的环节分类筛选 -->
+            <div v-if="col.key === 'rejected' && (stageCounts.rejected || 0) > 0" class="rej-filter-wrap">
+              <div class="rej-chips">
+                <button
+                  type="button"
+                  class="rej-chip"
+                  :class="{ active: rejectedFilter === 'all' }"
+                  @click="rejectedFilter = 'all'"
+                >
+                  全部 {{ stageCounts.rejected || 0 }}
+                </button>
+                <button
+                  v-for="rs in activeRejectedStages"
+                  :key="rs.key"
+                  type="button"
+                  class="rej-chip"
+                  :class="{ active: rejectedFilter === rs.key }"
+                  @click="rejectedFilter = rs.key"
+                >
+                  {{ rs.shortLabel }} {{ rejectedStageCounts[rs.key] || 0 }}
+                </button>
+              </div>
+            </div>
             <div v-for="app in byStage(col.key)" :key="app.id" class="app-card">
               <div class="app-card-head">
                 <div class="app-company">{{ app.company }}</div>
                 <button type="button" class="app-del-btn" title="删除投递记录" @click="removeApp(app)">删除</button>
               </div>
               <div class="app-pos">{{ app.position }}</div>
+              <div v-if="app.stage === 'rejected'" class="app-rej-row">
+                <span class="rej-stage-pill">{{ rejectedStageLabel(app.rejectedStage) }}</span>
+              </div>
               <div class="app-meta">
                 <span v-if="app.city">{{ app.city }}</span>
                 <span v-if="app.salaryRange">{{ app.salaryRange }}</span>
@@ -31,6 +57,16 @@
               <div class="app-actions">
                 <el-select :model-value="app.stage" size="small" style="width: 100%" @change="(val) => moveStage(app, val)">
                   <el-option v-for="sc in stageCols" :key="sc.key" :label="sc.label" :value="sc.key" />
+                </el-select>
+                <el-select
+                  v-if="app.stage === 'rejected'"
+                  :model-value="app.rejectedStage || ''"
+                  size="small"
+                  placeholder="选挂掉环节"
+                  style="width: 100%"
+                  @change="(val) => updateRejectedStage(app, val)"
+                >
+                  <el-option v-for="rs in rejectedStageOpts" :key="rs.key" :label="rs.label" :value="rs.key" />
                 </el-select>
               </div>
             </div>
@@ -109,6 +145,11 @@
             <el-option v-for="sc in stageCols" :key="sc.key" :label="sc.label" :value="sc.key" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="form.stage === 'rejected'" label="挂掉环节">
+          <el-select v-model="form.rejectedStage" placeholder="请选择具体挂在哪个环节" style="width: 100%">
+            <el-option v-for="rs in rejectedStageOpts" :key="rs.key" :label="rs.label" :value="rs.key" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="备注"><el-input v-model="form.notes" type="textarea" :rows="2" /></el-form-item>
       </el-form>
       <template #footer>
@@ -120,7 +161,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { getJobApplications, addJobApplication, updateJobApplication, deleteJobApplication, runJdMatch, runStarRewrite } from '@/api/growth.js';
 
@@ -134,11 +175,23 @@ const stageCols = [
   { key: 'rejected', label: '面试挂' },
 ];
 
+const rejectedStageOpts = [
+  { key: 'resume', label: '简历挂', shortLabel: '简历' },
+  { key: 'written', label: '笔试挂', shortLabel: '笔试' },
+  { key: 'first', label: '一面挂', shortLabel: '一面' },
+  { key: 'second', label: '二面挂', shortLabel: '二面' },
+  { key: 'third', label: '三面挂', shortLabel: '三面' },
+  { key: 'hr', label: 'HR面挂', shortLabel: 'HR' },
+  { key: 'oc', label: 'OC/毁约', shortLabel: 'OC' },
+];
+
 const activeTab = ref('kanban');
 const apps = ref([]);
 const stageCounts = ref({});
+const rejectedStageCounts = ref({});
+const rejectedFilter = ref('all');
 const addVisible = ref(false);
-const form = ref({ company: '', position: '', city: '', salaryRange: '', stage: 'applied', notes: '' });
+const form = ref({ company: '', position: '', city: '', salaryRange: '', stage: 'applied', rejectedStage: 'first', notes: '' });
 
 const jdText = ref('');
 const jdLoading = ref(false);
@@ -149,31 +202,70 @@ const starOriginal = ref('');
 const starLoading = ref(false);
 const starResult = ref(null);
 
-const byStage = (key) => apps.value.filter((a) => a.stage === key);
+const activeRejectedStages = computed(() =>
+  rejectedStageOpts.filter((rs) => (rejectedStageCounts.value[rs.key] || 0) > 0)
+);
+
+const rejectedStageLabel = (key) => {
+  const hit = rejectedStageOpts.find((x) => x.key === key);
+  return hit ? hit.label : '未分类';
+};
+
+const inferRejectedStageFromPrev = (prevStage) => {
+  if (prevStage === 'applied') return 'resume';
+  if (['written', 'first', 'second', 'hr'].includes(prevStage)) return prevStage;
+  if (prevStage === 'offer') return 'oc';
+  return 'first';
+};
+
+const byStage = (key) => {
+  const list = apps.value.filter((a) => a.stage === key);
+  if (key === 'rejected' && rejectedFilter.value !== 'all') {
+    return list.filter((a) => a.rejectedStage === rejectedFilter.value);
+  }
+  return list;
+};
 
 const loadApps = async () => {
   const res = await getJobApplications();
   if (res?.code === 200) {
     apps.value = res.data?.list || [];
     stageCounts.value = res.data?.stageCounts || {};
+    rejectedStageCounts.value = res.data?.rejectedStageCounts || {};
+    if (rejectedFilter.value !== 'all' && !(rejectedStageCounts.value[rejectedFilter.value] > 0)) {
+      rejectedFilter.value = 'all';
+    }
   }
 };
 
 const openAdd = () => {
-  form.value = { company: '', position: '', city: '', salaryRange: '', stage: 'applied', notes: '' };
+  form.value = { company: '', position: '', city: '', salaryRange: '', stage: 'applied', rejectedStage: 'first', notes: '' };
   addVisible.value = true;
 };
 
 const submitAdd = async () => {
-  await addJobApplication(form.value);
+  const payload = {
+    ...form.value,
+    rejectedStage: form.value.stage === 'rejected' ? (form.value.rejectedStage || 'first') : null,
+  };
+  await addJobApplication(payload);
   ElMessage.success('已添加投递记录');
   addVisible.value = false;
   await loadApps();
 };
 
 const moveStage = async (app, nextStage) => {
-  await updateJobApplication(app.id, { ...app, stage: nextStage });
-  ElMessage.success('阶段已更新');
+  const nextRejected = nextStage === 'rejected'
+    ? (app.rejectedStage || inferRejectedStageFromPrev(app.stage))
+    : null;
+  await updateJobApplication(app.id, { ...app, stage: nextStage, rejectedStage: nextRejected });
+  ElMessage.success(nextStage === 'rejected' ? `已归档为「${rejectedStageLabel(nextRejected)}」，可在卡片内切换具体环节` : '阶段已更新');
+  await loadApps();
+};
+
+const updateRejectedStage = async (app, nextRejStage) => {
+  await updateJobApplication(app.id, { ...app, stage: 'rejected', rejectedStage: nextRejStage });
+  ElMessage.success(`已标记为「${rejectedStageLabel(nextRejStage)}」`);
   await loadApps();
 };
 
@@ -241,8 +333,15 @@ onMounted(loadApps);
     &:hover { background: #b4413c; color: #fcfcfa; border-color: #b4413c; }
   }
   .app-pos { font-size: 12px; color: #5c6670; margin: 2px 0 6px; word-break: break-word; }
+  .app-rej-row { margin-bottom: 5px; }
+  .rej-stage-pill { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: #fdf4f3; border: 1px solid #ebd0cd; color: #b4413c; font-size: 11px; font-weight: 600; }
   .app-meta { font-size: 11px; color: #838d97; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .app-actions { display: flex; align-items: center; width: 100%; }
+  .app-actions { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+}
+.rej-filter-wrap { margin-bottom: 8px; }
+.rej-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.rej-chip { border: 1px solid #e2dfd6; background: #fcfcfa; color: #5c6670; font-size: 10.5px; padding: 1px 6px; border-radius: 999px; cursor: pointer; line-height: 1.5;
+  &.active { background: #b4413c; border-color: #b4413c; color: #fcfcfa; font-weight: 600; }
 }
 .col-empty { font-size: 12px; color: #9aa3ac; text-align: center; padding: 24px 0; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

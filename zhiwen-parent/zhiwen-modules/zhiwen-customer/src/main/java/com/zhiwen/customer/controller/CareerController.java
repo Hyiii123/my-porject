@@ -41,6 +41,7 @@ public class CareerController extends BaseController {
     );
 
     private static final Set<String> VALID_STAGES = Set.of("applied", "written", "first", "second", "hr", "offer", "rejected");
+    private static final Set<String> VALID_REJECTED_STAGES = Set.of("resume", "written", "first", "second", "third", "hr", "oc");
 
     private final JdbcTemplate jdbcTemplate;
     private final CustomerAiHelper aiHelper;
@@ -149,6 +150,7 @@ public class CareerController extends BaseController {
         Long userId = uid();
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT id, company, position, city, salary_range AS salaryRange, stage, "
+                        + "rejected_stage AS rejectedStage, "
                         + "DATE_FORMAT(applied_date, '%Y-%m-%d') AS appliedDate, "
                         + "DATE_FORMAT(next_step_at, '%Y-%m-%d %H:%i') AS nextStepAt, "
                         + "source_url AS sourceUrl, jd_text AS jdText, notes, "
@@ -160,11 +162,26 @@ public class CareerController extends BaseController {
         for (String st : List.of("applied", "written", "first", "second", "hr", "offer", "rejected")) {
             counts.put(st, 0);
         }
+        Map<String, Integer> rejectedCounts = new LinkedHashMap<>();
+        for (String rs : List.of("resume", "written", "first", "second", "third", "hr", "oc")) {
+            rejectedCounts.put(rs, 0);
+        }
         for (Map<String, Object> r : rows) {
             String st = String.valueOf(r.get("stage"));
             counts.put(st, counts.getOrDefault(st, 0) + 1);
+            if ("rejected".equals(st)) {
+                Object rs = r.get("rejectedStage");
+                if (rs != null && !String.valueOf(rs).isBlank()) {
+                    String rsk = String.valueOf(rs);
+                    rejectedCounts.put(rsk, rejectedCounts.getOrDefault(rsk, 0) + 1);
+                }
+            }
         }
-        return success(Map.of("list", rows, "stageCounts", counts, "total", rows.size()));
+        return success(Map.of(
+                "list", rows,
+                "stageCounts", counts,
+                "rejectedStageCounts", rejectedCounts,
+                "total", rows.size()));
     }
 
     @PostMapping("/applications")
@@ -176,11 +193,13 @@ public class CareerController extends BaseController {
             throw new ServiceException("公司与岗位不能为空");
         }
         String stage = VALID_STAGES.contains(str(body, "stage")) ? str(body, "stage") : "applied";
+        String rawRej = str(body, "rejectedStage");
+        String rejectedStage = ("rejected".equals(stage) && VALID_REJECTED_STAGES.contains(rawRej)) ? rawRej : null;
         String appliedDate = str(body, "appliedDate");
         jdbcTemplate.update(
-                "INSERT INTO cs_job_application (user_id, company, position, city, salary_range, stage, applied_date, source_url, jd_text, notes, linked_experience_id, linked_session_id) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?)",
-                userId, company, position, str(body, "city"), str(body, "salaryRange"), stage, appliedDate,
+                "INSERT INTO cs_job_application (user_id, company, position, city, salary_range, stage, rejected_stage, applied_date, source_url, jd_text, notes, linked_experience_id, linked_session_id) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?)",
+                userId, company, position, str(body, "city"), str(body, "salaryRange"), stage, rejectedStage, appliedDate,
                 str(body, "sourceUrl"), str(body, "jdText"), str(body, "notes"),
                 longOrNull(body.get("linkedExperienceId")), longOrNull(body.get("linkedSessionId")));
         return AjaxResult.success("已添加投递记录");
@@ -193,17 +212,20 @@ public class CareerController extends BaseController {
         if (StringUtils.hasText(stage) && !VALID_STAGES.contains(stage)) {
             throw new ServiceException("不支持的投递阶段：" + stage);
         }
+        String rawRej = str(body, "rejectedStage");
+        String rejectedStage = ("rejected".equals(stage) && VALID_REJECTED_STAGES.contains(rawRej)) ? rawRej : null;
         jdbcTemplate.update(
                 "UPDATE cs_job_application SET "
                         + "company = COALESCE(NULLIF(?, ''), company), "
                         + "position = COALESCE(NULLIF(?, ''), position), "
                         + "city = ?, salary_range = ?, "
                         + "stage = COALESCE(NULLIF(?, ''), stage), "
+                        + "rejected_stage = ?, "
                         + "applied_date = COALESCE(NULLIF(?, ''), applied_date), "
                         + "source_url = ?, jd_text = ?, notes = ? "
                         + "WHERE id = ? AND user_id = ?",
                 str(body, "company"), str(body, "position"), str(body, "city"), str(body, "salaryRange"),
-                stage, str(body, "appliedDate"), str(body, "sourceUrl"), str(body, "jdText"), str(body, "notes"),
+                stage, rejectedStage, str(body, "appliedDate"), str(body, "sourceUrl"), str(body, "jdText"), str(body, "notes"),
                 id, userId);
         return AjaxResult.success("已更新投递进度");
     }
