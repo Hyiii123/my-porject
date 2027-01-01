@@ -125,6 +125,7 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
 
     private static final Set<String> ALLOWED_CORS_ORIGINS = Set.of(
             "https://zhiwenedu.online",
+            "https://www.zhiwenedu.online",
             "https://study.zhiwenedu.online",
             "https://admin.zhiwenedu.online",
             "http://47.121.28.132:18081",

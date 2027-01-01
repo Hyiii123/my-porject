@@ -33,6 +33,8 @@ spring:
         cors-configurations:
           '[/**]':
             allowedOriginPatterns:
+              - "https://zhiwenedu.online"
+              - "https://*.zhiwenedu.online"
               - "https://*.zhiwen.edu"
               - "https://zhiwen.edu"
               - "http://localhost:*"
@@ -176,7 +178,10 @@ security:
       - /cs/courses/ranking/**
       - /cs/courses/recommendations/portal
       - /cs/courses/recommendations/courses/**
+      - /cs/courses/recommendations/evals/metrics
       - /cs/courses/recommend/**
+      - /ss/recommend/home
+      - /cs/courses/ai/market/trends
       - /cs/user/portrait/**
       - /cs/user/portrait
       - /cs/courses/baseInfo/**
