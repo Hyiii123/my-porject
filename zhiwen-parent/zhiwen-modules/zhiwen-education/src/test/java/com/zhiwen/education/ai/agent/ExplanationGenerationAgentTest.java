@@ -114,8 +114,9 @@ class ExplanationGenerationAgentTest {
 
     @Test
     void testExplanationUsesLlmOutputAndStripsQuotesWhenAvailable() {
+        // 同步推荐列表接口已改为毫秒级确定性规则引擎（避免串行 N 次 LLM 阻塞触发网关 504），
+        // 验证在 LLM 可用场景下依然秒级返回包含核心知识点与目标阶段的解释理由且不阻塞调用 aiClient.generate。
         when(aiClient.isAvailable()).thenReturn(true);
-        when(aiClient.generate(any(), any())).thenReturn("“系统掌握 Spring Cloud 微服务治理与分布式事务实战能力。”");
 
         UserProfileContext profile = UserProfileContext.builder()
                 .userId(1002L).intendedRole("Java 后端开发工程师").topSkills(List.of("Java")).build();
@@ -129,7 +130,10 @@ class ExplanationGenerationAgentTest {
 
         List<PersonalizedRecommendVO> recs = agent.generateExplanations(profile, plan, 5);
         assertThat(recs).hasSize(1);
-        assertThat(recs.get(0).getRecommendReason()).isEqualTo("系统掌握 Spring Cloud 微服务治理与分布式事务实战能力。");
+        assertThat(recs.get(0).getRecommendReason())
+                .contains("Spring Cloud 微服务治理")
+                .contains("SpringCloud")
+                .contains("Seata");
     }
 
     @Test

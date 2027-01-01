@@ -292,6 +292,10 @@ public class CustomerServiceImpl implements ICustomerService {
                 ? cleanContent
                 : "请仔细识别并分析我上传的图片内容（如代码报错、题目、架构图、订单截图或界面问题），给出清晰实用的解答与操作建议。";
 
+        // 先校验并解析用户自定义 AI 配置，防止非法 apiKey/model 报错前残留孤儿用户消息
+        CustomerAiConfig config = effectiveAiConfig();
+        CustomerAiConfig requestConfig = requestConfig(config, requestApiKey, requestModel);
+
         // 过滤外部写入的伪造回复记录，严禁进入大模型上下文造成间接 Prompt 注入
         List<CustomerMessage> history = listMessages(session.getId()).stream()
                 .filter(m -> !"external-record".equalsIgnoreCase(m.getAiModel()))
@@ -301,9 +305,6 @@ public class CustomerServiceImpl implements ICustomerService {
                 persistedUserContent, null, 0);
         userMessage.setCreateTime(now);
         messageMapper.insert(userMessage);
-
-        CustomerAiConfig config = effectiveAiConfig();
-        CustomerAiConfig requestConfig = requestConfig(config, requestApiKey, requestModel);
         long start = System.currentTimeMillis();
         AiReply remoteReply = null;
         boolean isAgentDeliberation = false;

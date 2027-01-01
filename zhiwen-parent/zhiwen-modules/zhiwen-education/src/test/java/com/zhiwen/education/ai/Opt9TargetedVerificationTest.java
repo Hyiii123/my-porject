@@ -35,6 +35,15 @@ class Opt9TargetedVerificationTest {
     void testJavaSubprocessSandboxExecutionAndTimeoutIsolation() {
         JavaSandboxRunner runner = new JavaSandboxRunner();
 
+        // 0. 生产安全默认态：未显式启用时必须直接拒绝执行（防容器内 RCE）
+        CodeExecutionRequest defaultReq = new CodeExecutionRequest();
+        defaultReq.setLanguage("java");
+        defaultReq.setSourceCode("public class Main { public static void main(String[] args) { System.out.println(\"BLOCKED\"); } }");
+        assertThat(runner.execute(defaultReq).getStatus()).isEqualTo("SECURITY_VIOLATION");
+
+        // 以下子进程隔离能力测试仅在单测内显式开启开关验证
+        org.springframework.test.util.ReflectionTestUtils.setField(runner, "sandboxEnabled", true);
+
         // 1. 正常 Java 代码独立子进程编译与输出捕获
         CodeExecutionRequest okReq = new CodeExecutionRequest();
         okReq.setLanguage("java");

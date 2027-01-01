@@ -53,6 +53,22 @@ export default defineConfig((mode) => {
       },
     },
     plugins: [resolveSharedPeerDeps(), vue(), vueJsx(), svgLoader(), copySourceAssets()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return;
+            if (id.includes("echarts") || id.includes("zrender")) return "vendor-echarts";
+            if (id.includes("tinymce")) return "vendor-tinymce";
+            if (id.includes("element-plus")) return "vendor-element";
+            if (id.includes("/vue/") || id.includes("@vue") || id.includes("vue-router") || id.includes("pinia")) {
+              return "vendor-vue";
+            }
+            if (id.includes("moment") || id.includes("axios") || id.includes("swiper")) return "vendor-utils";
+          },
+        },
+      },
+    },
     // server:{
     //   port: 8081
     // }
