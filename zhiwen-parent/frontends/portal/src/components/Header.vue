@@ -134,13 +134,15 @@ import {
 import { useRouter, useRoute } from "vue-router";
 import { ElMessage } from "element-plus";
 
-import { getUserInfo } from "@/api/user.js";
+import { getUserInfo, userLogout } from "@/api/user.js";
 import { getCarts } from "@/api/order.js";
+import { useUserStore } from "@/store";
 import { createSlidingPill } from "@/utils/motion.js";
 import defaultAvatar from "@/assets/images/users/default-avatar.svg?url";
 
 const router = useRouter();
 const route = useRoute();
+const userStore = useUserStore();
 const menuRef = ref(null);
 let navPill = null;
 
@@ -212,9 +214,23 @@ const checkLoginStatus = async () => {
   }
 };
 
-const handleCommand = (command) => {
+const handleCommand = async (command) => {
   if (command === 'logout') {
+    try {
+      await userLogout();
+    } catch {
+      // 忽略网络或已过期异常，确保本地态彻底清空
+    }
+    try {
+      await userStore.logout();
+    } catch {
+      sessionStorage.removeItem('token');
+      sessionStorage.removeItem('userInfo');
+    }
     sessionStorage.clear();
+    ['customer_service_pixel_api_key', 'interview_gemini_config', 'interview_tts_config', 'userInfo'].forEach((k) => {
+      try { localStorage.removeItem(k); } catch {}
+    });
     isLoggedIn.value = false;
     cartCount.value = 0;
     ElMessage.success('已安全退出登录');

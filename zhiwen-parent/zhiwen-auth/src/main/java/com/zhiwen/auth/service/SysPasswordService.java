@@ -67,15 +67,9 @@ public class SysPasswordService
     public void validate(LoginUser user, String password)
     {
         String username = user.getUsername();
-
-        Integer retryCount = redisService.getCacheObject(getCacheKey(username));
-
-        if (retryCount == null)
-        {
-            retryCount = 0;
-        }
-
-        if (retryCount >= Integer.valueOf(maxRetryCount).intValue())
+        String cacheKey = getCacheKey(username);
+        Integer retryCount = redisService.getCacheObject(cacheKey);
+        if (retryCount != null && retryCount >= maxRetryCount)
         {
             String errMsg = String.format("密码输入错误%s次，帐户锁定%s分钟", maxRetryCount, lockTime);
             recordLogService.recordLogininfor(username, Constants.LOGIN_FAIL, errMsg);
@@ -84,12 +78,15 @@ public class SysPasswordService
 
         if (!matches(user, password))
         {
-            retryCount = retryCount + 1;
-            recordLogService.recordLogininfor(username, Constants.LOGIN_FAIL, String.format("密码输入错误%s次", retryCount));
-            redisService.setCacheObject(getCacheKey(username), retryCount, lockTime, TimeUnit.MINUTES);
+            long attempts = redisService.increment(cacheKey, lockTime, TimeUnit.MINUTES);
+            recordLogService.recordLogininfor(username, Constants.LOGIN_FAIL, String.format("密码输入错误%s次", attempts));
+            if (attempts >= maxRetryCount)
+            {
+                throw new ServiceException(String.format("密码输入错误%s次，帐户锁定%s分钟", maxRetryCount, lockTime));
+            }
             throw new ServiceException("用户不存在/密码错误");
         }
-        else if (retryCount > 0)
+        else if (retryCount != null && retryCount > 0)
         {
             clearLoginRecordCache(username);
         }

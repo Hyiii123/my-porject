@@ -34,6 +34,17 @@ public final class EduQuestionViewAssembler {
         return result;
     }
 
+    /**
+     * 学员考中安全视图：严禁在交卷前下发标准答案与解析
+     */
+    public static Map<String, Object> studentExamQuestionView(EduExamQuestionBank item) {
+        Map<String, Object> result = legacyQuestionView(item);
+        result.remove("correctAnswer");
+        result.remove("answer");
+        result.remove("analysis");
+        return result;
+    }
+
     public static Map<String, Object> legacyQuestionView(EduExamQuestionBank item) {
         Map<String, Object> result = questionBankView(item);
         result.put("questionType", item.getQuestionType());

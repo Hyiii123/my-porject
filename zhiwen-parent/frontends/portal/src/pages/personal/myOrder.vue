@@ -246,18 +246,24 @@ const submitCourseEvaluation = async () => {
     const noteContent = `【评分：${evaluateForm.score}星】${tagText}\n${evaluateForm.content ? evaluateForm.content.trim() : '课程内容丰富，干货满满，收获很大！'}`;
 
     // 真实持久化到后台课程评价与学习心得数据库 (edu_note + edu_course_review)
-    if (cId) {
-      await addNotes({
-        courseId: cId,
-        title: `【课程评价】${cName}`,
-        content: noteContent
-      }).catch((e) => console.debug('评价持久化到笔记同步记录:', e));
-      await submitCourseReview({
-        courseId: cId,
-        rating: evaluateForm.score,
-        content: evaluateForm.content ? evaluateForm.content.trim() : '课程内容丰富，干货满满，收获很大！'
-      }).catch(() => {});
+    if (!cId) {
+      ElMessage.error('缺少课程信息，无法提交评价');
+      return;
     }
+    const reviewRes = await submitCourseReview({
+      courseId: cId,
+      rating: evaluateForm.score,
+      content: evaluateForm.content ? evaluateForm.content.trim() : '课程内容丰富，干货满满，收获很大！'
+    });
+    if (reviewRes && reviewRes.code !== undefined && reviewRes.code !== 200) {
+      ElMessage.error(reviewRes.msg || '评价提交失败，请确认已购买该课程');
+      return;
+    }
+    await addNotes({
+      courseId: cId,
+      title: `【课程评价】${cName}`,
+      content: noteContent
+    }).catch((e) => console.debug('评价持久化到笔记同步记录:', e));
 
     if (currentOrderItem.value?.id) {
       evaluatedOrderIds.value.add(String(currentOrderItem.value.id));

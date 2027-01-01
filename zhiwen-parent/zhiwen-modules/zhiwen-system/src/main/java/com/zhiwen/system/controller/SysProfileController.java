@@ -89,30 +89,35 @@ public class SysProfileController extends BaseController
     }
 
     /**
-     * 重置密码
+     * 重置密码（兼容表单/JSON，改密后吊销全部旧令牌）
      */
     @Log(title = "个人信息", businessType = BusinessType.UPDATE)
     @PutMapping("/updatePwd")
-    public AjaxResult updatePwd(String oldPassword, String newPassword)
+    public AjaxResult updatePwd(@RequestParam(required = false) String oldPassword,
+            @RequestParam(required = false) String newPassword,
+            @org.springframework.web.bind.annotation.RequestBody(required = false) java.util.Map<String, String> body)
     {
+        String oldPwd = body != null && body.containsKey("oldPassword") ? body.get("oldPassword") : oldPassword;
+        String newPwd = body != null && body.containsKey("newPassword") ? body.get("newPassword") : newPassword;
+        if (StringUtils.isAnyBlank(oldPwd, newPwd))
+        {
+            return error("修改密码失败，旧密码与新密码不能为空");
+        }
         String username = SecurityUtils.getUsername();
         SysUser user = userService.selectUserByUserName(username);
         String password = user.getPassword();
-        if (!SecurityUtils.matchesPassword(oldPassword, password))
+        if (!SecurityUtils.matchesPassword(oldPwd, password))
         {
             return error("修改密码失败，旧密码错误");
         }
-        if (SecurityUtils.matchesPassword(newPassword, password))
+        if (SecurityUtils.matchesPassword(newPwd, password))
         {
             return error("新密码不能与旧密码相同");
         }
-        newPassword = SecurityUtils.encryptPassword(newPassword);
-        if (userService.resetUserPwd(username, newPassword) > 0)
+        String encoded = SecurityUtils.encryptPassword(newPwd);
+        if (userService.resetUserPwd(username, encoded) > 0)
         {
-            // 更新缓存用户密码
-            LoginUser loginUser = SecurityUtils.getLoginUser();
-            loginUser.getSysUser().setPassword(newPassword);
-            tokenService.setLoginUser(loginUser);
+            tokenService.revokeAllUserTokens(user.getUserId());
             return success();
         }
         return error("修改密码异常，请联系管理员");

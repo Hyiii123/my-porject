@@ -19,6 +19,7 @@ export function createRequestClient({
   baseURL,
   timeout = 5000,
   confirmRelogin,
+  onAuthExpired,
 } = {}) {
   const resolveRouter = () => (typeof getRouter === 'function' ? getRouter() : router);
   const defaultBaseURL =
@@ -55,6 +56,43 @@ export function createRequestClient({
 
   let isAuthModalOpen = false;
 
+  const triggerAuthExpired = () => {
+    const activeRouter = resolveRouter();
+    if (isAuthModalOpen || activeRouter?.currentRoute?.value?.path === '/login') {
+      return;
+    }
+    isAuthModalOpen = true;
+    const clearSession = () => {
+      try {
+        if (typeof onAuthExpired === 'function') {
+          onAuthExpired();
+        } else if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.removeItem(tokenKey);
+        }
+      } catch {
+        // ignore storage clear error
+      }
+    };
+    if (typeof confirmRelogin !== 'function') {
+      clearSession();
+      activeRouter?.push('/login');
+      isAuthModalOpen = false;
+      return;
+    }
+    Promise.resolve(confirmRelogin())
+      .then(() => {
+        clearSession();
+        activeRouter?.push('/login');
+      })
+      .catch(() => {
+        // 用户选择继续浏览时也必须清除已失效凭证，避免路由守卫死循环
+        clearSession();
+      })
+      .finally(() => {
+        isAuthModalOpen = false;
+      });
+  };
+
   instance.interceptors.response.use(
     async (response) => {
       // 兼容历史代码读取 res.data.msg 或 res.msg，防止 res.data 为 null 时触发 TypeError
@@ -71,29 +109,18 @@ export function createRequestClient({
         return response.data;
       }
 
-      const activeRouter = resolveRouter();
-      if (
-        code === HTTP_BIZ_CODE.UNAUTHORIZED &&
-        !isAuthModalOpen &&
-        activeRouter?.currentRoute?.value?.path !== '/login' &&
-        typeof confirmRelogin === 'function'
-      ) {
-        isAuthModalOpen = true;
-        Promise.resolve(confirmRelogin())
-          .then(() => {
-            activeRouter?.push('/login');
-          })
-          .catch(() => {
-            // 用户选择继续浏览
-          })
-          .finally(() => {
-            isAuthModalOpen = false;
-          });
+      if (code === HTTP_BIZ_CODE.UNAUTHORIZED) {
+        triggerAuthExpired();
       }
 
       return response.data;
     },
-    (err) => Promise.reject(err)
+    (err) => {
+      if (err?.response?.status === HTTP_BIZ_CODE.UNAUTHORIZED) {
+        triggerAuthExpired();
+      }
+      return Promise.reject(err);
+    }
   );
 
   return instance;

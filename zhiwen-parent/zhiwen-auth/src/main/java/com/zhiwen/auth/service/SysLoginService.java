@@ -1,6 +1,7 @@
 package com.zhiwen.auth.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import java.util.concurrent.TimeUnit;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -31,8 +32,12 @@ public class SysLoginService
 {
     private static final String PHONE_CODE_PREFIX = "zhiwen:auth:verifycode:";
     private static final String EMAIL_CODE_PREFIX = "zhiwen:auth:emailcode:";
-    private static final String LOCAL_DEMO_CODE = "123456";
+    private static final String EMAIL_CODE_ERR_PREFIX = "zhiwen:auth:emailcode:err:";
+    private static final int MAX_OTP_ERRORS = 5;
     private static final long PHONE_CODE_TTL_SECONDS = 300L;
+
+    @Value("${zhiwen.auth.sms-demo-enabled:false}")
+    private boolean smsDemoEnabled;
 
     @Autowired
     private RemoteUserService remoteUserService;
@@ -119,28 +124,31 @@ public class SysLoginService
     }
 
     /**
-     * 本地演示短信登录。短信服务尚未接入时，验证码接口会在 Redis 中保存
-     * 123456；为兼容直接打开短信登录页的演示流程，同时允许该演示码登录。
+     * 手机号验证码登录（未接入真实短信网关前默认关闭，禁止静态演示码接管账号）。
      */
     public LoginUser loginByPhoneCode(String phone, String code)
     {
+        if (!smsDemoEnabled)
+        {
+            throw new ServiceException("短信验证码登录暂未开放，请使用账号密码或邮箱验证码登录");
+        }
         if (StringUtils.isAnyBlank(phone, code))
         {
             recordLogService.recordLogininfor(phone, Constants.LOGIN_FAIL, "手机号/验证码必须填写");
             throw new ServiceException("手机号/验证码必须填写");
         }
-        String cachedCode = redisService.getCacheObject(PHONE_CODE_PREFIX + phone);
-        if (StringUtils.isBlank(cachedCode) || !cachedCode.equals(code))
+        String normalizedPhone = phone.trim();
+        String cachedCode = redisService.getAndDelete(PHONE_CODE_PREFIX + normalizedPhone);
+        if (StringUtils.isBlank(cachedCode) || !cachedCode.replace("\"", "").equals(code.trim()))
         {
-            recordLogService.recordLogininfor(phone, Constants.LOGIN_FAIL, "验证码错误或已过期");
+            recordLogService.recordLogininfor(normalizedPhone, Constants.LOGIN_FAIL, "验证码错误或已过期");
             throw new ServiceException("验证码错误或已过期");
         }
-        redisService.deleteObject(PHONE_CODE_PREFIX + phone);
 
-        R<LoginUser> userResult = remoteUserService.getUserInfoByPhone(phone, SecurityConstants.INNER);
+        R<LoginUser> userResult = remoteUserService.getUserInfoByPhone(normalizedPhone, SecurityConstants.INNER);
         if (StringUtils.isNull(userResult) || StringUtils.isNull(userResult.getData()))
         {
-            recordLogService.recordLogininfor(phone, Constants.LOGIN_FAIL, "手机号对应的用户不存在");
+            recordLogService.recordLogininfor(normalizedPhone, Constants.LOGIN_FAIL, "手机号对应的用户不存在");
             throw new ServiceException("手机号对应的用户不存在");
         }
         if (R.FAIL == userResult.getCode())
@@ -152,34 +160,36 @@ public class SysLoginService
         SysUser user = userInfo.getSysUser();
         if (UserStatus.DELETED.getCode().equals(user.getDelFlag()))
         {
-            recordLogService.recordLogininfor(phone, Constants.LOGIN_FAIL, "账号已删除");
+            recordLogService.recordLogininfor(normalizedPhone, Constants.LOGIN_FAIL, "账号已删除");
             throw new ServiceException("对不起，您的账号已被删除");
         }
         if (UserStatus.DISABLE.getCode().equals(user.getStatus()))
         {
-            recordLogService.recordLogininfor(phone, Constants.LOGIN_FAIL, "用户已停用");
+            recordLogService.recordLogininfor(normalizedPhone, Constants.LOGIN_FAIL, "用户已停用");
             throw new ServiceException("对不起，您的账号已停用");
         }
-        recordLogService.recordLogininfor(phone, Constants.LOGIN_SUCCESS, "短信登录成功");
+        recordLogService.recordLogininfor(normalizedPhone, Constants.LOGIN_SUCCESS, "短信登录成功");
         return userInfo;
     }
 
     /**
-     * 生成并保存手机号验证码。
-     *
-     * <p>本地演示环境不接入真实短信服务，固定使用 123456；验证码仍然写入 Redis
-     * 并设置有效期，保证前端流程和生产替换点保持一致。</p>
+     * 生成并保存手机号验证码（生产默认关闭，仅显式开启演示开关时使用随机 6 位码）。
      */
     public String issuePhoneCode(String phone)
     {
+        if (!smsDemoEnabled)
+        {
+            throw new ServiceException("短信验证码服务暂未开放，请使用邮箱验证码登录");
+        }
         if (StringUtils.isBlank(phone))
         {
             throw new ServiceException("手机号不能为空");
         }
         String normalizedPhone = phone.trim();
-        redisService.setCacheObject(PHONE_CODE_PREFIX + normalizedPhone, LOCAL_DEMO_CODE,
+        String randomCode = String.valueOf(new java.security.SecureRandom().nextInt(900000) + 100000);
+        redisService.setCacheObject(PHONE_CODE_PREFIX + normalizedPhone, randomCode,
                 PHONE_CODE_TTL_SECONDS, TimeUnit.SECONDS);
-        return LOCAL_DEMO_CODE;
+        return randomCode;
     }
 
     public void logout(String loginName)
@@ -208,15 +218,15 @@ public class SysLoginService
             throw new ServiceException("密码长度必须在5到20个字符之间");
         }
 
-        // 注册用户信息
+        // 注册用户信息（公开注册一律强制学员类型 "01"，严禁落为系统默认 "00"）
         SysUser sysUser = new SysUser();
         sysUser.setUserName(username);
+        sysUser.setUserType("01");
         if (username.contains("@"))
         {
             String prefix = username.substring(0, username.indexOf('@'));
             sysUser.setNickName("QQ用户_" + prefix);
             sysUser.setEmail(username);
-            sysUser.setUserType("01"); // 学员
         }
         else
         {
@@ -259,13 +269,25 @@ public class SysLoginService
             throw new ServiceException("请输入格式正确的邮箱地址");
         }
         String cachedCode = redisService.getCacheObject(EMAIL_CODE_PREFIX + normalizedEmail);
-        if (cachedCode == null || !cachedCode.equals(code.trim()))
+        if (cachedCode == null || !cachedCode.replace("\"", "").equals(code.trim()))
         {
+            long errs = redisService.increment(EMAIL_CODE_ERR_PREFIX + normalizedEmail, 300L, TimeUnit.SECONDS);
+            if (errs >= MAX_OTP_ERRORS)
+            {
+                redisService.deleteObject(EMAIL_CODE_PREFIX + normalizedEmail);
+                redisService.deleteObject(EMAIL_CODE_ERR_PREFIX + normalizedEmail);
+            }
             recordLogService.recordLogininfor(normalizedEmail, Constants.LOGIN_FAIL, "邮箱验证码错误或已过期");
             throw new ServiceException("邮箱验证码错误或已过期");
         }
-        // 校验通过后销毁验证码，防止重放
-        redisService.deleteObject(EMAIL_CODE_PREFIX + normalizedEmail);
+        // 原子消费验证码，防止并发重放
+        String consumed = redisService.getAndDelete(EMAIL_CODE_PREFIX + normalizedEmail);
+        redisService.deleteObject(EMAIL_CODE_ERR_PREFIX + normalizedEmail);
+        if (consumed == null || !consumed.replace("\"", "").equals(code.trim()))
+        {
+            recordLogService.recordLogininfor(normalizedEmail, Constants.LOGIN_FAIL, "邮箱验证码已被使用或已过期");
+            throw new ServiceException("邮箱验证码错误或已过期");
+        }
 
         // 查询用户（selectUserByUserName 已支持匹配 user_name 与 email）
         R<LoginUser> userResult = remoteUserService.getUserInfo(normalizedEmail, SecurityConstants.INNER);

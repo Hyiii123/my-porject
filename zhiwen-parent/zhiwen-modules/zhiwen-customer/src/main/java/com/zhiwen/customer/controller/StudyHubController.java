@@ -39,7 +39,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudyHubController extends BaseController {
 
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final String RECORDING_DIR = "/app/recordings";
+
+    @org.springframework.beans.factory.annotation.Value("${interview.recording.dir:/app/recordings}")
+    private String recordingDir;
 
     private final JdbcTemplate jdbcTemplate;
     private final CustomerAiHelper aiHelper;
@@ -384,7 +386,7 @@ public class StudyHubController extends BaseController {
         return success(rows);
     }
 
-    /** 一键彻底删除个人敏感数据（简历/录音/全部面试隐私） */
+    /** 一键彻底删除个人敏感数据（简历/模拟录音/面试宝典/自定义知识题库，物理文件延至事务提交后删除） */
     @DeleteMapping("/privacy/erase")
     @Transactional(rollbackFor = Exception.class)
     public AjaxResult eraseSensitiveData(@RequestParam(defaultValue = "all") String scope) {
@@ -392,6 +394,12 @@ public class StudyHubController extends BaseController {
         int resumes = 0;
         int recordings = 0;
         int sessions = 0;
+        int bibleRecords = 0;
+        int banks = 0;
+        List<Path> filesToDelete = new java.util.ArrayList<>();
+        Path recRoot = Paths.get(recordingDir).toAbsolutePath().normalize();
+        Path bibleRoot = recRoot.resolve("bible").normalize();
+
         if ("resume".equals(scope) || "all".equals(scope)) {
             resumes = jdbcTemplate.update("DELETE FROM cs_user_resume WHERE user_id = ?", userId);
         }
@@ -401,12 +409,8 @@ public class StudyHubController extends BaseController {
             for (Map<String, Object> r : recs) {
                 Object fn = r.get("file_name");
                 if (fn != null) {
-                    try {
-                        Path p = Paths.get(RECORDING_DIR, String.valueOf(fn)).normalize();
-                        if (p.startsWith(Paths.get(RECORDING_DIR))) {
-                            Files.deleteIfExists(p);
-                        }
-                    } catch (Exception ignored) {}
+                    Path p = recRoot.resolve(String.valueOf(fn)).normalize();
+                    if (p.startsWith(recRoot)) filesToDelete.add(p);
                 }
             }
             recordings = jdbcTemplate.update("DELETE FROM cs_interview_recording WHERE user_id = ?", userId);
@@ -419,11 +423,48 @@ public class StudyHubController extends BaseController {
                 jdbcTemplate.update("DELETE FROM cs_interview_report WHERE session_id = ?", sid);
             }
             sessions = jdbcTemplate.update("DELETE FROM cs_interview_session WHERE user_id = ?", userId);
+            // 同步彻底清理面试宝典记录及 /bible 音频
+            try {
+                List<Map<String, Object>> bRecs = jdbcTemplate.queryForList(
+                        "SELECT id, audio_file_name FROM cs_interview_bible_record WHERE user_id = ?", userId);
+                for (Map<String, Object> br : bRecs) {
+                    Object af = br.get("audio_file_name");
+                    if (af != null && !String.valueOf(af).isBlank()) {
+                        Path p = bibleRoot.resolve(String.valueOf(af)).normalize();
+                        if (p.startsWith(bibleRoot)) filesToDelete.add(p);
+                    }
+                    jdbcTemplate.update("DELETE FROM cs_interview_bible_item WHERE record_id = ?", br.get("id"));
+                }
+                bibleRecords = jdbcTemplate.update("DELETE FROM cs_interview_bible_record WHERE user_id = ?", userId);
+            } catch (Exception ignored) {}
+            // 同步彻底清理用户自定义八股文知识题库
+            try {
+                List<Long> bankIds = jdbcTemplate.queryForList(
+                        "SELECT id FROM cs_user_knowledge_bank WHERE user_id = ?", Long.class, userId);
+                for (Long bid : bankIds) {
+                    jdbcTemplate.update("DELETE FROM cs_user_knowledge_question WHERE bank_id = ?", bid);
+                }
+                banks = jdbcTemplate.update("DELETE FROM cs_user_knowledge_bank WHERE user_id = ?", userId);
+            } catch (Exception ignored) {}
         }
         jdbcTemplate.update(
                 "INSERT INTO cs_user_consent_log (user_id, user_name, consent_type, consent_version, action, detail) VALUES (?, ?, 'data_erasure', 'v1.0', 'erased', ?)",
-                userId, uname(), "scope=" + scope + ",resumes=" + resumes + ",recordings=" + recordings + ",sessions=" + sessions);
-        return AjaxResult.success("已完成敏感数据永久销毁", Map.of("scope", scope, "resumesDeleted", resumes, "recordingsDeleted", recordings, "sessionsDeleted", sessions));
+                userId, uname(), "scope=" + scope + ",resumes=" + resumes + ",recordings=" + recordings
+                        + ",sessions=" + sessions + ",bible=" + bibleRecords + ",banks=" + banks);
+        if (!filesToDelete.isEmpty() && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            for (Path p : filesToDelete) {
+                                try { Files.deleteIfExists(p); } catch (Exception ignored) {}
+                            }
+                        }
+                    });
+        }
+        return AjaxResult.success("已完成敏感数据永久销毁", Map.of(
+                "scope", scope, "resumesDeleted", resumes, "recordingsDeleted", recordings,
+                "sessionsDeleted", sessions, "bibleDeleted", bibleRecords, "knowledgeBanksDeleted", banks));
     }
 
     private static String truncate(String s, int max) {

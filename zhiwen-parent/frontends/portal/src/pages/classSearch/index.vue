@@ -146,13 +146,14 @@ import { getQuestionBankList, getInterviewExperienceList } from '@/api/interview
 import defaultCover from '@/assets/images/courses/default-cover.svg?url'
 
 const crossHits = ref({ questions: [], experiences: [], qas: [] })
-const loadCrossHits = async (q) => {
+const loadCrossHits = async (q, seq = ++crossHitSeq) => {
   if (!q || !q.trim()) { crossHits.value = { questions: [], experiences: [], qas: [] }; return }
   const [edu, qb, exp] = await Promise.allSettled([
     unifiedEduSearch(q.trim()),
     getQuestionBankList({ keyword: q.trim(), pageNum: 1, pageSize: 5 }),
     getInterviewExperienceList({ keyword: q.trim(), pageNum: 1, pageSize: 5 })
   ])
+  if (seq !== crossHitSeq) return
   crossHits.value = {
     qas: edu.status === 'fulfilled' ? (edu.value?.data?.questions || []).slice(0, 5) : [],
     questions: qb.status === 'fulfilled' ? (qb.value?.rows || []).slice(0, 5) : [],
@@ -199,8 +200,18 @@ const total = ref(0)
 const courseList = ref([])
 const loading = ref(false)
 
-watch(() => keyword.value, (val) => { if (val) loadCrossHits(val) })
-watch(() => route.query.keyword, (val) => { if (val) { keyword.value = String(val); loadCrossHits(String(val)) } }, { immediate: true })
+let crossHitTimer = null
+let crossHitSeq = 0
+let searchSeq = 0
+const debouncedLoadCrossHits = (val) => {
+  if (crossHitTimer) clearTimeout(crossHitTimer)
+  crossHitTimer = setTimeout(() => {
+    const seq = ++crossHitSeq
+    loadCrossHits(val, seq)
+  }, 300)
+}
+watch(() => keyword.value, (val) => { if (val) debouncedLoadCrossHits(val) })
+watch(() => route.query.keyword, (val) => { if (val) { keyword.value = String(val); debouncedLoadCrossHits(String(val)) } }, { immediate: true })
 
 const handleImgError = (e) => {
   if (e?.target && e.target.src !== defaultCover) {
@@ -227,6 +238,7 @@ const normalizeCourse = (course = {}) => {
 
 // 搜索课程
 const searchCourses = async () => {
+  const seq = ++searchSeq
   loading.value = true
   const sortBy = {
     newest: 'newest',
@@ -244,15 +256,19 @@ const searchCourses = async () => {
       sortBy
     })
     if (response?.code !== 200) throw new Error(response?.msg || '课程加载失败')
+    if (seq !== searchSeq) return
     const data = response.data || {}
     const rows = Array.isArray(data) ? data : (data.list || data.rows || [])
     courseList.value = rows.map(normalizeCourse)
     total.value = Number(Array.isArray(data) ? rows.length : (data.total ?? rows.length))
   } catch (error) {
+    if (seq !== searchSeq) return
     courseList.value = []
     total.value = 0
   } finally {
-    loading.value = false
+    if (seq === searchSeq) {
+      loading.value = false
+    }
   }
 }
 

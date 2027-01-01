@@ -1,5 +1,6 @@
 package com.zhiwen.education.service.support.grading.strategy;
 
+import java.util.List;
 import com.zhiwen.education.service.support.grading.QuestionGradingStrategy;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -29,21 +30,27 @@ public class SingleChoiceGradingStrategy implements QuestionGradingStrategy {
     @Override
     public String normalize(String rawAnswer) {
         if (!StringUtils.hasText(rawAnswer)) return "";
-        String raw = rawAnswer.trim();
+        String raw = rawAnswer.trim().replaceAll("[\\[\\]\"']", "");
         String[] tokens = raw.split("[,，、;；\\s]+");
+        List<String> valid = new java.util.ArrayList<>();
         for (String token : tokens) {
             if (!StringUtils.hasText(token)) continue;
             String item = token.trim();
             if (item.matches("\\d+")) {
                 int index = intValue(item, -1);
                 if (index >= 1 && index <= 26) {
-                    return String.valueOf((char) ('A' + index - 1));
+                    valid.add(String.valueOf((char) ('A' + index - 1)));
+                } else {
+                    return "";
                 }
+            } else if (item.length() == 1 && Character.isLetter(item.charAt(0))) {
+                valid.add(item.toUpperCase());
             } else {
-                return item.substring(0, 1).toUpperCase();
+                // 单选题拒绝多字符混淆答案（如 "A,B" / "AB"），严防误判满分
+                return "";
             }
         }
-        return "";
+        return valid.size() == 1 ? valid.get(0) : "";
     }
 
     @Override

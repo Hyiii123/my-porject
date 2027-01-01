@@ -180,7 +180,7 @@ const selectMethod = async (method) => {
 
 const startCountdown = (expireTime) => {
   if (countdownTimer) clearInterval(countdownTimer)
-  const parsedExpire = expireTime ? new Date(expireTime).getTime() : NaN
+  const parsedExpire = expireTime ? new Date(String(expireTime).replace(' ', 'T')).getTime() : NaN
   const expireAt = Number.isNaN(parsedExpire) ? Date.now() + 30 * 60 * 1000 : parsedExpire
   const update = () => {
     const remaining = Math.max(0, expireAt - Date.now())
@@ -213,6 +213,7 @@ const startPaymentPolling = () => {
 }
 
 const handleSimulatePay = () => {
+  if (paying.value) return
   ElMessageBox.confirm('确定要模拟支付成功吗？', '确认支付', {
     confirmButtonText: '确定', cancelButtonText: '取消', type: 'info'
   }).then(async () => {

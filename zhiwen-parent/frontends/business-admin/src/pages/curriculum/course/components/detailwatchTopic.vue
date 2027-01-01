@@ -30,14 +30,14 @@
             >
             <template #reference>
               <div class="head">
-                <div class="ellipsisHidden2" v-html="scope.row.name"></div>
+                <div class="ellipsisHidden2" v-html="sanitizeHtml(scope.row.name)"></div>
               </div>
             </template>
             <div class="popicCon">
-                <div class="tit" v-html="scope.row.name"></div>
+                <div class="tit" v-html="sanitizeHtml(scope.row.name)"></div>
                 <ul>
                   <li v-for="(item, index) in scope.row.options" :key="index">
-                    {{numLetter(index+1)}}.<span v-html="item"></span>
+                    {{numLetter(index+1)}}.<span v-html="sanitizeHtml(item)"></span>
                   </li>
                 </ul>
                 <div class="answer">
@@ -49,7 +49,7 @@
                     {{numLetter(val)}}
                     </span>
                   </div>
-                  <div class="item">答案解析：<div v-html="scope.row.analysis===''?'无':scope.row.analysis"></div></div>
+                  <div class="item">答案解析：<div v-html="sanitizeHtml(scope.row.analysis===''?'无':scope.row.analysis)"></div></div>
                 </div>
                 
               </div>
@@ -71,6 +71,7 @@
 </template>
 <script setup>
 import { ref,  watch } from "vue"
+import { sanitizeHtml } from "@zhiwen/shared"
 import {  numLetter } from "@/utils/index"
 // 接口api
 import { getSubjectsList } from "@/api/curriculum"

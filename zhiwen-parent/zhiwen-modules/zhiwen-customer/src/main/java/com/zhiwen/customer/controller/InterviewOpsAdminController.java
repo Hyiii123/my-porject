@@ -107,6 +107,7 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     @PutMapping("/experiences/{id}")
+    @RequiresPermissions("customer:knowledge:edit")
     public AjaxResult updateExperience(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         jdbcTemplate.update(
                 "UPDATE cs_interview_experience SET company = ?, position = ?, title = ?, summary = ? WHERE id = ?",
@@ -115,6 +116,7 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     @DeleteMapping("/experiences/{id}")
+    @RequiresPermissions("customer:knowledge:remove")
     public AjaxResult deleteExperience(@PathVariable Long id) {
         jdbcTemplate.update("DELETE FROM cs_interview_experience WHERE id = ?", id);
         return success();
@@ -122,6 +124,7 @@ public class InterviewOpsAdminController extends BaseController {
 
     /** 一键清洗牛客网原始表情占位符（如 [牛泪][offer喷雾]） */
     @PostMapping("/experiences/clean-emoticons")
+    @RequiresPermissions("customer:knowledge:edit")
     public AjaxResult cleanEmoticons() {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT id, title, summary FROM cs_interview_experience WHERE title LIKE '%[%' OR summary LIKE '%[%'");
@@ -174,6 +177,7 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     @PostMapping("/oj-problems")
+    @RequiresPermissions("customer:knowledge:add")
     public AjaxResult addOj(@RequestBody Map<String, Object> body) {
         String title = str(body, "title");
         String slug = str(body, "slug");
@@ -190,9 +194,10 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     @PutMapping("/oj-problems/{id}/status")
-    public AjaxResult toggleOj(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        int st = body != null && body.get("status") != null ? ((Number) body.get("status")).intValue() : 1;
-        jdbcTemplate.update("UPDATE cs_oj_problem SET status = ? WHERE id = ?", st, id);
+    @RequiresPermissions("customer:knowledge:edit")
+    public AjaxResult toggleOj(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+        int st = ParamUtils.intValue(body == null ? null : body.get("status"), 1);
+        jdbcTemplate.update("UPDATE cs_oj_problem SET status = ? WHERE id = ?", st == 1 ? 1 : 0, id);
         return success();
     }
 
@@ -208,10 +213,14 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     @PutMapping("/quotas/{id}")
-    public AjaxResult updateQuota(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        int daily = ((Number) body.get("dailyLimit")).intValue();
-        int vip = ((Number) body.get("vipDailyLimit")).intValue();
-        int enabled = ((Number) body.get("enabled")).intValue();
+    @RequiresPermissions("customer:ai:edit")
+    public AjaxResult updateQuota(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+        if (body == null || body.get("dailyLimit") == null || body.get("vipDailyLimit") == null || body.get("enabled") == null) {
+            throw new ServiceException("配额参数 dailyLimit / vipDailyLimit / enabled 不能为空");
+        }
+        int daily = ParamUtils.intValue(body.get("dailyLimit"), 0);
+        int vip = ParamUtils.intValue(body.get("vipDailyLimit"), 0);
+        int enabled = ParamUtils.intValue(body.get("enabled"), 1);
         jdbcTemplate.update(
                 "UPDATE cs_ai_quota_config SET daily_limit = ?, vip_daily_limit = ?, enabled = ? WHERE id = ?",
                 Math.max(0, daily), Math.max(0, vip), enabled == 1 ? 1 : 0, id);
@@ -238,6 +247,7 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     @PostMapping("/knowledge-gaps/scan")
+    @RequiresPermissions("customer:knowledge:edit")
     public AjaxResult scanGaps() {
         int added = 0;
         List<Map<String, Object>> unf = jdbcTemplate.queryForList(
@@ -276,6 +286,7 @@ public class InterviewOpsAdminController extends BaseController {
     }
 
     @PutMapping("/knowledge-gaps/{id}")
+    @RequiresPermissions("customer:knowledge:edit")
     public AjaxResult updateGap(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         jdbcTemplate.update(
                 "UPDATE cs_knowledge_gap_ticket SET status = ?, assignee = ?, resolution_note = ? WHERE id = ?",

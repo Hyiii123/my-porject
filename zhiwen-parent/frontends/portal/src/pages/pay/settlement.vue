@@ -229,6 +229,7 @@ const loadOrderInfo = async () => {
 
 // 提交订单
 const handleSubmit = async () => {
+  if (submitting.value) return
   if (selectedCourses.value.length === 0) {
     ElMessage.warning('没有可结算的课程')
     return

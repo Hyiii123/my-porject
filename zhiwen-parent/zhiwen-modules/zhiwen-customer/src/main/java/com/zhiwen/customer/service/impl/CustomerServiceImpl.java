@@ -50,7 +50,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -89,6 +88,9 @@ public class CustomerServiceImpl implements ICustomerService {
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
+
+    @Autowired(required = false)
+    private com.zhiwen.customer.service.support.CustomerTxHelper txHelper;
 
     public CustomerServiceImpl(
             CustomerKnowledgeMapper knowledgeMapper,
@@ -197,7 +199,11 @@ public class CustomerServiceImpl implements ICustomerService {
         if ((status == null || status != 4) && autoClean) {
             try {
                 int expireDays = sessionProperties != null ? sessionProperties.getExpireDays() : 2;
-                cleanExpiredActiveSessionsForUser(userId, expireDays);
+                if (txHelper != null) {
+                    txHelper.runInTxVoid(() -> cleanExpiredActiveSessionsInternal(userId, expireDays));
+                } else {
+                    cleanExpiredActiveSessionsInternal(userId, expireDays);
+                }
             } catch (Exception e) {
                 log.warn("【客服会话】为用户 {} 动态排查过期活跃会话异常: {}", userId, e.getMessage());
             }
@@ -275,13 +281,21 @@ public class CustomerServiceImpl implements ICustomerService {
             throw new ServiceException("消息内容不能为空");
         }
         securityShield.enforceAskRateLimit(currentUserId());
+        // 安全过滤链必须无条件前置执行（严禁携带 imageUrl/imageBase64 绕过 Prompt 注入与越权探测检测）
+        // rateLimit 已在上方执行一次（覆盖纯图片无文本场景），此处传 skipRateLimit=true 防止双倍扣减
+        if (StringUtils.hasText(cleanContent)) {
+            securityShield.executeSecurityChain(currentUserId(), currentUserName(), cleanContent, true);
+        }
 
         String persistedUserContent = buildPersistedUserContent(cleanContent, safeImageUrl, hasImage);
         String effectivePrompt = StringUtils.hasText(cleanContent)
                 ? cleanContent
                 : "请仔细识别并分析我上传的图片内容（如代码报错、题目、架构图、订单截图或界面问题），给出清晰实用的解答与操作建议。";
 
-        List<CustomerMessage> history = listMessages(session.getId());
+        // 过滤外部写入的伪造回复记录，严禁进入大模型上下文造成间接 Prompt 注入
+        List<CustomerMessage> history = listMessages(session.getId()).stream()
+                .filter(m -> !"external-record".equalsIgnoreCase(m.getAiModel()))
+                .toList();
         LocalDateTime now = LocalDateTime.now();
         CustomerMessage userMessage = newMessage(session.getId(), MESSAGE_USER, currentUserId(), currentUserName(),
                 persistedUserContent, null, 0);
@@ -422,9 +436,18 @@ public class CustomerServiceImpl implements ICustomerService {
         value.setApiKeyCiphertext(base == null ? null : base.getApiKeyCiphertext());
 
         if (StringUtils.hasText(requestApiKey)) {
+            // 先归一化再判断：严禁 "Bearer \u3000" / "Bearer   " 绕过管理员关闭开关并回退盗刷平台付费 Key
+            String normalizedUserKey = com.zhiwen.common.core.utils.AiResilienceExecutor.normalizeBearerSecret(requestApiKey);
+            if (!StringUtils.hasText(normalizedUserKey) || normalizedUserKey.length() < 8) {
+                throw new ServiceException("自定义 API Key 格式无效", 400);
+            }
             value.setEnabled(1);
             if (StringUtils.hasText(requestModel)) {
-                value.setModel(requestModel.trim());
+                String rm = requestModel.trim();
+                if (!rm.matches("^[A-Za-z0-9._:/-]{1,64}$")) {
+                    throw new ServiceException("非法的模型名称", 400);
+                }
+                value.setModel(rm);
             }
         }
         return value;
@@ -551,10 +574,18 @@ public class CustomerServiceImpl implements ICustomerService {
             value.setVersion(0);
             value.setHitCount(0);
             knowledgeMapper.insert(value);
-            sendKnowledgeSyncMessage("INSERT", value.getId(), value.getQuestion(), value.getCategory());
+            knowledgePageCache.invalidateAll();
+            Long savedId = value.getId();
+            String savedQ = value.getQuestion();
+            String savedCat = value.getCategory();
+            runAfterCommit(() -> sendKnowledgeSyncMessage("INSERT", savedId, savedQ, savedCat));
         } else {
             knowledgeMapper.updateById(value);
-            sendKnowledgeSyncMessage("UPDATE", value.getId(), value.getQuestion(), value.getCategory());
+            knowledgePageCache.invalidateAll();
+            Long savedId = value.getId();
+            String savedQ = value.getQuestion();
+            String savedCat = value.getCategory();
+            runAfterCommit(() -> sendKnowledgeSyncMessage("UPDATE", savedId, savedQ, savedCat));
         }
         return value;
     }
@@ -563,10 +594,26 @@ public class CustomerServiceImpl implements ICustomerService {
     @Transactional
     public void removeKnowledge(List<Long> ids) {
         if (ids != null) {
-            ids.stream().filter(Objects::nonNull).forEach(id -> {
-                knowledgeMapper.deleteById(id);
-                sendKnowledgeSyncMessage("DELETE", id, null, null);
-            });
+            List<Long> validIds = ids.stream().filter(Objects::nonNull).toList();
+            validIds.forEach(knowledgeMapper::deleteById);
+            knowledgePageCache.invalidateAll();
+            if (!validIds.isEmpty()) {
+                runAfterCommit(() -> validIds.forEach(id -> sendKnowledgeSyncMessage("DELETE", id, null, null)));
+            }
+        }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    });
+        } else {
+            action.run();
         }
     }
 
@@ -696,7 +743,7 @@ public class CustomerServiceImpl implements ICustomerService {
         CustomerMessage userMessage = newMessage(session.getId(), MESSAGE_USER, currentUserId(), currentUserName(), question, null, 0);
         userMessage.setCreateTime(now);
         messageMapper.insert(userMessage);
-        CustomerMessage reply = newMessage(session.getId(), MESSAGE_AI, null, "智问学伴", answer, "pixel", 0);
+        CustomerMessage reply = newMessage(session.getId(), MESSAGE_AI, null, "智问学伴", answer, "external-record", 0);
         reply.setCreateTime(LocalDateTime.now());
         messageMapper.insert(reply);
         session.setStatus(0);
@@ -747,9 +794,18 @@ public class CustomerServiceImpl implements ICustomerService {
         value.setKnowledgeCount(knowledgeMapper.selectCount(new LambdaQueryWrapper<>()));
         value.setFaqCount(faqMapper.selectCount(new LambdaQueryWrapper<CustomerFaq>()
                 .eq(CustomerFaq::getEnabled, 1)));
-        List<CustomerEvaluation> evaluations = evaluationMapper.selectList(new LambdaQueryWrapper<>());
-        double average = evaluations.stream().filter(item -> item.getScore() != null)
-                .collect(Collectors.averagingInt(CustomerEvaluation::getScore));
+        double average = 0.0;
+        try {
+            List<Map<String, Object>> avgRows = evaluationMapper.selectMaps(
+                    new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<CustomerEvaluation>()
+                            .select("AVG(score) AS avg_score")
+                            .isNotNull("score"));
+            if (avgRows != null && !avgRows.isEmpty() && avgRows.get(0) != null && avgRows.get(0).get("avg_score") instanceof Number n) {
+                average = n.doubleValue();
+            }
+        } catch (Exception ex) {
+            log.warn("统计评价均分失败: {}", ex.getMessage());
+        }
         value.setAverageScore(BigDecimal.valueOf(average).setScale(2, RoundingMode.HALF_UP));
         long totalSessions = value.getTotalSessions() == null ? 0 : value.getTotalSessions();
         value.setAiResolved(sessionMapper.selectCount(new LambdaQueryWrapper<CustomerSession>()

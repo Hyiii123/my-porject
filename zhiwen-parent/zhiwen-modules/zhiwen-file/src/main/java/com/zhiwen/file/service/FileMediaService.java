@@ -31,6 +31,17 @@ public class FileMediaService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.zhiwen.common.redis.service.RedisService redisService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @org.springframework.beans.factory.annotation.Value("${file.path:/app/uploadPath}")
+    private String localFilePath;
+
+    @org.springframework.beans.factory.annotation.Value("${file.prefix:/profile}")
+    private String localFilePrefix;
+
+    private static final long SIGNED_URL_TTL_SECONDS = 600L;
+
     private final Cache<String, Map<String, Object>> mediaPageLocalCache = Caffeine.newBuilder()
             .maximumSize(1000)
             .expireAfterWrite(30, java.util.concurrent.TimeUnit.SECONDS)
@@ -40,7 +51,7 @@ public class FileMediaService {
         mediaPageLocalCache.invalidateAll();
         if (redisService != null) {
             try {
-                java.util.Collection<String> keys = redisService.keys("file:media:page:*");
+                java.util.Collection<String> keys = redisService.scanKeys("file:media:page:*", 200);
                 if (keys != null && !keys.isEmpty()) {
                     redisService.deleteObject(keys);
                 }
@@ -244,6 +255,196 @@ public class FileMediaService {
 
     public Map<String, Object> preview(Long id) {
         return view(get(id));
+    }
+
+    /**
+     * 付费课程媒资授权校验 + 签发 10 分钟有效的 HMAC-SHA256 防盗链播放 URL
+     */
+    public Map<String, Object> signedPlay(Long id, boolean checkPurchase) {
+        FileMedia media = get(id);
+        Long userId = currentUserId();
+        boolean isPrivileged = userId != null && (SecurityUtils.isAdmin(userId)
+                || com.zhiwen.common.security.auth.AuthUtil.hasPermi("file:media:query"));
+        if (checkPurchase && !isPrivileged) {
+            assertPlaybackAuthorized(media, userId);
+        } else if (!checkPurchase && !isPrivileged) {
+            assertPlaybackAuthorized(media, userId);
+        }
+        Map<String, Object> data = view(media);
+        String rawUrl = media.getFileUrl();
+        if (StringUtils.hasText(rawUrl) && isLocalProfileUrl(rawUrl)) {
+            long exp = (System.currentTimeMillis() / 1000L) + SIGNED_URL_TTL_SECONDS;
+            String uid = userId != null ? String.valueOf(userId) : "0";
+            String sig = computeMediaSig(media.getId(), uid, exp);
+            String signedUrl = "/ms/medias/stream/" + media.getId() + "?uid=" + uid + "&exp=" + exp + "&sig=" + sig;
+            data.put("url", signedUrl);
+            data.put("fileUrl", signedUrl);
+            data.put("playUrl", signedUrl);
+            data.put("expiresAt", exp);
+            data.put("signed", true);
+        }
+        return data;
+    }
+
+    private void assertPlaybackAuthorized(FileMedia media, Long userId) {
+        if (media == null || media.getCourseId() == null || jdbcTemplate == null) {
+            return;
+        }
+        Long courseId = media.getCourseId();
+        try {
+            List<Map<String, Object>> courses = jdbcTemplate.queryForList(
+                    "SELECT is_free, price FROM zhiwen_education.edu_course WHERE id = ? AND del_flag = 0 LIMIT 1",
+                    courseId);
+            if (!courses.isEmpty()) {
+                Map<String, Object> c = courses.get(0);
+                int isFree = c.get("is_free") instanceof Number n ? n.intValue() : 0;
+                java.math.BigDecimal price = c.get("price") instanceof java.math.BigDecimal b ? b : java.math.BigDecimal.ZERO;
+                if (isFree == 1 || price.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                    return;
+                }
+            }
+            if (media.getSectionId() != null) {
+                List<Map<String, Object>> cats = jdbcTemplate.queryForList(
+                        "SELECT is_free, trailer FROM zhiwen_education.edu_course_catalog WHERE id = ? AND del_flag = 0 LIMIT 1",
+                        media.getSectionId());
+                if (!cats.isEmpty()) {
+                    Map<String, Object> cat = cats.get(0);
+                    int catFree = cat.get("is_free") instanceof Number n ? n.intValue() : 0;
+                    int trailer = cat.get("trailer") instanceof Number n ? n.intValue() : 0;
+                    if (catFree == 1 || trailer == 1) {
+                        return;
+                    }
+                }
+            }
+            if (userId == null) {
+                throw new ServiceException("请先登录并购买该课程后观看正片", 401);
+            }
+            Integer paidCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM zhiwen_trade.tr_order o "
+                  + "INNER JOIN zhiwen_trade.tr_order_item oi ON oi.order_id = o.id "
+                  + "WHERE o.user_id = ? AND oi.course_id = ? AND o.order_status IN (1, 2) AND o.payment_status = 1 AND o.del_flag = 0",
+                    Integer.class, userId, courseId);
+            if (paidCount == null || paidCount == 0) {
+                throw new ServiceException("您尚未购买该课程，请购课后观看正片", 403);
+            }
+        } catch (ServiceException se) {
+            throw se;
+        } catch (Exception ex) {
+            throw new ServiceException("课程观看权限校验暂不可用，请稍后重试", 503);
+        }
+    }
+
+    public void streamSignedMedia(Long id, String uid, long exp, String sig,
+                                  jakarta.servlet.http.HttpServletRequest request,
+                                  jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        long now = System.currentTimeMillis() / 1000L;
+        if (exp < now || exp > now + 7200L || !StringUtils.hasText(sig)) {
+            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN, "播放签名已过期");
+            return;
+        }
+        String expected = computeMediaSig(id, uid, exp);
+        if (!java.security.MessageDigest.isEqual(
+                expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                sig.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN, "播放签名无效");
+            return;
+        }
+        FileMedia media = mediaMapper.selectById(id);
+        if (media == null || !StringUtils.hasText(media.getFileUrl()) || !isLocalProfileUrl(media.getFileUrl())) {
+            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND, "媒资文件不存在");
+            return;
+        }
+        String rel = extractRelativeProfilePath(media.getFileUrl());
+        if (rel == null || rel.contains("..")) {
+            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN, "非法路径");
+            return;
+        }
+        java.nio.file.Path root = java.nio.file.Path.of(localFilePath).toAbsolutePath().normalize();
+        java.nio.file.Path target = root.resolve(rel).normalize();
+        if (!target.startsWith(root) || !java.nio.file.Files.isRegularFile(target)) {
+            response.sendError(jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND, "媒资文件不存在");
+            return;
+        }
+        long fileSize = java.nio.file.Files.size(target);
+        long start = 0;
+        long end = fileSize - 1;
+        String range = request.getHeader("Range");
+        boolean partial = false;
+        if (range != null && range.startsWith("bytes=")) {
+            String spec = range.substring(6).split(",")[0].trim();
+            int dash = spec.indexOf('-');
+            if (dash >= 0) {
+                try {
+                    String sPart = spec.substring(0, dash).trim();
+                    String ePart = spec.substring(dash + 1).trim();
+                    if (!sPart.isEmpty()) start = Long.parseLong(sPart);
+                    if (!ePart.isEmpty()) end = Long.parseLong(ePart);
+                    if (start < 0 || start >= fileSize || end < start) {
+                        response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+                        response.setHeader("Content-Range", "bytes */" + fileSize);
+                        return;
+                    }
+                    end = Math.min(end, fileSize - 1);
+                    partial = true;
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        long length = end - start + 1;
+        String ext = extension(target.getFileName().toString());
+        response.setContentType("webm".equalsIgnoreCase(ext) ? "video/webm" : "mp3".equalsIgnoreCase(ext) ? "audio/mpeg" : "video/mp4");
+        response.setHeader("Accept-Ranges", "bytes");
+        response.setHeader("Cache-Control", "private, no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setContentLengthLong(length);
+        if (partial) {
+            response.setStatus(jakarta.servlet.http.HttpServletResponse.SC_PARTIAL_CONTENT);
+            response.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + fileSize);
+        }
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(target.toFile(), "r");
+             java.io.OutputStream out = response.getOutputStream()) {
+            raf.seek(start);
+            byte[] buf = new byte[65536];
+            long remaining = length;
+            while (remaining > 0) {
+                int r = raf.read(buf, 0, (int) Math.min(buf.length, remaining));
+                if (r == -1) break;
+                out.write(buf, 0, r);
+                remaining -= r;
+            }
+        }
+    }
+
+    private boolean isLocalProfileUrl(String url) {
+        return url.startsWith("/profile/") || url.startsWith("/file/profile/")
+                || (StringUtils.hasText(localFilePrefix) && url.startsWith(localFilePrefix + "/"));
+    }
+
+    private String extractRelativeProfilePath(String url) {
+        String p = url;
+        if (p.startsWith("/file/profile/")) p = p.substring("/file/profile/".length());
+        else if (p.startsWith("/profile/")) p = p.substring("/profile/".length());
+        else if (StringUtils.hasText(localFilePrefix) && p.startsWith(localFilePrefix + "/"))
+            p = p.substring(localFilePrefix.length() + 1);
+        else return null;
+        int q = p.indexOf('?');
+        return q >= 0 ? p.substring(0, q) : p;
+    }
+
+    private String computeMediaSig(Long mediaId, String uid, long exp) {
+        String secret = System.getenv("ZW_MEDIA_SIGN_SECRET");
+        if (!StringUtils.hasText(secret)) secret = System.getenv("ZW_JWT_SECRET");
+        if (!StringUtils.hasText(secret)) {
+            throw new IllegalStateException("未配置 ZW_MEDIA_SIGN_SECRET / ZW_JWT_SECRET 签名密钥");
+        }
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(secret.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+            String payload = mediaId + "|" + (uid == null ? "0" : uid) + "|" + exp;
+            return java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(mac.doFinal(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new RuntimeException("生成媒资播放签名失败", ex);
+        }
     }
 
     public Map<String, Object> uploadCapability() {

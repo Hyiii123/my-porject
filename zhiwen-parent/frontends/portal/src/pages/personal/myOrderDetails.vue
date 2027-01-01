@@ -186,7 +186,9 @@ const questionDesc = ref('')
 const refundReason = ref('')
 
 const refundDetailsDialog = ref(false)
+let refundSubmitting = false
 const refundApplyReq = () => {
+  if (refundSubmitting) return false
   if (refundReason.value === '') {
     ElMessage({
       message: '请选择退款原因',
@@ -207,6 +209,7 @@ const refundApplyReq = () => {
     refundReason: refundReason.value
   }
   // 上面验证通过后申请退款
+  refundSubmitting = true
   refundsApply(params)
       .then((res) => {
         if (res.code === 200) {
@@ -218,17 +221,20 @@ const refundApplyReq = () => {
           router.push('/personal/main/myOrder')
         } else {
           ElMessage({
-            message: res.msg,
+            message: res.msg || '申请退款失败',
             type: 'error'
           });
         }
       })
       .catch(() => {
         ElMessage({
-          message: "申请退款失败，请稍后重试！",
+          message: '申请退款请求失败，请稍后重试',
           type: 'error'
         });
-      });
+      })
+      .finally(() => {
+        refundSubmitting = false
+      })
 }
 // 退款详情
 const refundDetailsData = ref()

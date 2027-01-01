@@ -74,6 +74,26 @@ public class PortalGrowthController extends BaseController {
         if (!StringUtils.hasText(content)) throw new ServiceException("评价内容不能为空");
         int rating = body.get("rating") != null ? Math.max(1, Math.min(5, ((Number) body.get("rating")).intValue())) : 5;
 
+        // 提交课程评价：付费课程校验已购，禁止覆盖管理员已驳回评价
+        List<Map<String, Object>> courseRows = jdbcTemplate.queryForList(
+                "SELECT is_free, price FROM edu_course WHERE id = ? AND del_flag = 0 LIMIT 1", courseId);
+        if (!courseRows.isEmpty()) {
+            int isFree = courseRows.get(0).get("is_free") instanceof Number n ? n.intValue() : 0;
+            java.math.BigDecimal price = courseRows.get(0).get("price") instanceof java.math.BigDecimal b ? b : java.math.BigDecimal.ZERO;
+            if (isFree != 1 && price.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                Integer enrolled = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM edu_learning_record WHERE user_id = ? AND course_id = ? AND catalog_id IS NULL AND del_flag = 0",
+                        Integer.class, userId, courseId);
+                if (enrolled == null || enrolled == 0) {
+                    throw new ServiceException("请先购买课程后再发表评价");
+                }
+            }
+        }
+        List<Map<String, Object>> existingRev = jdbcTemplate.queryForList(
+                "SELECT status FROM edu_course_review WHERE course_id = ? AND user_id = ? LIMIT 1", courseId, userId);
+        if (!existingRev.isEmpty() && Integer.valueOf(2).equals(((Number) existingRev.get(0).get("status")).intValue())) {
+            throw new ServiceException("该评价已被审核驳回，如需申诉请联系客服");
+        }
         String hitAction = checkSensitiveWords(content);
         if ("block".equals(hitAction)) {
             throw new ServiceException("内容包含违规或引流词汇，已被拦截，请修改后重发");
@@ -96,10 +116,10 @@ public class PortalGrowthController extends BaseController {
         Long courseId = body != null && body.get("courseId") != null ? Long.valueOf(String.valueOf(body.get("courseId"))) : null;
 
         Integer completedCourses = jdbcTemplate.queryForObject(
-                "SELECT COUNT(DISTINCT course_id) FROM edu_learning_record WHERE user_id = ? AND progress_percent >= 80",
+                "SELECT COUNT(DISTINCT course_id) FROM edu_learning_record WHERE user_id = ? AND catalog_id IS NULL AND del_flag = 0 AND progress_percent >= 80",
                 Integer.class, userId);
         Integer examPassed = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM edu_exam_record WHERE user_id = ? AND score >= 60",
+                "SELECT COUNT(*) FROM edu_exam_record WHERE user_id = ? AND del_flag = 0 AND score >= 60",
                 Integer.class, userId);
         Integer notesCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM edu_note WHERE user_id = ? AND del_flag = 0",
@@ -108,14 +128,31 @@ public class PortalGrowthController extends BaseController {
         String title;
         String summary;
         if ("course".equals(certType) && courseId != null) {
+            Integer qualified = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM edu_learning_record WHERE user_id = ? AND course_id = ? AND catalog_id IS NULL AND del_flag = 0 AND (status = 2 OR progress_percent >= 80)",
+                    Integer.class, userId, courseId);
+            if (qualified == null || qualified == 0) {
+                throw new ServiceException("需完成该课程至少 80% 进度后方可签发结业证书");
+            }
             List<Map<String, Object>> cs = jdbcTemplate.queryForList("SELECT course_name FROM edu_course WHERE id = ? LIMIT 1", courseId);
             String cname = cs.isEmpty() ? ("课程 #" + courseId) : String.valueOf(cs.get(0).get("course_name"));
             title = "《" + cname + "》结业证书";
             summary = "已通过平台核验完成《" + cname + "》核心课程学习与评测。";
         } else {
             certType = "skill_profile";
+            courseId = null;
+            if ((completedCourses == null || completedCourses == 0) && (examPassed == null || examPassed == 0)) {
+                throw new ServiceException("至少完成 1 门课程（≥80%）或通过 1 场测评后方可签发综合能力认证卡");
+            }
             title = "智问学伴 · 软件工程综合能力认证卡";
             summary = "基于真实学习进度、测验成绩与技术问答记录生成的可核验数字档案。";
+        }
+
+        List<Map<String, Object>> existingCert = courseId == null
+                ? jdbcTemplate.queryForList("SELECT cert_no AS certNo, title FROM edu_certificate WHERE user_id = ? AND cert_type = ? AND course_id IS NULL LIMIT 1", userId, certType)
+                : jdbcTemplate.queryForList("SELECT cert_no AS certNo, title FROM edu_certificate WHERE user_id = ? AND cert_type = ? AND course_id = ? LIMIT 1", userId, certType, courseId);
+        if (!existingCert.isEmpty()) {
+            return AjaxResult.success("已存在有效证书", existingCert.get(0));
         }
 
         String certNo = generateCertNo();
@@ -246,6 +283,7 @@ public class PortalGrowthController extends BaseController {
     }
 
     @RequiresLogin
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/groups")
     public AjaxResult createGroup(@RequestBody Map<String, Object> body) {
         Long userId = uid();
@@ -253,15 +291,25 @@ public class PortalGrowthController extends BaseController {
         if (!StringUtils.hasText(name)) throw new ServiceException("小组名称不能为空");
         String track = str(body, "track", "Java 后端");
         String desc = str(body, "description", "");
-        jdbcTemplate.update(
-                "INSERT INTO edu_study_group (name, track, description, peer_mock_open, owner_id, owner_name, member_count, status) VALUES (?, ?, ?, 1, ?, ?, 1, 1)",
-                name, track, desc, userId, uname());
-        Long gid = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        org.springframework.jdbc.support.KeyHolder kh = new org.springframework.jdbc.support.GeneratedKeyHolder();
+        jdbcTemplate.update(con -> {
+            java.sql.PreparedStatement ps = con.prepareStatement(
+                    "INSERT INTO edu_study_group (name, track, description, peer_mock_open, owner_id, owner_name, member_count, status) VALUES (?, ?, ?, 1, ?, ?, 1, 1)",
+                    java.sql.Statement.RETURN_GENERATED_KEYS);
+            ps.setString(1, name);
+            ps.setString(2, track);
+            ps.setString(3, desc);
+            ps.setLong(4, userId);
+            ps.setString(5, uname());
+            return ps;
+        }, kh);
+        Number key = kh.getKey();
+        Long gid = key != null ? key.longValue() : null;
         if (gid != null) {
             jdbcTemplate.update("INSERT IGNORE INTO edu_study_group_member (group_id, user_id, user_name, mock_ready) VALUES (?, ?, ?, 1)",
                     gid, userId, uname());
         }
-        return AjaxResult.success("学习小组已创建", Map.of("id", gid));
+        return AjaxResult.success("学习小组已创建", Map.of("id", gid != null ? gid : 0L));
     }
 
     @RequiresLogin
@@ -314,15 +362,22 @@ public class PortalGrowthController extends BaseController {
         return success(Map.of("courses", courses, "questions", questions, "notes", notes));
     }
 
-    /** 考试防作弊监考事件上报 */
+    /** 考试防作弊监考事件上报（强制校验考卷归属权，防止诬陷他人） */
     @RequiresLogin
     @PostMapping("/exams/proctor-event")
     public AjaxResult reportProctorEvent(@RequestBody Map<String, Object> body) {
         Long userId = uid();
         if (body == null || body.get("examRecordId") == null) throw new ServiceException("examRecordId 不能为空");
+        Long recordId = Long.valueOf(String.valueOf(body.get("examRecordId")));
+        Integer owned = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM edu_exam_record WHERE id = ? AND user_id = ? AND del_flag = 0",
+                Integer.class, recordId, userId);
+        if (owned == null || owned == 0) {
+            throw new ServiceException("无权上报他人考试记录的监考事件", 403);
+        }
         jdbcTemplate.update(
                 "INSERT INTO edu_exam_proctor_event (exam_record_id, user_id, event_type, detail) VALUES (?, ?, ?, ?)",
-                Long.valueOf(String.valueOf(body.get("examRecordId"))), userId,
+                recordId, userId,
                 str(body, "eventType", "tab_switch"), str(body, "detail", ""));
         return success();
     }

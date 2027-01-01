@@ -38,6 +38,9 @@ public class SysUserOnlineController extends BaseController
     @Autowired
     private RedisService redisService;
 
+    @Autowired
+    private com.zhiwen.common.security.service.TokenService tokenService;
+
     @RequiresPermissions("monitor:online:list")
     @GetMapping("/list")
     public TableDataInfo list(String ipaddr, String userName)
@@ -50,11 +53,12 @@ public class SysUserOnlineController extends BaseController
                 return getDataTable(cached);
             }
         }
-        Collection<String> keys = redisService.keys(CacheConstants.LOGIN_TOKEN_KEY + "*");
+        List<String> keys = redisService.scanKeys(CacheConstants.LOGIN_TOKEN_KEY + "*", 500);
+        List<Object> users = redisService.multiGet(keys);
         List<SysUserOnline> userOnlineList = new ArrayList<SysUserOnline>();
-        for (String key : keys)
+        for (Object obj : users)
         {
-            LoginUser user = redisService.getCacheObject(key);
+            if (!(obj instanceof LoginUser user)) continue;
             if (StringUtils.isNotEmpty(ipaddr) && StringUtils.isNotEmpty(userName))
             {
                 userOnlineList.add(userOnlineService.selectOnlineByInfo(ipaddr, userName, user));
@@ -81,14 +85,15 @@ public class SysUserOnlineController extends BaseController
     }
 
     /**
-     * 强退用户
+     * 强退用户（同步删除 Redis 并广播 Pub/Sub 实时踢下线）
      */
     @RequiresPermissions("monitor:online:forceLogout")
     @Log(title = "在线用户", businessType = BusinessType.FORCE)
     @DeleteMapping("/{tokenId}")
     public AjaxResult forceLogout(@PathVariable String tokenId)
     {
-        redisService.deleteObject(CacheConstants.LOGIN_TOKEN_KEY + tokenId);
+        tokenService.evictAndPublish(CacheConstants.LOGIN_TOKEN_KEY + tokenId);
+        redisService.deleteObject("monitor:online:list:cached");
         return success();
     }
 }

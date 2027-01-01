@@ -1,14 +1,13 @@
 package com.zhiwen.gateway.filter;
 
-import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
 import org.springframework.stereotype.Component;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -17,9 +16,10 @@ import com.zhiwen.common.core.utils.StringUtils;
 import com.zhiwen.gateway.config.properties.CaptchaProperties;
 import com.zhiwen.gateway.service.ValidateCodeService;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
- * 验证码过滤器
+ * 验证码过滤器（采用非阻塞 DataBufferUtils.join + 缓存重建请求体，防止抽干下游 JSON Body）
  *
  * @author zhiwen
  */
@@ -50,30 +50,36 @@ public class ValidateCodeFilter extends AbstractGatewayFilterFactory<Object>
                 return chain.filter(exchange);
             }
 
-            try
-            {
-                String rspStr = resolveBodyFromRequest(request);
-                JSONObject obj = JSON.parseObject(rspStr);
-                validateCodeService.checkCaptcha(obj.getString(CODE), obj.getString(UUID));
-            }
-            catch (Exception e)
-            {
-                return ServletUtils.webFluxResponseWriter(exchange.getResponse(), e.getMessage());
-            }
-            return chain.filter(exchange);
+            return DataBufferUtils.join(request.getBody())
+                    .defaultIfEmpty(exchange.getResponse().bufferFactory().wrap(new byte[0]))
+                    .flatMap(dataBuffer -> {
+                        byte[] bytes = new byte[dataBuffer.readableByteCount()];
+                        dataBuffer.read(bytes);
+                        DataBufferUtils.release(dataBuffer);
+                        String rspStr = new String(bytes, StandardCharsets.UTF_8);
+                        try
+                        {
+                            JSONObject obj = JSON.parseObject(rspStr);
+                            if (obj == null)
+                            {
+                                return ServletUtils.webFluxResponseWriter(exchange.getResponse(), "验证码参数不能为空");
+                            }
+                            validateCodeService.checkCaptcha(obj.getString(CODE), obj.getString(UUID));
+                        }
+                        catch (Exception e)
+                        {
+                            return ServletUtils.webFluxResponseWriter(exchange.getResponse(), e.getMessage());
+                        }
+                        ServerHttpRequest cachedRequest = new ServerHttpRequestDecorator(request)
+                        {
+                            @Override
+                            public Flux<DataBuffer> getBody()
+                            {
+                                return Flux.defer(() -> Mono.just(exchange.getResponse().bufferFactory().wrap(bytes)));
+                            }
+                        };
+                        return chain.filter(exchange.mutate().request(cachedRequest).build());
+                    });
         };
-    }
-
-    private String resolveBodyFromRequest(ServerHttpRequest serverHttpRequest)
-    {
-        // 获取请求体
-        Flux<DataBuffer> body = serverHttpRequest.getBody();
-        AtomicReference<String> bodyRef = new AtomicReference<>();
-        body.subscribe(buffer -> {
-            CharBuffer charBuffer = StandardCharsets.UTF_8.decode(buffer.asByteBuffer());
-            DataBufferUtils.release(buffer);
-            bodyRef.set(charBuffer.toString());
-        });
-        return bodyRef.get();
     }
 }

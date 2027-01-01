@@ -48,7 +48,7 @@ public class QQMailService {
         String mailSender = (sender != null && !sender.isBlank()) ? sender.trim() : mailUser;
 
         if (mailUser.isEmpty() || mailPass.isEmpty()) {
-            log.warn("【QQ邮箱SMTP】未配置发件人或16位授权码（qq.mail.username / qq.mail.password），进入开发调试兜底模式。收件人: {}, 验证码: {}", toEmail, code);
+            log.warn("【QQ邮箱SMTP】未配置发件人或授权码（qq.mail.username / qq.mail.password），跳过真实发送。收件人: {}", toEmail);
             return false;
         }
 

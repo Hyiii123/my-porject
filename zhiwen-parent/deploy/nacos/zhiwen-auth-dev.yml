@@ -1,14 +1,17 @@
 server:
+  shutdown: graceful
   servlet:
     context-path: /
   tomcat:
     threads:
-      max: 400
-      min-spare: 20
-    accept-count: 2048
-    max-connections: 10000
+      max: 120
+      min-spare: 16
+    accept-count: 512
+    max-connections: 4096
 
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   cloud:
     nacos:
       discovery:
@@ -23,6 +26,10 @@ qq:
   mail:
     host: ${QQ_MAIL_HOST:smtp.qq.com}
     port: ${QQ_MAIL_PORT:465}
-    username: ${QQ_MAIL_USERNAME:a2416363666@qq.com}
-    password: ${QQ_MAIL_PASSWORD:favpmuxwrwfbebbh}
-    sender: ${QQ_MAIL_SENDER:a2416363666@qq.com}
+    username: ${QQ_MAIL_USERNAME:}
+    password: ${QQ_MAIL_PASSWORD:}
+    sender: ${QQ_MAIL_SENDER:}
+
+zhiwen:
+  auth:
+    sms-demo-enabled: ${ZW_SMS_DEMO_ENABLED:false}

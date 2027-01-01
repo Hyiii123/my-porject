@@ -35,7 +35,9 @@ public class MultipleChoiceGradingStrategy implements QuestionGradingStrategy {
     @Override
     public String normalize(String rawAnswer) {
         if (!StringUtils.hasText(rawAnswer)) return "";
-        String raw = rawAnswer.trim();
+        // 剥离 JSON 数组括号与引号（如 ["A","B"] 或 [A, B] -> A, B）
+        String raw = rawAnswer.trim().replaceAll("[\\[\\]\"']", "");
+        if (!StringUtils.hasText(raw)) return "";
         String[] tokens = raw.split("[,，、;；\\s]+");
         if (tokens.length == 1 && tokens[0].length() > 1 && tokens[0].matches("[A-Za-z0-9]+")) {
             tokens = tokens[0].split("");

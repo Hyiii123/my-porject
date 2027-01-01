@@ -4,6 +4,7 @@ import com.zhiwen.common.core.constant.HttpStatus;
 import com.zhiwen.common.core.exception.DemoModeException;
 import com.zhiwen.common.core.exception.InnerAuthException;
 import com.zhiwen.common.core.exception.ServiceException;
+import com.zhiwen.common.core.exception.auth.NotLoginException;
 import com.zhiwen.common.core.exception.auth.NotPermissionException;
 import com.zhiwen.common.core.exception.auth.NotRoleException;
 import com.zhiwen.common.core.utils.StringUtils;
@@ -28,6 +29,17 @@ import jakarta.servlet.http.HttpServletRequest;
 public class GlobalExceptionHandler
 {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /**
+     * 未登录异常
+     */
+    @ExceptionHandler(NotLoginException.class)
+    public AjaxResult handleNotLoginException(NotLoginException e, HttpServletRequest request)
+    {
+        String requestURI = request != null ? request.getRequestURI() : "";
+        log.warn("请求地址'{}',未登录或令牌失效: {}", requestURI, e.getMessage());
+        return AjaxResult.error(HttpStatus.UNAUTHORIZED, "未登录或登录状态已过期");
+    }
 
     /**
      * 权限码异常
@@ -90,20 +102,21 @@ public class GlobalExceptionHandler
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public AjaxResult handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException e, HttpServletRequest request)
     {
-        String requestURI = request.getRequestURI();
-        log.error("请求参数类型不匹配'{}',发生系统异常.", requestURI, e);
-        return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), e.getRequiredType().getName(), e.getValue()));
+        String requestURI = request != null ? request.getRequestURI() : "";
+        log.warn("请求参数类型不匹配'{}', 参数={}", requestURI, e.getName());
+        String requiredType = e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "有效格式";
+        return AjaxResult.error(HttpStatus.BAD_REQUEST, String.format("请求参数[%s]类型错误，要求类型：%s", e.getName(), requiredType));
     }
 
     /**
-     * 拦截未知的运行时异常
+     * 拦截未知的运行时异常（禁止将堆栈/SQL/内部细节透出给客户端）
      */
     @ExceptionHandler(RuntimeException.class)
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request)
     {
-        String requestURI = request.getRequestURI();
+        String requestURI = request != null ? request.getRequestURI() : "";
         log.error("请求地址'{}',发生未知异常.", requestURI, e);
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error("系统繁忙，请稍后重试");
     }
 
     /**
@@ -112,14 +125,14 @@ public class GlobalExceptionHandler
     @ExceptionHandler(Exception.class)
     public AjaxResult handleException(Exception e, HttpServletRequest request)
     {
-        String requestURI = request.getRequestURI();
+        String requestURI = request != null ? request.getRequestURI() : "";
         if ("org.springframework.web.servlet.resource.NoResourceFoundException".equals(e.getClass().getName()))
         {
             log.warn("请求资源不存在'{}': {}", requestURI, e.getMessage());
             return AjaxResult.error(HttpStatus.NOT_FOUND, "请求资源不存在");
         }
         log.error("请求地址'{}',发生系统异常.", requestURI, e);
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error("系统繁忙，请稍后重试");
     }
 
     /**
@@ -128,9 +141,10 @@ public class GlobalExceptionHandler
     @ExceptionHandler(BindException.class)
     public AjaxResult handleBindException(BindException e)
     {
-        log.error(e.getMessage(), e);
-        String message = e.getAllErrors().get(0).getDefaultMessage();
-        return AjaxResult.error(message);
+        log.warn("参数绑定异常: {}", e.getMessage());
+        String message = (e.getAllErrors() != null && !e.getAllErrors().isEmpty() && e.getAllErrors().get(0).getDefaultMessage() != null)
+                ? e.getAllErrors().get(0).getDefaultMessage() : "请求参数校验失败";
+        return AjaxResult.error(HttpStatus.BAD_REQUEST, message);
     }
 
     /**
@@ -139,9 +153,10 @@ public class GlobalExceptionHandler
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public Object handleMethodArgumentNotValidException(MethodArgumentNotValidException e)
     {
-        log.error(e.getMessage(), e);
-        String message = e.getBindingResult().getFieldError().getDefaultMessage();
-        return AjaxResult.error(message);
+        log.warn("参数校验异常: {}", e.getMessage());
+        org.springframework.validation.FieldError fe = e.getBindingResult() != null ? e.getBindingResult().getFieldError() : null;
+        String message = (fe != null && fe.getDefaultMessage() != null) ? fe.getDefaultMessage() : "请求参数校验失败";
+        return AjaxResult.error(HttpStatus.BAD_REQUEST, message);
     }
 
     /**

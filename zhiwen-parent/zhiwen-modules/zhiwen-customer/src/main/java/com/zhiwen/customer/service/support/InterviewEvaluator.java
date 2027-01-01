@@ -415,13 +415,14 @@ public class InterviewEvaluator {
             }
         }
 
-        submission.setExecutionStatus("accepted");
-        submission.setTimeComplexity("O(n)");
-        submission.setSpaceComplexity("O(1)");
-        submission.setPassedTestCases(10);
+        // 严禁大模型超时/解析失败时 fail-open 虚判 accepted 10/10 满分！
+        submission.setExecutionStatus("reviewed");
+        submission.setTimeComplexity("N/A");
+        submission.setSpaceComplexity("N/A");
+        submission.setPassedTestCases(0);
         submission.setTotalTestCases(10);
-        submission.setCodeSmells("1. 边界条件防御可进一步强化；2. 缺少详细的 JavaDoc 规范注释。");
-        submission.setRefactoredCode("// 规范工程重构：增加空参校验与并发安全保障\n" + submission.getUserCode());
+        submission.setCodeSmells("AI 代码评审通道暂不可用，请稍后重试获取详细评测结果。");
+        submission.setRefactoredCode("");
     }
 
     public String generateSocraticHint(String question, String currentCode, int hintLevel) {

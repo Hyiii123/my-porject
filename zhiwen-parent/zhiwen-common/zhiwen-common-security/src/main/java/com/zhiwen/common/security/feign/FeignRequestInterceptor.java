@@ -2,17 +2,19 @@ package com.zhiwen.common.security.feign;
 
 import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import com.zhiwen.common.core.constant.SecurityConstants;
 import com.zhiwen.common.core.context.SecurityContextHolder;
 import com.zhiwen.common.core.utils.ServletUtils;
 import com.zhiwen.common.core.utils.StringUtils;
 import com.zhiwen.common.core.utils.ip.IpUtils;
+import com.zhiwen.common.security.interceptor.HeaderInterceptor;
 import feign.RequestInterceptor;
 import feign.RequestTemplate;
 
 /**
- * feign 请求拦截器
+ * feign 请求拦截器（透传身份头与全链路 X-Request-Id traceId）
  *
  * @author zhiwen
  */
@@ -22,6 +24,12 @@ public class FeignRequestInterceptor implements RequestInterceptor
     @Override
     public void apply(RequestTemplate requestTemplate)
     {
+        String traceId = MDC.get(HeaderInterceptor.MDC_TRACE_ID);
+        if (StringUtils.isNotEmpty(traceId))
+        {
+            requestTemplate.header(HeaderInterceptor.TRACE_ID_HEADER, traceId);
+        }
+
         HttpServletRequest httpServletRequest = ServletUtils.getRequest();
         Map<String, String> headers = null;
         if (StringUtils.isNotNull(httpServletRequest))
@@ -40,6 +48,11 @@ public class FeignRequestInterceptor implements RequestInterceptor
 
         if (headers != null && !headers.isEmpty())
         {
+            String reqTraceId = headers.get(HeaderInterceptor.TRACE_ID_HEADER);
+            if (StringUtils.isEmpty(traceId) && StringUtils.isNotEmpty(reqTraceId))
+            {
+                requestTemplate.header(HeaderInterceptor.TRACE_ID_HEADER, reqTraceId);
+            }
             // 传递用户信息请求头，防止丢失
             String userId = headers.get(SecurityConstants.DETAILS_USER_ID);
             if (StringUtils.isNotEmpty(userId))

@@ -51,12 +51,15 @@ public class SysMenuController extends BaseController
         Long userId = SecurityUtils.getUserId();
         boolean isSimpleQuery = (menu == null || (menu.getMenuName() == null && menu.getStatus() == null && menu.getVisible() == null));
         String cacheKey = "sys:menu:list:" + (userId != null ? userId : 0L);
-        List<SysMenu> l1Cached = menuL1Cache.getIfPresent(cacheKey);
-        if (l1Cached != null) return success(l1Cached);
-        if (isSimpleQuery && redisService != null) {
-            List<SysMenu> cached = redisService.getCacheObject(cacheKey);
-            if (cached != null && !cached.isEmpty()) {
-                return success(cached);
+        if (isSimpleQuery) {
+            List<SysMenu> l1Cached = menuL1Cache.getIfPresent(cacheKey);
+            if (l1Cached != null) return success(l1Cached);
+            if (redisService != null) {
+                List<SysMenu> cached = redisService.getCacheObject(cacheKey);
+                if (cached != null && !cached.isEmpty()) {
+                    menuL1Cache.put(cacheKey, cached);
+                    return success(cached);
+                }
             }
         }
         List<SysMenu> menus = menuService.selectMenuList(menu, userId);
@@ -80,6 +83,7 @@ public class SysMenuController extends BaseController
     /**
      * 获取菜单下拉树列表
      */
+    @RequiresPermissions("system:menu:list")
     @GetMapping("/treeselect")
     public AjaxResult treeselect(SysMenu menu)
     {
@@ -91,6 +95,7 @@ public class SysMenuController extends BaseController
     /**
      * 加载对应角色菜单列表树
      */
+    @RequiresPermissions("system:role:query")
     @GetMapping(value = "/roleMenuTreeselect/{roleId}")
     public AjaxResult roleMenuTreeselect(@PathVariable("roleId") Long roleId)
     {
@@ -119,7 +124,9 @@ public class SysMenuController extends BaseController
             return error("新增菜单'" + menu.getMenuName() + "'失败，地址必须以http(s)://开头");
         }
         menu.setCreateBy(SecurityUtils.getUsername());
-        return toAjax(menuService.insertMenu(menu));
+        int rows = menuService.insertMenu(menu);
+        if (rows > 0) invalidateMenuCaches();
+        return toAjax(rows);
     }
 
     /**
@@ -143,7 +150,9 @@ public class SysMenuController extends BaseController
             return error("修改菜单'" + menu.getMenuName() + "'失败，上级菜单不能选择自己");
         }
         menu.setUpdateBy(SecurityUtils.getUsername());
-        return toAjax(menuService.updateMenu(menu));
+        int rows = menuService.updateMenu(menu);
+        if (rows > 0) invalidateMenuCaches();
+        return toAjax(rows);
     }
 
     /**
@@ -162,7 +171,19 @@ public class SysMenuController extends BaseController
         {
             return warn("菜单已分配,不允许删除");
         }
-        return toAjax(menuService.deleteMenuById(menuId));
+        int rows = menuService.deleteMenuById(menuId);
+        if (rows > 0) invalidateMenuCaches();
+        return toAjax(rows);
+    }
+
+    private void invalidateMenuCaches() {
+        menuL1Cache.invalidateAll();
+        if (redisService != null) {
+            try {
+                java.util.Collection<String> keys = redisService.scanKeys("sys:menu:list:*", 500);
+                if (keys != null && !keys.isEmpty()) redisService.deleteObject(keys);
+            } catch (Exception ignored) {}
+        }
     }
 
     /**

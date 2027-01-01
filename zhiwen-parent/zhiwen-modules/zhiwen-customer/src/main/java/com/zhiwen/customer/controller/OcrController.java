@@ -28,6 +28,9 @@ public class OcrController extends BaseController {
     private final RapidOcrClient rapidOcrClient;
     private final ResumeTextExtractor textExtractor;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.zhiwen.common.redis.service.RedisService redisService;
+
     public OcrController(RapidOcrClient rapidOcrClient, ResumeTextExtractor textExtractor) {
         this.rapidOcrClient = rapidOcrClient;
         this.textExtractor = textExtractor;
@@ -44,6 +47,13 @@ public class OcrController extends BaseController {
     public AjaxResult recognize(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new ServiceException("请选择要识别的图片或扫描版 PDF 文件");
+        }
+        Long uid = com.zhiwen.common.security.utils.SecurityUtils.getUserId();
+        if (redisService != null && uid != null && uid > 0) {
+            long count = redisService.increment("cs:rate:ocr:" + uid, 60L, java.util.concurrent.TimeUnit.SECONDS);
+            if (count > 15) {
+                throw new ServiceException("OCR 识别请求过于频繁，请稍后再试（每分钟最多 15 次）", 429);
+            }
         }
         if (file.getSize() > MAX_FILE_BYTES) {
             throw new ServiceException("待识别文件不能超过 20MB");

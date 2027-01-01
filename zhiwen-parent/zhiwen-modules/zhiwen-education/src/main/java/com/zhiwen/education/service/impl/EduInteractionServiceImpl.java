@@ -137,7 +137,14 @@ public class EduInteractionServiceImpl implements IEduInteractionService {
                 .eq(categoryId != null && categoryId > 0, EduExamQuestionBank::getCategoryId, categoryId)
                 .eq(EduExamQuestionBank::getStatus, ENABLED)
                 .orderByDesc(EduExamQuestionBank::getCreateTime).orderByDesc(EduExamQuestionBank::getId));
-        return pageView(page.getTotal(), page.getRecords().stream().map(examService::legacyQuestionView).toList());
+        Long uid = currentUserId();
+        boolean privileged = uid != null && (SecurityUtils.isAdmin(uid)
+                || com.zhiwen.common.security.auth.AuthUtil.hasPermi("education:question:query"));
+        List<Map<String, Object>> rows = page.getRecords().stream()
+                .map(privileged ? examService::legacyQuestionView
+                        : com.zhiwen.education.service.support.EduQuestionViewAssembler::studentExamQuestionView)
+                .toList();
+        return pageView(page.getTotal(), rows);
     }
 
     @Override
@@ -307,9 +314,10 @@ public class EduInteractionServiceImpl implements IEduInteractionService {
         Page<EduNote> page = new Page<>(safePage(pageNo), safeSize(pageSize));
         Long userId = currentUserId();
         boolean admin = SecurityUtils.isAdmin(userId);
+        // 严禁将包含私有笔记(visibility=0)或个人态的结果写入共享 Redis 缓存：仅匿名/纯公开请求可复用缓存
         String cacheKey = null;
-        if (!onlyMine && redisService != null) {
-            cacheKey = "edu:interaction:note:page:" + (courseId != null ? courseId : 0) + ":"
+        if (!onlyMine && userId == null && redisService != null) {
+            cacheKey = "edu:interaction:note:pub:page:" + (courseId != null ? courseId : 0) + ":"
                     + (catalogId != null ? catalogId : 0) + ":" + safePage(pageNo) + ":" + safeSize(pageSize);
             try {
                 Object raw = redisService.getCacheObject(cacheKey);
@@ -325,7 +333,7 @@ public class EduInteractionServiceImpl implements IEduInteractionService {
                 .eq(courseId != null && courseId > 0, EduNote::getCourseId, courseId)
                 .eq(catalogId != null && catalogId > 0, EduNote::getCatalogId, catalogId)
                 .eq(onlyMine, EduNote::getUserId, userId)
-                .and(!onlyMine && !admin, item -> item.eq(EduNote::getVisibility, 1).or().eq(EduNote::getUserId, userId))
+                .and(!onlyMine && !admin, item -> item.eq(EduNote::getVisibility, 1).or(userId != null, w -> w.eq(EduNote::getUserId, userId)))
                 .eq(EduNote::getHidden, 0).eq(EduNote::getStatus, ENABLED)
                 .orderByDesc(EduNote::getCreateTime).orderByDesc(EduNote::getId));
         List<Map<String, Object>> views = page.getRecords().stream().map(this::noteView).toList();
@@ -385,7 +393,15 @@ public class EduInteractionServiceImpl implements IEduInteractionService {
 
     @Override
     public Map<String, Object> note(Long id) {
-        return noteView(requireNote(id));
+        EduNote note = requireNote(id);
+        Long uid = currentUserId();
+        boolean isOwner = uid != null && Objects.equals(note.getUserId(), uid);
+        boolean isAdmin = uid != null && SecurityUtils.isAdmin(uid);
+        boolean isPublic = Integer.valueOf(1).equals(note.getVisibility()) && !Integer.valueOf(1).equals(note.getHidden());
+        if (!isPublic && !isOwner && !isAdmin) {
+            throw new ServiceException("无权查看该私密笔记", 403);
+        }
+        return noteView(note);
     }
 
     @Override

@@ -45,6 +45,9 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
     private final MktCouponCodeMapper couponCodeMapper;
     private final MktUserCouponMapper userCouponMapper;
     private final RedisService redisService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
     private final Environment environment;
     private final com.zhiwen.trade.service.support.coupon.CouponDiscountFactory couponDiscountFactory;
 
@@ -112,18 +115,28 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
         String type = defaultText(body == null ? null : body.get("type"), "direct");
         value.setCouponType(1);
         value.setDiscountType("percent".equalsIgnoreCase(type) ? 2 : "fixed".equalsIgnoreCase(type) ? 4 : 3);
-        BigDecimal val = BigDecimal.valueOf(number(body, "value", number(body, "discountValue", 0)));
+        BigDecimal val = decimalParam(body, "value", decimalParam(body, "discountValue", BigDecimal.ZERO));
         if ("percent".equalsIgnoreCase(type)) {
             value.setDiscountValue(val.divide(BigDecimal.TEN, 2, RoundingMode.HALF_UP));
         } else {
             value.setDiscountValue(val.movePointLeft(2));
         }
-        value.setThresholdAmount(BigDecimal.valueOf(number(body, "minAmount", number(body, "thresholdAmount", 0))).movePointLeft(2));
-        value.setMaxDiscountAmount(BigDecimal.valueOf(number(body, "maxDiscountAmount", 0)).movePointLeft(2));
+        value.setThresholdAmount(decimalParam(body, "minAmount", decimalParam(body, "thresholdAmount", BigDecimal.ZERO)).movePointLeft(2));
+        value.setMaxDiscountAmount(decimalParam(body, "maxDiscountAmount", BigDecimal.ZERO).movePointLeft(2));
+        LocalDateTime now = LocalDateTime.now();
+        if (value.getStartTime() == null) value.setStartTime(now);
+        if (value.getEndTime() == null) value.setEndTime(now.plusDays(30));
         value.setTotalCount((int) number(body, "totalCount", 0));
         value.setStatus(intValue(body == null ? null : body.get("status"), 1));
         value.setDescription(defaultText(body == null ? null : body.get("description"), null));
         return legacyCouponView(saveCoupon(value));
+    }
+
+    private BigDecimal decimalParam(Map<String, ?> body, String key, BigDecimal fallback) {
+        if (body == null || body.get(key) == null) return fallback;
+        String raw = String.valueOf(body.get(key)).trim();
+        if (raw.isEmpty()) return fallback;
+        try { return new BigDecimal(raw); } catch (NumberFormatException ignored) { return fallback; }
     }
 
     @Override
@@ -203,7 +216,6 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
     }
 
     @Override
-    @Transactional
     public Map<String, Object> receiveCoupon(Long couponId) {
         MktCoupon coupon = couponMapper.selectById(couponId);
         require(coupon != null && Integer.valueOf(1).equals(coupon.getStatus()), "优惠券不可领取");
@@ -211,16 +223,30 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
         require(coupon.getStartTime() == null || !now.isBefore(coupon.getStartTime()), "优惠券尚未生效");
         require(coupon.getEndTime() == null || !now.isAfter(coupon.getEndTime()), "优惠券已过期");
 
-        Long userId = currentUserId();
-        require(userId != null, "请先登录后再领取优惠券");
+        Long userId = requireCurrentUserId();
         String lockKey = "trade:lock:coupon:receive:" + couponId + ":" + userId;
-        boolean locked = Boolean.TRUE.equals(redisService.setCacheObjectIfAbsent(lockKey, "1", 5L, TimeUnit.SECONDS));
+        String ownerToken = java.util.UUID.randomUUID().toString();
+        boolean locked = redisService.tryLock(lockKey, ownerToken, 5L, TimeUnit.SECONDS);
         require(locked, "正在领取中，请勿频繁点击");
 
+        try {
+            // 锁外层包裹编程式事务执行，确保 DB 提交后再原子释放锁（防他人穿透与误删他人锁）
+            if (transactionManager != null) {
+                org.springframework.transaction.support.TransactionTemplate tx =
+                        new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+                return tx.execute(status -> doReceiveCouponInTx(coupon, userId, now));
+            }
+            return doReceiveCouponInTx(coupon, userId, now);
+        } finally {
+            redisService.releaseLock(lockKey, ownerToken);
+        }
+    }
+
+    private Map<String, Object> doReceiveCouponInTx(MktCoupon coupon, Long userId, LocalDateTime now) {
+        Long couponId = coupon.getId();
         String userSetKey = "trade:seckill:coupon:users:" + couponId;
         String stockKey = "trade:seckill:coupon:stock:" + couponId;
 
-        // 1. Redis Set 防重过滤
         if (Boolean.TRUE.equals(redisService.sIsMember(userSetKey, String.valueOf(userId)))) {
             MktUserCoupon exists = userCouponMapper.selectOne(new LambdaQueryWrapper<MktUserCoupon>()
                     .eq(MktUserCoupon::getUserId, userId).eq(MktUserCoupon::getCouponId, couponId)
@@ -236,7 +262,6 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
             return userCouponView(exists);
         }
 
-        // 2. Redis 原子预扣库存（有限额券）
         boolean hasLimit = coupon.getTotalCount() != null && coupon.getTotalCount() > 0;
         if (hasLimit) {
             if (redisService.getCacheObject(stockKey) == null) {
@@ -251,7 +276,6 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
         }
 
         try {
-            // 3. 领取库存使用数据库条件更新，做双重兜底
             LambdaUpdateWrapper<MktCoupon> stockUpdate = new LambdaUpdateWrapper<MktCoupon>()
                     .setSql("received_count = COALESCE(received_count, 0) + 1")
                     .set(MktCoupon::getUpdateTime, now)
@@ -273,8 +297,6 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
             value.setDelFlag(0);
             value.setVersion(0);
             userCouponMapper.insert(value);
-
-            // 成功落库后写入 Redis 用户防重集合
             redisService.sAdd(userSetKey, String.valueOf(userId));
             return userCouponView(value);
         } catch (Exception e) {
@@ -282,8 +304,6 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
                 redisService.decrement(stockKey, -1);
             }
             throw e;
-        } finally {
-            redisService.deleteObject(lockKey);
         }
     }
 
@@ -382,14 +402,24 @@ public class TradeCouponServiceImpl implements ITradeCouponService {
 
     @Override
     @Transactional
-    public void restoreUserCoupon(Long userCouponId) {
-        if (userCouponId == null) return;
-        MktUserCoupon uc = userCouponMapper.selectById(userCouponId);
-        if (uc != null) {
-            uc.setStatus(0);
-            uc.setUsedAt(null);
-            userCouponMapper.updateById(uc);
-            if (uc.getCouponId() != null) {
+    public void restoreUserCoupon(Long orderIdOrUserCouponId) {
+        if (orderIdOrUserCouponId == null) return;
+        // 严格优先按 used_order_id 定位用户券（避免传入模板 coupon_id 误还他人已用券）
+        List<MktUserCoupon> byOrder = userCouponMapper.selectList(new LambdaQueryWrapper<MktUserCoupon>()
+                .eq(MktUserCoupon::getUsedOrderId, orderIdOrUserCouponId)
+                .eq(MktUserCoupon::getStatus, 1));
+        LocalDateTime now = LocalDateTime.now();
+        for (MktUserCoupon uc : byOrder) {
+            int restoredStatus = (uc.getExpireAt() != null && now.isAfter(uc.getExpireAt())) ? 2 : 0;
+            int updated = userCouponMapper.update(null, new LambdaUpdateWrapper<MktUserCoupon>()
+                    .set(MktUserCoupon::getStatus, restoredStatus)
+                    .set(MktUserCoupon::getUsedAt, null)
+                    .set(MktUserCoupon::getUsedOrderId, null)
+                    .set(MktUserCoupon::getUpdateTime, now)
+                    .setSql("version = version + 1")
+                    .eq(MktUserCoupon::getId, uc.getId())
+                    .eq(MktUserCoupon::getStatus, 1));
+            if (updated == 1 && uc.getCouponId() != null) {
                 couponMapper.update(null, new LambdaUpdateWrapper<MktCoupon>()
                         .setSql("used_count = GREATEST(0, COALESCE(used_count, 0) - 1)")
                         .eq(MktCoupon::getId, uc.getCouponId()));

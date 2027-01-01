@@ -31,6 +31,11 @@ public interface ITradeOrderService {
 
     Map<String, Object> cancelOrder(Long id);
 
+    /**
+     * 仅供内部超时关单 MQ/定时巡检器调用（不伪造超管用户上下文）
+     */
+    Map<String, Object> cancelOrderInternal(Long id);
+
     void deleteOrder(Long id);
 
     Map<String, Object> pageLegacyOrderDetails(Map<String, ?> params);

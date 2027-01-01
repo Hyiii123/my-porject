@@ -114,7 +114,7 @@
           <component :is="openReplyFormId == it.id ? ReplayForm : null" :key="it.id" :name="it.userName || '匿名'" :id = "it.userId" :askInfoId="askInfo.id" @commentHandle="commentHandle"></component>
         <!-- 回复列表 -->
         </div>
-         <p class="fx-ct ft-14 ft-cl-des" v-if="replayloading">Loading...</p>
+         <p class="fx-ct ft-14 ft-cl-des" v-if="replyLoding">Loading...</p>
          <p class="fx-ct ft-14 ft-cl-des" v-if="replaynoMore">没有更多了</p>
       </div>
   </el-dialog>
@@ -256,14 +256,17 @@ const disabled = computed(() => replyLoding.value || replaynoMore.value)
 
 // 弹窗滚动加载- 回复数据
 const load = () => {
+  if (!replyParams.answerId) return
   replyLoding.value = false
   replyParams.pageNo++
-  getReplyData()
+  getReplyData(replyParams.answerId)
 }
 // 获取回复数据
 const getReplyData = async (id, st) => {
     replyLoding.value = true
-    replyParams.answerId = id
+    if (id !== undefined && id !== null && id !== '') {
+      replyParams.answerId = id
+    }
     await getReply(replyParams)
     .then((res) => {
       if (res.code == 200) {
@@ -271,8 +274,9 @@ const getReplyData = async (id, st) => {
        replyData.value = st == 'one' ? res.data.list : replyData.value.concat(res.data.list)
 
        replyCont.value = Number(res.data.total)
-       isReplay.value = id
+       isReplay.value = replyParams.answerId
       } else {
+        replyLoding.value = false
         ElMessage({
           message: res?.msg || res?.message || '请求出错',
           type: 'error'
@@ -280,6 +284,7 @@ const getReplyData = async (id, st) => {
       }
     })
     .catch(() => {
+      replyLoding.value = false
       ElMessage({
         message: "回复数据请求出错！",
         type: 'error'

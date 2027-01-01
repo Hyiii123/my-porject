@@ -25,4 +25,11 @@ public interface RemoteEducationInternalService {
             @PathVariable("courseId") Long courseId,
             @RequestParam("userId") Long userId,
             @RequestHeader(SecurityConstants.FROM_SOURCE) String source);
+
+    @PostMapping("/internal/courses/{courseId}/complete-reward")
+    AjaxResult grantCourseCompleteReward(
+            @PathVariable("courseId") Long courseId,
+            @RequestParam("userId") Long userId,
+            @RequestParam("points") int points,
+            @RequestHeader(SecurityConstants.FROM_SOURCE) String source);
 }

@@ -18,9 +18,8 @@ public class TokenConstants
     public static final String PREFIX = "Bearer ";
 
     /**
-     * 令牌秘钥
+     * 令牌秘钥环境变量名（禁止硬编码明文或弱旧密钥）
      */
-    public final static String SECRET = "zhiwen_study_companion_jwt_secret_token_key_2026_secure_hs512_random_entropy_x9k2p8m4q";
-    public final static String LEGACY_SECRET = "abcdefghijklmnopqrstuvwxyz";
+    public static final String SECRET_ENV = "ZW_JWT_SECRET";
 
 }

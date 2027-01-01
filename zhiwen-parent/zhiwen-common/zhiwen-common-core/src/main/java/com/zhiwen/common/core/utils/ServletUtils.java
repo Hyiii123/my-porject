@@ -360,8 +360,9 @@ public class ServletUtils
     {
         response.setStatusCode(status);
         response.getHeaders().add(HttpHeaders.CONTENT_TYPE, contentType);
-        R<?> result = R.fail(code, value.toString());
-        DataBuffer dataBuffer = response.bufferFactory().wrap(JSON.toJSONString(result).getBytes());
+        String msg = value == null ? "请求处理失败" : value.toString();
+        R<?> result = R.fail(code, msg);
+        DataBuffer dataBuffer = response.bufferFactory().wrap(JSON.toJSONString(result).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         return response.writeWith(Mono.just(dataBuffer));
     }
 }

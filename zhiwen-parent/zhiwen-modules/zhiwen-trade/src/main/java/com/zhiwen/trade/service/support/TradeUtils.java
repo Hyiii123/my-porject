@@ -89,7 +89,15 @@ public final class TradeUtils {
 
     public static Long currentUserId() {
         Long value = SecurityUtils.getUserId();
-        return value == null || value < 1 ? 1L : value;
+        return value == null || value < 1 ? null : value;
+    }
+
+    public static Long requireCurrentUserId() {
+        Long value = currentUserId();
+        if (value == null) {
+            throw new ServiceException("请先登录", 401);
+        }
+        return value;
     }
 
     public static long newId() {

@@ -38,15 +38,44 @@ public class MinioSysFileServiceImpl implements ISysFileService
     {
         FileUploadUtils.assertAllowed(file, com.zhiwen.common.core.utils.file.MimeTypeUtils.DEFAULT_ALLOWED_EXTENSION);
         String fileName = FileUploadUtils.extractFilename(file);
-        InputStream inputStream = file.getInputStream();
-        PutObjectArgs args = PutObjectArgs.builder()
-                .bucket(minioConfig.getBucketName())
-                .object(fileName)
-                .stream(inputStream, file.getSize(), -1)
-                .contentType(file.getContentType())
-                .build();
-        client.putObject(args);
-        IoUtils.closeQuietly(inputStream);
+        String ext = com.zhiwen.common.core.utils.file.FileTypeUtils.getExtension(file);
+        String safeContentType = resolveSafeContentType(ext);
+        try (InputStream inputStream = file.getInputStream())
+        {
+            PutObjectArgs args = PutObjectArgs.builder()
+                    .bucket(minioConfig.getBucketName())
+                    .object(fileName)
+                    .stream(inputStream, file.getSize(), -1)
+                    .contentType(safeContentType)
+                    .build();
+            client.putObject(args);
+        }
         return minioConfig.getUrl() + "/" + minioConfig.getBucketName() + "/" + fileName;
+    }
+
+    private static String resolveSafeContentType(String ext)
+    {
+        if (ext == null) return "application/octet-stream";
+        return switch (ext.trim().toLowerCase())
+        {
+            case "png" -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            case "bmp" -> "image/bmp";
+            case "pdf" -> "application/pdf";
+            case "mp4" -> "video/mp4";
+            case "webm" -> "video/webm";
+            case "mp3" -> "audio/mpeg";
+            case "wav" -> "audio/wav";
+            case "txt", "md" -> "text/plain;charset=UTF-8";
+            case "doc" -> "application/msword";
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "xls" -> "application/vnd.ms-excel";
+            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "ppt" -> "application/vnd.ms-powerpoint";
+            case "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            default -> "application/octet-stream";
+        };
     }
 }

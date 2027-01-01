@@ -140,7 +140,7 @@
                       <span class="quiz-index">{{ qIdx + 1 }}.</span>
                       <el-tag size="small" :type="getQuestionTypeTag(q.type)">{{ getQuestionTypeName(q.type) }}</el-tag>
                       <span class="quiz-score">({{ q.score || 10 }}分)</span>
-                      <span class="quiz-stem" v-html="q.title || q.stem"></span>
+                      <span class="quiz-stem" v-html="sanitizeHtml(q.title || q.stem)"></span>
                     </div>
 
                     <!-- 单选题 -->
@@ -149,7 +149,7 @@
                         <div v-for="(opt, optIdx) in q.options" :key="optIdx" class="quiz-opt-item">
                           <el-radio :label="getOptionLabel(optIdx)">
                             <span class="opt-label">{{ getOptionLabel(optIdx) }}.</span>
-                            <span class="opt-text" v-html="opt"></span>
+                            <span class="opt-text" v-html="sanitizeHtml(opt)"></span>
                           </el-radio>
                         </div>
                       </el-radio-group>
@@ -161,7 +161,7 @@
                         <div v-for="(opt, optIdx) in q.options" :key="optIdx" class="quiz-opt-item">
                           <el-checkbox :label="getOptionLabel(optIdx)">
                             <span class="opt-label">{{ getOptionLabel(optIdx) }}.</span>
-                            <span class="opt-text" v-html="opt"></span>
+                            <span class="opt-text" v-html="sanitizeHtml(opt)"></span>
                           </el-checkbox>
                         </div>
                       </el-checkbox-group>
@@ -196,7 +196,7 @@
                       </div>
                       <div class="analysis-text" v-if="q.analysis">
                         <span class="anal-label">💡 考点解析：</span>
-                        <span v-html="q.analysis"></span>
+                        <span v-html="sanitizeHtml(q.analysis)"></span>
                       </div>
                     </div>
                   </div>
@@ -373,6 +373,7 @@ import { getClassDetails, getAskList, getReply, postQuestions, runCodeSandbox } 
 import { getCourseLearning, getLearningClassDetails, getMediasSignature, addPlayLog, getLearningLog } from '@/api/class.js'
 import { getAllNotes, addNotes } from '@/api/notes.js'
 import { getSubject, postSubject } from '@/api/subject.js'
+import { sanitizeHtml } from '@zhiwen/shared'
 
 const cleanHtml = (text) => {
   if (!text) return ''
@@ -569,18 +570,24 @@ const loadCourse = async () => {
 const videoPlayerRef = ref(null)
 let lastReportTime = 0
 let lastReportProgress = 0
+let reportInFlight = false
+let sectionReqSeq = 0
 
-// 上报小节学习记录
+// 上报小节学习记录（加 inFlight 锁防弱网并发心跳风暴）
 const reportProgress = async (isFinished = false) => {
   const video = videoPlayerRef.value
   const cId = course.value.id
   const catId = currentSection.value.id
   if (!video || !cId || !catId) return
+  if (reportInFlight && !isFinished) return
 
   const currentTime = Math.floor(video.currentTime || 0)
   const duration = Math.floor(video.duration || 0)
   const percent = isFinished ? 100 : (duration > 0 ? Math.min(100, Math.round((currentTime / duration) * 100)) : 0)
 
+  reportInFlight = true
+  lastReportTime = Date.now()
+  lastReportProgress = currentTime
   try {
     const res = await addPlayLog({
       courseId: cId,
@@ -591,13 +598,13 @@ const reportProgress = async (isFinished = false) => {
       totalLessons: course.value.lessons || 1,
       status: percent >= 90 ? 2 : 1
     })
-    lastReportTime = Date.now()
-    lastReportProgress = currentTime
     if (res?.data?.progressPercent != null) {
       course.value.progress = Math.min(100, Math.max(0, Number(res.data.progressPercent)))
     }
   } catch (err) {
     console.debug('上报学习记录稍后重试:', err)
+  } finally {
+    reportInFlight = false
   }
 }
 
@@ -660,19 +667,26 @@ const handleVideoLoadedMetadata = async () => {
 }
 
 const handleSelectSection = async (section) => {
+  const seq = ++sectionReqSeq
   // 切换前先保存当前小节学习进度
   await reportProgress(false)
+  if (seq !== sectionReqSeq) return
   currentSection.value = section
-  if (section.mediaId && !section.mediaUrl) {
+  if (section.mediaId) {
     try {
       const response = await getMediasSignature({ id: section.mediaId })
+      if (seq !== sectionReqSeq) return
       const data = response?.data || {}
       section.mediaUrl = data.fileUrl || data.url || data.playUrl || ''
     } catch (error) {
-      ElMessage.warning('媒资地址获取失败，请稍后重试')
+      if (seq === sectionReqSeq) {
+        ElMessage.warning('媒资地址获取失败，请稍后重试')
+      }
     }
   }
-  ElMessage.success(`已切换：${section.title}`)
+  if (seq === sectionReqSeq) {
+    ElMessage.success(`已切换：${section.title}`)
+  }
 }
 
 const handleAsk = async () => {
@@ -876,10 +890,10 @@ const watermarkText = computed(() => {
   const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`
   let userLabel = '智问认证学员'
   try {
-    const raw = localStorage.getItem('userInfo')
+    const raw = sessionStorage.getItem('userInfo') || localStorage.getItem('userInfo')
     if (raw) {
       const u = JSON.parse(raw)
-      userLabel = u.nickName || u.userName || userLabel
+      userLabel = u.nickName || u.nickname || u.userName || userLabel
     }
   } catch (e) {}
   return `智问学伴 · ${userLabel} · 严禁翻录 · ${timeStr}`

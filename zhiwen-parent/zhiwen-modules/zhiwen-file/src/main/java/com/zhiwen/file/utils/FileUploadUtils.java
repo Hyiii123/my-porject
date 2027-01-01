@@ -170,6 +170,67 @@ public class FileUploadUtils
                 throw new InvalidExtensionException(allowedExtension, extension, fileName);
             }
         }
+        assertMagicBytesMatch(file, extension, allowedExtension, fileName);
+    }
+
+    /**
+     * 校验真实文件头魔数，阻断 HTML/脚本/SVG 伪装图片或文档上传漏洞
+     */
+    private static void assertMagicBytesMatch(MultipartFile file, String extension,
+                                              String[] allowedExtension, String fileName)
+            throws InvalidExtensionException
+    {
+        if (extension == null || extension.isBlank())
+        {
+            return;
+        }
+        String ext = extension.trim().toLowerCase();
+        if ("svg".equals(ext) || "html".equals(ext) || "htm".equals(ext) || "js".equals(ext) || "jsp".equals(ext) || "php".equals(ext))
+        {
+            throw new InvalidExtensionException(allowedExtension, extension, fileName);
+        }
+        byte[] header = new byte[16];
+        int read;
+        try (java.io.InputStream in = file.getInputStream())
+        {
+            read = in.read(header);
+        }
+        catch (IOException ex)
+        {
+            throw new InvalidExtensionException(allowedExtension, extension, fileName);
+        }
+        if (read <= 0)
+        {
+            throw new InvalidExtensionException(allowedExtension, extension, fileName);
+        }
+        boolean ok = switch (ext)
+        {
+            case "png" -> read >= 4 && (header[0] & 0xFF) == 0x89 && header[1] == 'P' && header[2] == 'N' && header[3] == 'G';
+            case "jpg", "jpeg" -> read >= 3 && (header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF;
+            case "gif" -> read >= 4 && header[0] == 'G' && header[1] == 'I' && header[2] == 'F' && header[3] == '8';
+            case "webp" -> read >= 12 && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                    && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
+            case "bmp" -> read >= 2 && header[0] == 'B' && header[1] == 'M';
+            case "pdf" -> read >= 4 && header[0] == '%' && header[1] == 'P' && header[2] == 'D' && header[3] == 'F';
+            case "docx", "xlsx", "pptx", "zip" -> read >= 4 && header[0] == 'P' && header[1] == 'K'
+                    && (header[2] == 3 || header[2] == 5 || header[2] == 7);
+            case "doc", "xls", "ppt" -> read >= 4 && (header[0] & 0xFF) == 0xD0 && (header[1] & 0xFF) == 0xCF
+                    && (header[2] & 0xFF) == 0x11 && (header[3] & 0xFF) == 0xE0;
+            case "mp4", "mov", "m4a" -> read >= 8 && header[4] == 'f' && header[5] == 't' && header[6] == 'y' && header[7] == 'p';
+            case "webm", "mkv" -> read >= 4 && (header[0] & 0xFF) == 0x1A && (header[1] & 0xFF) == 0x45
+                    && (header[2] & 0xFF) == 0xDF && (header[3] & 0xFF) == 0xA3;
+            case "mp3" -> read >= 3 && ((header[0] == 'I' && header[1] == 'D' && header[2] == '3')
+                    || ((header[0] & 0xFF) == 0xFF && (header[1] & 0xE0) == 0xE0));
+            default -> {
+                // 文本类拦截常见 HTML/脚本前缀
+                String prefix = new String(header, 0, read, java.nio.charset.StandardCharsets.UTF_8).trim().toLowerCase();
+                yield !(prefix.startsWith("<script") || prefix.startsWith("<!doctype") || prefix.startsWith("<html") || prefix.startsWith("<svg"));
+            }
+        };
+        if (!ok)
+        {
+            throw new InvalidExtensionException(allowedExtension, extension, fileName);
+        }
     }
 
     /**

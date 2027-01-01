@@ -66,6 +66,10 @@ public class CustomerSecurityShield {
      * 执行安全防御责任链 (Execute Security Filter Chain)
      */
     public SecurityCheckContext executeSecurityChain(Long userId, String userName, String content) {
+        return executeSecurityChain(userId, userName, content, false);
+    }
+
+    public SecurityCheckContext executeSecurityChain(Long userId, String userName, String content, boolean skipRateLimit) {
         String lower = content != null ? content.toLowerCase() : "";
         SecurityCheckContext context = SecurityCheckContext.builder()
                 .userId(userId)
@@ -74,6 +78,9 @@ public class CustomerSecurityShield {
                 .build();
         if (userName != null) {
             context.getAttributes().put("userName", userName);
+        }
+        if (skipRateLimit) {
+            context.getAttributes().put("skipRateLimit", Boolean.TRUE);
         }
         SecurityFilterChain chain = new DefaultSecurityFilterChain(this.filters);
         chain.doFilter(context);
@@ -121,6 +128,9 @@ public class CustomerSecurityShield {
             String host = uri.getHost();
             if (host == null || host.isBlank()) {
                 throw new ServiceException("AI 域名不能为空");
+            }
+            if (com.zhiwen.common.core.utils.SsrfGuard.isPrivateOrInternalHost(host)) {
+                throw new ServiceException("禁止配置内网、回环或云元数据地址作为 AI 接口域名");
             }
             String allowed = aiProperties.getAllowedHosts();
             if (allowed != null && !allowed.isBlank() && !"*".equals(allowed.trim())) {

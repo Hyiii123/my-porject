@@ -64,15 +64,25 @@ services:
     image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/library/redis:7-alpine
     container_name: zhiwen-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --requirepass
+      - "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
     environment:
       TZ: Asia/Shanghai
+      REDISCLI_AUTH: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
     ports:
       - "127.0.0.1:${ZW_REDIS_PORT:-6379}:6379"
     volumes:
       - zhiwen_redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -143,6 +153,7 @@ services:
     environment:
       TZ: Asia/Shanghai
       PORT: 5000
+      ZW_INTERNAL_API_TOKEN: "${ZW_INTERNAL_API_TOKEN:-}"
     networks:
       zhiwen-net:
         aliases:
@@ -272,12 +283,20 @@ services:
         JAR_FILE: target/zhiwen-auth.jar
     image: zhiwen/zhiwen-auth:local
     container_name: zhiwen-auth
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
+      QQ_MAIL_USERNAME: "${QQ_MAIL_USERNAME:-}"
+      QQ_MAIL_PASSWORD: "${QQ_MAIL_PASSWORD:-}"
+      QQ_MAIL_SENDER: "${QQ_MAIL_SENDER:-}"
+      ZW_SMS_DEMO_ENABLED: "${ZW_SMS_DEMO_ENABLED:-false}"
       JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
       - "127.0.0.1:${ZW_AUTH_PORT:-19200}:9200"
@@ -303,16 +322,20 @@ services:
         JAR_FILE: target/zhiwen-gateway.jar
     image: zhiwen/zhiwen-gateway:local
     container_name: zhiwen-gateway
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
       JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
-      # 与 zhiwen-ui 开发代理默认的 localhost:8080 对齐；如有端口冲突可通过 .env 修改。
-      - "${ZW_GATEWAY_PORT:-8080}:18080"
+      # 默认仅绑定回环地址，防止绕过 Nginx；若 smoke-test 需直连可设 ZW_GATEWAY_BIND=0.0.0.0
+      - "${ZW_GATEWAY_BIND:-127.0.0.1}:${ZW_GATEWAY_PORT:-8080}:18080"
     depends_on:
       nacos:
         condition: service_healthy
@@ -428,12 +451,16 @@ services:
         JAR_FILE: target/zhiwen-system.jar
     image: zhiwen/zhiwen-system:local
     container_name: zhiwen-system
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
@@ -465,12 +492,17 @@ services:
         JAR_FILE: target/zhiwen-customer.jar
     image: zhiwen/zhiwen-customer:local
     container_name: zhiwen-customer
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
+      ZW_INTERNAL_API_TOKEN: "${ZW_INTERNAL_API_TOKEN:-}"
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
@@ -510,11 +542,16 @@ services:
         JAR_FILE: target/zhiwen-file.jar
     image: zhiwen/zhiwen-file:local
     container_name: zhiwen-file
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
+      ZW_MEDIA_SIGN_SECRET: "${ZW_MEDIA_SIGN_SECRET:-}"
       NACOS_SERVER_ADDR: nacos:8848
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
@@ -548,12 +585,18 @@ services:
         JAR_FILE: target/zhiwen-education.jar
     image: zhiwen/zhiwen-education:local
     container_name: zhiwen-education
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
+      ZW_INTERNAL_API_TOKEN: "${ZW_INTERNAL_API_TOKEN:-}"
+      ZW_SANDBOX_ENABLED: "${ZW_SANDBOX_ENABLED:-false}"
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
@@ -589,12 +632,16 @@ services:
         JAR_FILE: target/zhiwen-trade.jar
     image: zhiwen/zhiwen-trade:local
     container_name: zhiwen-trade
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
@@ -626,6 +673,7 @@ services:
         JAR_FILE: target/zhiwen-mq.jar
     image: zhiwen/zhiwen-mq:local
     container_name: zhiwen-mq
+    stop_grace_period: 35s
     # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
     restart: on-failure:3
     environment:
@@ -633,7 +681,10 @@ services:
       ROCKETMQ_NAMESRV_ADDR: zhiwen-rocketmq-namesrv:9876
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
-      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms128m -Xmx256m}"
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
+      JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100}"
     ports:
       - "127.0.0.1:${ZW_MQ_PORT:-19215}:9215"
     depends_on:
@@ -641,6 +692,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      rocketmq-broker:
+        condition: service_started
     networks:
       - zhiwen-net
 

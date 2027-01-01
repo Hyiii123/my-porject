@@ -36,23 +36,19 @@ public class MonolithOrderTimeoutSweeper {
         try {
             List<Long> expiredIds = tradeJdbcTemplate.queryForList(
                     "SELECT id FROM tr_order WHERE del_flag = 0 AND order_status = 0 "
-                            + "AND expire_time IS NOT NULL AND expire_time < NOW() LIMIT 50",
+                            + "AND expire_time IS NOT NULL AND expire_time < NOW() "
+                            + "ORDER BY expire_time ASC LIMIT 50",
                     Long.class);
             if (expiredIds.isEmpty()) {
                 return;
             }
-            SecurityContextHolder.setUserId("1");
-            try {
-                for (Long orderId : expiredIds) {
-                    try {
-                        orderService.cancelOrder(orderId);
-                        log.info("[MonolithOrderTimeoutSweeper] 兜底关闭超时未支付订单: orderId={}", orderId);
-                    } catch (Exception ex) {
-                        log.debug("[MonolithOrderTimeoutSweeper] 跳过订单 {}: {}", orderId, ex.getMessage());
-                    }
+            for (Long orderId : expiredIds) {
+                try {
+                    orderService.cancelOrderInternal(orderId);
+                    log.info("[MonolithOrderTimeoutSweeper] 兜底关闭超时未支付订单: orderId={}", orderId);
+                } catch (Exception ex) {
+                    log.debug("[MonolithOrderTimeoutSweeper] 跳过订单 {}: {}", orderId, ex.getMessage());
                 }
-            } finally {
-                SecurityContextHolder.remove();
             }
         } catch (Exception ex) {
             log.warn("[MonolithOrderTimeoutSweeper] 巡检超时订单异常: {}", ex.getMessage());

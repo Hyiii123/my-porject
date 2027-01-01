@@ -7,7 +7,7 @@ spring:
   application:
     name: zhiwen-customer
   profiles:
-    active: dev
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   main:
     allow-bean-definition-overriding: true
   cloud:
@@ -21,17 +21,15 @@ spring:
         file-extension: yml
         shared-configs:
           - application-${spring.profiles.active}.${spring.cloud.nacos.config.file-extension}
-
-# Feign
-feign:
-  client:
-    config:
-      default:
-        connectTimeout: 10000
-        readTimeout: 60000
-      remoteEducationService:
-        connectTimeout: 10000
-        readTimeout: 60000
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 10000
+            readTimeout: 60000
+          remoteEducationService:
+            connectTimeout: 10000
+            readTimeout: 60000
 
 # RocketMQ
 rocketmq:

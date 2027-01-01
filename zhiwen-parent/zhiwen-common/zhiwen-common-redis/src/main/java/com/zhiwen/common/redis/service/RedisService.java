@@ -1,6 +1,8 @@
 package com.zhiwen.common.redis.service;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -8,12 +10,17 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.BoundSetOperations;
+import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.HashOperations;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.SessionCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,6 +34,34 @@ public class RedisService
 {
     @Autowired
     public RedisTemplate redisTemplate;
+
+    @Autowired(required = false)
+    private StringRedisTemplate stringRedisTemplate;
+
+    private static final DefaultRedisScript<Long> ATOMIC_INCR_EXPIRE_SCRIPT = new DefaultRedisScript<>(
+            "local v = redis.call('INCR', KEYS[1]); "
+          + "local pttl = redis.call('PTTL', KEYS[1]); "
+          + "if v == 1 or pttl < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; "
+          + "return v;",
+            Long.class);
+
+    private static final DefaultRedisScript<Long> ATOMIC_RELEASE_LOCK_SCRIPT = new DefaultRedisScript<>(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then "
+          + "return redis.call('DEL', KEYS[1]); else return 0; end;",
+            Long.class);
+
+    private static final DefaultRedisScript<String> ATOMIC_GET_DELETE_SCRIPT = new DefaultRedisScript<>(
+            "local v = redis.call('GET', KEYS[1]); "
+          + "if v then redis.call('DEL', KEYS[1]); end; "
+          + "return v;",
+            String.class);
+
+    private static final DefaultRedisScript<Long> ATOMIC_LPUSH_TRIM_SCRIPT = new DefaultRedisScript<>(
+            "redis.call('LPUSH', KEYS[1], ARGV[1]); "
+          + "redis.call('LTRIM', KEYS[1], 0, tonumber(ARGV[2]) - 1); "
+          + "if tonumber(ARGV[3]) > 0 then redis.call('PEXPIRE', KEYS[1], ARGV[3]); end; "
+          + "return redis.call('LLEN', KEYS[1]);",
+            Long.class);
 
     /**
      * 缓存基本的对象，Integer、String、实体类等
@@ -53,22 +88,167 @@ public class RedisService
     }
 
     /**
-     * 原子递增计数，并在第一次创建时设置过期时间。
-     *
-     * <p>适用于限流、短时统计等场景，避免业务代码执行“读取-加一-写回”时产生并发覆盖。</p>
+     * 原子递增计数，并在第一次创建或丢失 TTL 时通过 Lua 原子设置过期时间（杜绝永久锁死）。
      */
     public long increment(final String key, final long timeout, final TimeUnit timeUnit)
     {
+        if (timeout <= 0 || timeUnit == null)
+        {
+            Long value = redisTemplate.opsForValue().increment(key, 1L);
+            return value == null ? 0L : value;
+        }
+        long ttlMs = Math.max(1L, timeUnit.toMillis(timeout));
+        if (stringRedisTemplate != null)
+        {
+            Long value = stringRedisTemplate.execute(ATOMIC_INCR_EXPIRE_SCRIPT,
+                    Collections.singletonList(key), String.valueOf(ttlMs));
+            return value == null ? 0L : value;
+        }
         Long value = redisTemplate.opsForValue().increment(key, 1L);
-        if (value != null && timeout > 0)
+        if (value != null)
         {
             Long expire = redisTemplate.getExpire(key);
             if (value == 1L || expire == null || expire < 0)
             {
-                redisTemplate.expire(key, timeout, timeUnit);
+                redisTemplate.expire(key, ttlMs, TimeUnit.MILLISECONDS);
             }
         }
         return value == null ? 0L : value;
+    }
+
+    /**
+     * 原子释放分布式锁（Lua 比对锁值，严防误删他人持有的锁）
+     */
+    public boolean releaseLock(final String key, final String ownerToken)
+    {
+        if (key == null || ownerToken == null)
+        {
+            return false;
+        }
+        if (stringRedisTemplate != null)
+        {
+            Long res = stringRedisTemplate.execute(ATOMIC_RELEASE_LOCK_SCRIPT,
+                    Collections.singletonList(key), ownerToken);
+            return Long.valueOf(1L).equals(res);
+        }
+        Object current = redisTemplate.opsForValue().get(key);
+        if (ownerToken.equals(current))
+        {
+            return Boolean.TRUE.equals(redisTemplate.delete(key));
+        }
+        return false;
+    }
+
+    /**
+     * 原子抢占字符串锁（使用 StringRedisTemplate 确保存取序列化与 Lua releaseLock 一致）
+     */
+    public boolean tryLock(final String key, final String ownerToken, final long timeout, final TimeUnit timeUnit)
+    {
+        if (key == null || ownerToken == null)
+        {
+            return false;
+        }
+        if (stringRedisTemplate != null)
+        {
+            return Boolean.TRUE.equals(stringRedisTemplate.opsForValue().setIfAbsent(key, ownerToken, timeout, timeUnit));
+        }
+        return Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key, ownerToken, timeout, timeUnit));
+    }
+
+    /**
+     * 原子读取并删除键（防止验证码并发重放）
+     */
+    public String getAndDelete(final String key)
+    {
+        if (key == null)
+        {
+            return null;
+        }
+        if (stringRedisTemplate != null)
+        {
+            return stringRedisTemplate.execute(ATOMIC_GET_DELETE_SCRIPT, Collections.singletonList(key));
+        }
+        Object val = redisTemplate.opsForValue().getAndDelete(key);
+        return val == null ? null : String.valueOf(val);
+    }
+
+    /**
+     * 原子 LPUSH + LTRIM + EXPIRE（避免 setCacheList 无限 RPUSH 造成 Redis BigKey）
+     */
+    public void pushAndTrimList(final String key, final String jsonValue, final int maxLen, final long timeout, final TimeUnit unit)
+    {
+        if (key == null || jsonValue == null || maxLen <= 0)
+        {
+            return;
+        }
+        long ttlMs = (timeout > 0 && unit != null) ? unit.toMillis(timeout) : -1L;
+        if (stringRedisTemplate != null)
+        {
+            stringRedisTemplate.execute(ATOMIC_LPUSH_TRIM_SCRIPT,
+                    Collections.singletonList(key), jsonValue, String.valueOf(maxLen), String.valueOf(ttlMs));
+            return;
+        }
+        redisTemplate.opsForList().leftPush(key, jsonValue);
+        redisTemplate.opsForList().trim(key, 0, maxLen - 1L);
+        if (ttlMs > 0)
+        {
+            redisTemplate.expire(key, ttlMs, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /**
+     * 非阻塞 SCAN 枚举匹配键（严禁在线上高频路径使用阻塞 KEYS *）
+     */
+    public List<String> scanKeys(final String pattern, final int maxCount)
+    {
+        if (pattern == null || maxCount <= 0)
+        {
+            return Collections.emptyList();
+        }
+        List<String> result = new ArrayList<>();
+        ScanOptions options = ScanOptions.scanOptions().match(pattern).count(Math.min(maxCount, 200)).build();
+        redisTemplate.execute((RedisCallback<Void>) connection -> {
+            try (Cursor<byte[]> cursor = connection.keyCommands().scan(options))
+            {
+                while (cursor.hasNext() && result.size() < maxCount)
+                {
+                    result.add(new String(cursor.next(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            return null;
+        });
+        return result;
+    }
+
+    /**
+     * 批量读取缓存对象（消除逐键 N+1 Redis GET）
+     */
+    public <T> List<T> multiGet(final Collection<String> keys)
+    {
+        if (keys == null || keys.isEmpty())
+        {
+            return Collections.emptyList();
+        }
+        return redisTemplate.opsForValue().multiGet(keys);
+    }
+
+    /**
+     * 发布 Redis Pub/Sub 消息（采用纯文本避免 JSON 引号包裹）
+     */
+    public void publish(final String channel, final String message)
+    {
+        if (channel == null || message == null)
+        {
+            return;
+        }
+        if (stringRedisTemplate != null)
+        {
+            stringRedisTemplate.convertAndSend(channel, message);
+        }
+        else
+        {
+            redisTemplate.convertAndSend(channel, message);
+        }
     }
 
     /**
@@ -278,14 +458,14 @@ public class RedisService
     }
 
     /**
-     * 获得缓存的基本对象列表
+     * 获得缓存的基本对象列表（改为非阻塞 SCAN 限流扫描，避免 KEYS * 阻塞主线程）
      *
      * @param pattern 字符串前缀
      * @return 对象列表
      */
     public Collection<String> keys(final String pattern)
     {
-        return redisTemplate.keys(pattern);
+        return scanKeys(pattern, 2000);
     }
 
     /**

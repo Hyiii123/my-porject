@@ -14,6 +14,28 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2027-01-01 13:34:00 - 7 维度全栈地毯式安全/架构/并发审计 41 项缺陷闭环根治与 ECS 零中断串行上线（14 P0 + 15 P1 + 8 P2 + 4 P3、AES-256-GCM 密钥轮换、`V47` 完整性迁移、可用内存升至 1470 MB、8/8 Nacos 健康）
+
+* **演进主题**：针对微服务与单体双版本、2 套 Vue 3 前端、2 个 Python AI 服务、五逻辑库与 Nginx/Nacos/Compose 编排完成 7 维度 41 项深度缺陷（[`edtech_7dim_audit_report.md`](file:///C:/Users/%E6%9D%8E%E5%8D%8E/.gemini/antigravity/brain/3c207259-581c-4406-bd42-5c99b83a7ed9/edtech_7dim_audit_report.md)）的全量修复、本地 30 模块全编译与双端构建验证，并严格按序滚动上线 ECS 生产集群（遵循 Rule 1–8，全量备份后零数据损失、零并发构建、零秘钥泄露）。
+* **核心成果**：
+  1. **认证、权限与核心安全防线全面闭合（`P0-01`–`07`, `P0-13`–`14`, `P1-02`–`03`, `P1-07`–`09`）**：
+     - `PreAuthorizeAspect` 扩展 `@within` 与类/方法合并注解解析，修复 `InstitutionAdminController`/`InterviewOpsAdminController` 等 30 个管理端接口裸奔，并拆分读写细粒度权限码、补齐 `/ds/data/board` 与 `/customer/session/ai/semantic/stats` 权限；
+     - 容器内代码沙箱 `JavaSandboxRunner` 默认禁用（`ZW_SANDBOX_ENABLED=false`），`SandboxSecurityFilter` 加固词法拦截；
+     - 默认禁用短信静态验证码 `"123456"`（`ZW_SMS_DEMO_ENABLED=false`），邮箱 OTP 改原子 `getAndDelete` + 5 次锁定 + IP 限流，公开注册强制 `userType='01'`；
+     - 全仓清除硬编码 JWT 双密钥、QQ SMTP 授权码与 AES 盐；`AesCryptoUtil` 升级 `AES-256-GCM`（`v2:gcm:`）并在 ECS 无损重加密 `cs_ai_config`（实测 `apiKeyConfigured:true`）；
+     - 网关/单体拒绝畸形矩阵 URI（`..;` 等），`AuthFilter` 在 `boundedElastic` 读取 Redis 完整会话 JSON 强制核对 `user_id`/`username`，打通 `user_tokens:{userId}` 与 `auth:token:evict` 全微服务实时吊销/封号踢线，修复 `SysUser.password` 哈希泄露、`limit 1` 截断多角色与 `GlobalExceptionHandler` 脱敏/401；
+     - 封堵学生资料 Mass Assignment、强制改密校验 `oldPassword`、`FileUploadUtils` 文件头魔数与安全 `Content-Type`、付费视频购课鉴权 + 600s HMAC-SHA256 `Range` 受控流媒体、官方题库写权限与考前剥离答案/隐藏 OJ 用例、客服安全过滤链前置与 `normalizeBearerSecret` 修复裸 `"Bearer"`/`\u3000` 盗刷。
+  2. **交易资金、教务闭环与分布式可靠性根治（`P0-08`–`12`, `P1-01`, `P1-04`–`06`, `P1-10`–`11`, `P1-15`）**：
+     - 付费课程 `saveLearning` 严禁自开课并防倍速刷进度/重学刷分，证书签发校验单课 `>=80%` 且防重复；考试强化服务端超时与 `status 0->3->1/2` 原子 CAS，修复单选/多选/判断判卷错位；
+     - 交易优惠券原子核销 + `expireAt` 校验 + 按 `used_order_id` 退款还券 + 优惠按项分摊 + 退款上限钳位 + 活动表校验秒杀 + 修复取消单锁死复购 + 禁用 `"free"` 10 年 VIP 与 `TradeUtils.currentUserId()` 冒充超管；
+     - `zhiwen-mq` 全部履约消费者断言 `AjaxResult.isSuccess()` 并反查订单状态防乱序重开课，对接真实幂等完课积分；所有外部 MQ/Feign/删盘后移至 `afterCommit`，分布式锁移至事务外并带 UUID owner + Lua 释放；
+     - `CustomerAiHelper.checkAndConsumeQuota` 改原子 `INSERT IGNORE` + 条件 `UPDATE` 并补齐 6 处高耗入口（含 OCR 限流）；`ResumeTextExtractor`、`embedding-service`（Pillow 像素上限 + 锁）、`AgentMemoryService`（`LPUSH+LTRIM`）、`KnowledgeTracingService` / `SemanticIntentRouter`（Caffeine 有界 LRU）及 `recommend-service`（`X-Internal-Token` + `RLock` + 超时 + 固化 `ease_reranker.py`）消除 OOM 与并发崩溃。
+  3. **前端安全与交互稳定 + 基础设施加固（`P0-13`, `P1-12`–`15`, `P2-01`–`08`, `P3-01`–`04`）**：
+     - `@zhiwen/shared` 新增零依赖白名单 `sanitizeHtml()` 全面加固双端 `v-html`；打通 HTTP/业务 401 清理与登出注销全链路、修复 CSV 导出双头、`v-preventReClick` 监听泄漏、播放心跳锁/搜索防抖/SSE 中断、`myOrder`/`askDetails`/`classDetails`/`payment`/`Result.vue` 边界缺陷及 `room.vue` 硬件卸载停轨；
+     - 新增幂等 `V47__security_and_integrity_hardening.sql`（3 个活跃唯一生成列索引）并修复 `V40` 缺失 `USE zhiwen_trade;`；
+     - Nginx 修复 `map $connection_upgrade` 恢复 `keepalive`、封锁 `/actuator` `/v3/api-docs`、补齐 CSP/安全头与 `X-Request-Id`；Redis 开启 `--requirepass` + `--maxmemory 192mb`；全微服务启用优雅停机（`30s` / `stop_grace_period: 35s`）、收敛 Tomcat 线程至 `120`、补齐 `logback.xml` `traceId`/WARN 保留/`1GB` 上限、修正 `bootstrap.yml` `openfeign` 与 `zhiwen-api-rules` `META-INF/spring`、`gateway` 收敛绑定 `127.0.0.1:8080`；
+     - 线上全栈 18 容器 `Up`、Nacos **8/8 健康**、ECS 可用内存由 `923 MB` 提升至 **`1,470 MB`**，定向验证覆盖 Redis 鉴权、Nginx 安全头、畸形 URI、短信停用、伪造 Claims 401、类级 RBAC 403、沙箱禁用、付费课/证书/VIP 拦截、4 种 `Bearer` 绕过 400、`recommend-service` 403 及 AES-256-GCM 实时解密全数通过。
+
 ### 2026-12-30 14:21:00 - 2C2G 模块化单体版重构交付与「微服务 / 单体」同仓双版共存（实测单 JVM 热态仅 427 MiB、26/26 全域验收零报错、线上 18 微服务零中断保留）
 
 * **演进主题**：在 100% 保留现有 2C8G 微服务生产集群（线上继续稳定运行、零改动停机）的前提下，完成面向低成本 2核2G 云服务器的**模块化单体架构重构（`zhiwen-monolith`）**并在 GitHub 同仓双版共存、共享同一份业务源码与五逻辑库结构，实现零代码分叉维护与后续一键无损迁服。

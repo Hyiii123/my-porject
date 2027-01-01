@@ -44,7 +44,7 @@ public class SysFileController
         catch (Exception e)
         {
             log.error("上传文件失败", e);
-            return R.fail(e.getMessage());
+            return R.fail("文件上传失败，请检查文件类型、真实格式与大小限制");
         }
     }
 }

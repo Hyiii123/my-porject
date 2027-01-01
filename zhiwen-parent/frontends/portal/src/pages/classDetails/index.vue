@@ -172,7 +172,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Reading, Clock, VideoPlay, Document, ArrowRight, ArrowDown, Pointer } from '@element-plus/icons-vue'
@@ -409,6 +409,11 @@ const loadCourse = async () => {
 }
 
 onMounted(loadCourse)
+watch(() => route.query.id, (newId, oldId) => {
+  if (newId && newId !== oldId) {
+    loadCourse()
+  }
+})
 </script>
 
 <style scoped>

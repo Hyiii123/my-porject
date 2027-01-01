@@ -123,12 +123,43 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
         }
     }
 
+    private static final Set<String> ALLOWED_CORS_ORIGINS = Set.of(
+            "https://zhiwenedu.online",
+            "https://study.zhiwenedu.online",
+            "https://admin.zhiwenedu.online",
+            "http://47.121.28.132:18081",
+            "http://47.121.28.132:18082",
+            "http://localhost:18081",
+            "http://localhost:18082",
+            "http://localhost:18083",
+            "http://127.0.0.1:18081",
+            "http://127.0.0.1:18082"
+    );
+
+    private static boolean isMalformedPath(String rawUri) {
+        if (rawUri == null || rawUri.isEmpty()) {
+            return false;
+        }
+        String lower = rawUri.toLowerCase(Locale.ROOT);
+        return lower.contains(";") || lower.contains("..") || lower.contains("%2e")
+                || lower.contains("%2f") || lower.contains("%5c") || lower.contains("\\")
+                || lower.contains("//") || lower.contains("%00");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         String uri = request.getRequestURI();
         if (uri == null) {
             uri = "/";
+        }
+
+        // -1. 拦截分号矩阵参数、编码斜杠与路径穿越等畸形 URI（封堵 /__mod;x/... 绕过）
+        if (isMalformedPath(uri)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(JSON.toJSONString(R.fail(400, "非法请求路径")));
+            return;
         }
 
         // 0. 严禁外部直接访问内部隔离前缀
@@ -139,47 +170,58 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 1. 浏览器 CORS 预检直接放行
+        // 1. 浏览器 CORS 预检（严格白名单校验 Origin，严禁任意回显 Origin + Credentials）
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             String origin = request.getHeader("Origin");
-            if (StringUtils.isNotEmpty(origin)) {
+            if (StringUtils.isNotEmpty(origin) && ALLOWED_CORS_ORIGINS.contains(origin)) {
                 response.setHeader("Access-Control-Allow-Origin", origin);
+                response.setHeader("Access-Control-Allow-Credentials", "true");
                 response.setHeader("Vary", "Origin");
+                response.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,PATCH,OPTIONS");
+                String reqHeaders = request.getHeader("Access-Control-Request-Headers");
+                response.setHeader("Access-Control-Allow-Headers", StringUtils.isNotEmpty(reqHeaders) ? reqHeaders : "Authorization,Content-Type,X-Request-Id");
+                response.setHeader("Access-Control-Max-Age", "3600");
+                response.setStatus(HttpServletResponse.SC_OK);
+            } else if (StringUtils.isEmpty(origin)) {
+                response.setStatus(HttpServletResponse.SC_OK);
             } else {
-                response.setHeader("Access-Control-Allow-Origin", "*");
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             }
-            response.setHeader("Access-Control-Allow-Credentials", "true");
-            response.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,PATCH,OPTIONS");
-            String reqHeaders = request.getHeader("Access-Control-Request-Headers");
-            response.setHeader("Access-Control-Allow-Headers", StringUtils.isNotEmpty(reqHeaders) ? reqHeaders : "*");
-            response.setHeader("Access-Control-Max-Age", "3600");
-            response.setStatus(HttpServletResponse.SC_OK);
             return;
         }
 
-        // 2. 登出/强退/状态变更即时驱逐 L1 令牌缓存
-        if (uri.contains("/logout") || uri.contains("/forceLogout") || uri.contains("/changeStatus")) {
+        // 2. 登出/强退/状态变更即时驱逐 L1 令牌缓存（登出不回填 L1）
+        boolean isLogout = uri.contains("/logout");
+        if (isLogout || uri.contains("/forceLogout") || uri.contains("/changeStatus")) {
             String rawToken = extractToken(request);
             if (StringUtils.isNotEmpty(rawToken)) {
                 tokenAuthCache.invalidate(rawToken);
-                Claims evictClaims = JwtUtils.parseToken(rawToken);
-                if (evictClaims != null) {
-                    evictLocalToken(CacheConstants.LOGIN_TOKEN_KEY + JwtUtils.getUserKey(evictClaims));
+                if (isLogout) {
+                    Claims evictClaims = JwtUtils.parseToken(rawToken);
+                    if (evictClaims != null) {
+                        evictLocalToken(CacheConstants.LOGIN_TOKEN_KEY + JwtUtils.getUserKey(evictClaims));
+                    }
                 }
             }
         }
 
-        // 3. 剥离外部伪造的内部头
+        // 3. 剥离外部伪造的内部头 + 注入 TraceId
         Map<String, String> injectedHeaders = new LinkedHashMap<>();
+        String traceId = request.getHeader("X-Request-Id");
+        if (StringUtils.isEmpty(traceId) || !traceId.matches("^[A-Za-z0-9._-]{1,64}$")) {
+            traceId = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        }
+        injectedHeaders.put("X-Request-Id", traceId);
+        response.setHeader("X-Request-Id", traceId);
 
-        // 4. 白名单校验与 JWT/Redis 鉴权
+        // 4. 白名单校验与 JWT/Redis LoginUser 主体核验
         if (!isWhitelisted(uri)) {
             String token = extractToken(request);
             if (StringUtils.isEmpty(token)) {
                 writeUnauthorized(response, uri, "令牌不能为空");
                 return;
             }
-            CachedAuthPrincipal principal = resolvePrincipal(token);
+            CachedAuthPrincipal principal = resolvePrincipal(token, !isLogout);
             if (principal == null || !principal.isValid()) {
                 tokenAuthCache.invalidate(token);
                 writeUnauthorized(response, uri, principal != null ? principal.errorMsg : "令牌验证失败");
@@ -205,48 +247,52 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
 
     private boolean isWhitelisted(String uri) {
         if ("/".equals(uri) || "/health".equals(uri)
-                || uri.startsWith("/actuator/") || uri.startsWith("/monolith/")
+                || uri.startsWith("/actuator/health")
                 || uri.startsWith("/profile/")) {
             return true;
         }
         return StringUtils.matches(uri, ignoreWhite.getWhites());
     }
 
-    private CachedAuthPrincipal resolvePrincipal(String token) {
-        CachedAuthPrincipal cached = tokenAuthCache.getIfPresent(token);
-        if (cached != null) {
-            return cached;
+    private CachedAuthPrincipal resolvePrincipal(String token, boolean cacheable) {
+        if (cacheable) {
+            CachedAuthPrincipal cached = tokenAuthCache.getIfPresent(token);
+            if (cached != null) {
+                return cached;
+            }
         }
-        return tokenAuthCache.get(token, raw -> {
-            Claims claims = JwtUtils.parseToken(raw);
-            if (claims == null) {
-                return CachedAuthPrincipal.INVALID_TOKEN;
-            }
-            String userkey = JwtUtils.getUserKey(claims);
-            String tokenKey = CacheConstants.LOGIN_TOKEN_KEY + userkey;
-            Boolean isLogin = tokenLoginCache.getIfPresent(tokenKey);
-            if (isLogin == null) {
-                isLogin = redisService.hasKey(tokenKey);
-                if (Boolean.TRUE.equals(isLogin)) {
-                    tokenLoginCache.put(tokenKey, Boolean.TRUE);
-                }
-            }
-            if (!Boolean.TRUE.equals(isLogin)) {
-                return CachedAuthPrincipal.EXPIRED_SESSION;
-            }
-            String userid = JwtUtils.getUserId(claims);
-            String username = JwtUtils.getUserName(claims);
-            if (StringUtils.isEmpty(userid) || StringUtils.isEmpty(username)) {
-                return CachedAuthPrincipal.INVALID_CLAIMS;
-            }
-            tokenKeyToRawTokens.computeIfAbsent(tokenKey, k -> ConcurrentHashMap.newKeySet()).add(raw);
-            return new CachedAuthPrincipal(
-                    tokenKey,
-                    ServletUtils.urlEncode(userkey),
-                    ServletUtils.urlEncode(userid),
-                    ServletUtils.urlEncode(username),
-                    null);
-        });
+        Claims claims = JwtUtils.parseToken(token);
+        if (claims == null) {
+            return CachedAuthPrincipal.INVALID_TOKEN;
+        }
+        String userkey = JwtUtils.getUserKey(claims);
+        if (StringUtils.isEmpty(userkey)) {
+            return CachedAuthPrincipal.INVALID_CLAIMS;
+        }
+        String tokenKey = CacheConstants.LOGIN_TOKEN_KEY + userkey;
+        com.zhiwen.system.api.model.LoginUser loginUser = redisService.getCacheObject(tokenKey);
+        if (loginUser == null || loginUser.getUserid() == null || StringUtils.isEmpty(loginUser.getUsername())) {
+            return CachedAuthPrincipal.EXPIRED_SESSION;
+        }
+        String claimUserId = JwtUtils.getUserId(claims);
+        String claimUsername = JwtUtils.getUserName(claims);
+        if (!String.valueOf(loginUser.getUserid()).equals(claimUserId)
+                || !loginUser.getUsername().equals(claimUsername)) {
+            log.warn("[MonolithGatewayFilter] JWT Claims 与 Redis LoginUser 不一致: claimUid={}, redisUid={}",
+                    claimUserId, loginUser.getUserid());
+            return CachedAuthPrincipal.INVALID_CLAIMS;
+        }
+        CachedAuthPrincipal principal = new CachedAuthPrincipal(
+                tokenKey,
+                ServletUtils.urlEncode(userkey),
+                ServletUtils.urlEncode(String.valueOf(loginUser.getUserid())),
+                ServletUtils.urlEncode(loginUser.getUsername()),
+                null);
+        if (cacheable) {
+            tokenKeyToRawTokens.computeIfAbsent(tokenKey, k -> ConcurrentHashMap.newKeySet()).add(token);
+            tokenAuthCache.put(token, principal);
+        }
+        return principal;
     }
 
     /**

@@ -289,7 +289,11 @@ public class ResumeScoringEngine {
         String targetCompStr = StringUtils.hasText(resume.getTargetCompany()) ? resume.getTargetCompany() : "一线互联网大厂";
 
         List<ResumeAnalysisVO.ScoreDimensionItem> list = new ArrayList<>();
-        list.add(new ResumeAnalysisVO.ScoreDimensionItem("基准及格门槛", 60, 60, "合格", "包含规范合法履历文本，享有大厂技术准入及格起评分"));
+        int sumAdj = adj[0] + adj[1] + adj[2] + adj[3] + adj[4];
+        int baseScore = Math.max(0, Math.min(60, (tags.isEmpty() && projects.isEmpty() && sumAdj == 0) ? 0 : 60));
+        list.add(new ResumeAnalysisVO.ScoreDimensionItem("基准及格门槛", baseScore, 60,
+                baseScore >= 60 ? "合格" : "未达标",
+                baseScore >= 60 ? "包含规范合法履历文本，享有大厂技术准入及格起评分" : "简历缺少基础工程与技术栈要素，未达基准门槛"));
         list.add(scoreItem("核心技术栈广度与深度", adj[0], 10,
                 new ScoreTier(0, "匮乏", "未检测到核心技术栈标签，缺乏专业编程语言与工程组件说明"),
                 new ScoreTier(3, "初浅", "仅掌握基础单一技术（已识别 " + tags.size() + " 项技能），缺乏中间件与存储架构体系"),

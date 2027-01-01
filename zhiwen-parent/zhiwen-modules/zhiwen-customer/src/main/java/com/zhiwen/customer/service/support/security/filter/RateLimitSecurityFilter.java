@@ -33,7 +33,7 @@ public class RateLimitSecurityFilter implements SecurityCheckFilter {
             return;
         }
         Long userId = context.getUserId();
-        if (userId != null) {
+        if (userId != null && !Boolean.TRUE.equals(context.getAttributes().get("skipRateLimit"))) {
             try {
                 long count = redisService.increment(AI_RATE_PREFIX + userId, AI_RATE_WINDOW_SECONDS, TimeUnit.SECONDS);
                 if (count > AI_RATE_LIMIT) {

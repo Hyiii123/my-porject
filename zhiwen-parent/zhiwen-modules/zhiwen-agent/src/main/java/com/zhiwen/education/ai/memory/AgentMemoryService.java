@@ -118,16 +118,9 @@ public class AgentMemoryService {
             MemoryEpisode episode = new MemoryEpisode(
                 System.currentTimeMillis(), role, hurdle, directive, finalScore
             );
-            List<MemoryEpisode> list = redisService.getCacheList(key);
-            if (list == null) {
-                list = new ArrayList<>();
-            }
-            list.add(0, episode);
-            if (list.size() > MAX_MEMORY_EPISODES) {
-                list = list.subList(0, MAX_MEMORY_EPISODES);
-            }
-            redisService.setCacheList(key, list);
-            redisService.expire(key, 30, TimeUnit.DAYS);
+            // 原子 LPUSH + LTRIM + EXPIRE，严禁使用无界 RPUSH 造成 Redis BigKey
+            String json = com.alibaba.fastjson2.JSON.toJSONString(episode);
+            redisService.pushAndTrimList(key, json, MAX_MEMORY_EPISODES, 30, TimeUnit.DAYS);
             log.info("[AgentMemory] 成功为用户 {} 写入艾宾浩斯衰减情景记忆: 目标={}, 卡点={}, 留存率={}",
                     userId, role, hurdle, episode.getRetentionRate());
         } catch (Exception ex) {
@@ -180,12 +173,24 @@ public class AgentMemoryService {
                     if (item instanceof MemoryEpisode ep) {
                         ep.computeEbbinghausMetrics();
                         result.add(ep);
+                    } else if (item instanceof String jsonStr && !jsonStr.isBlank()) {
+                        try {
+                            MemoryEpisode ep = com.alibaba.fastjson2.JSON.parseObject(jsonStr, MemoryEpisode.class);
+                            if (ep != null) {
+                                ep.computeEbbinghausMetrics();
+                                result.add(ep);
+                            }
+                        } catch (Exception ignored) {
+                        }
                     } else if (item instanceof Map<?, ?> map) {
                         MemoryEpisode ep = parseEpisodeMap(map);
                         if (ep != null) {
                             ep.computeEbbinghausMetrics();
                             result.add(ep);
                         }
+                    }
+                    if (result.size() >= MAX_MEMORY_EPISODES) {
+                        break;
                     }
                 }
                 return result;

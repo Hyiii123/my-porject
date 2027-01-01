@@ -41,7 +41,7 @@ public class TradeInternalController extends BaseController {
         if (order.getOrderStatus() != null && order.getOrderStatus() != 0) {
             return AjaxResult.success("订单当前状态已流转为 " + order.getOrderStatus() + "，无需重复取消");
         }
-        return success(orderService.cancelOrder(id));
+        return success(orderService.cancelOrderInternal(id));
     }
 
     /**

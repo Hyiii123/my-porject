@@ -55,7 +55,8 @@ public class SysUser extends BaseEntity
     /** 用户头像 */
     private String avatar;
 
-    /** 密码 */
+    /** 密码（禁止 JSON 序列化回传前端，防止 BCrypt 哈希泄露） */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     private String password;
 
     /** 帐号状态（0正常 1停用） */
@@ -321,7 +322,6 @@ public class SysUser extends BaseEntity
             .append("phonenumber", getPhonenumber())
             .append("sex", getSex())
             .append("avatar", getAvatar())
-            .append("password", getPassword())
             .append("status", getStatus())
             .append("delFlag", getDelFlag())
             .append("loginIp", getLoginIp())

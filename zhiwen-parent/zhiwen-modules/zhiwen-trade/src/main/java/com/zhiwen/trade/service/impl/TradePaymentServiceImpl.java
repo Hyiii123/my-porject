@@ -104,7 +104,7 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         if (payment == null) {
             payment = new TrPaymentOrder();
             payment.setId(newId());
-            payment.setPaymentNo("PAY" + System.currentTimeMillis());
+            payment.setPaymentNo("PAY" + com.baomidou.mybatisplus.core.toolkit.IdWorker.getIdStr());
             payment.setOrderId(order.getId());
             payment.setPaymentChannel(channel);
             payment.setAmount(order.getPayableAmount());
@@ -123,25 +123,84 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         return paymentStrategyFactory.buildPayment(order, payment, channel);
     }
 
+    @Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    private void runAfterCommit(Runnable action) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    });
+        } else {
+            action.run();
+        }
+    }
+
+    private void invalidateTradeCaches(Long userId) {
+        if (redisService == null) return;
+        try {
+            if (userId != null) {
+                java.util.Collection<String> uKeys = redisService.scanKeys("trade:order:paged:" + userId + ":*", 100);
+                if (uKeys != null && !uKeys.isEmpty()) redisService.deleteObject(uKeys);
+            }
+            java.util.Collection<String> aKeys = redisService.scanKeys("trade:order:paged:admin:*", 100);
+            if (aKeys != null && !aKeys.isEmpty()) redisService.deleteObject(aKeys);
+            java.util.Collection<String> rKeys = redisService.scanKeys("trade:refund:legacy:page:*", 100);
+            if (rKeys != null && !rKeys.isEmpty()) redisService.deleteObject(rKeys);
+            java.util.Collection<String> sKeys = redisService.scanKeys("trade:stats:*", 50);
+            if (sKeys != null && !sKeys.isEmpty()) redisService.deleteObject(sKeys);
+        } catch (Exception ignored) {}
+    }
+
+    private void closeExpiredOrderRequiresNew(Long orderId, LocalDateTime now) {
+        if (transactionManager != null) {
+            org.springframework.transaction.support.TransactionTemplate tx =
+                    new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            tx.executeWithoutResult(status -> {
+                int closed = orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
+                        .set(TrOrder::getOrderStatus, 4)
+                        .set(TrOrder::getUpdateTime, now)
+                        .setSql("version = version + 1")
+                        .eq(TrOrder::getId, orderId)
+                        .eq(TrOrder::getOrderStatus, 0));
+                if (closed == 1) {
+                    couponService.restoreUserCoupon(orderId);
+                }
+            });
+        } else {
+            int closed = orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
+                    .set(TrOrder::getOrderStatus, 4)
+                    .set(TrOrder::getUpdateTime, now)
+                    .setSql("version = version + 1")
+                    .eq(TrOrder::getId, orderId)
+                    .eq(TrOrder::getOrderStatus, 0));
+            if (closed == 1) couponService.restoreUserCoupon(orderId);
+        }
+        invalidateTradeCaches(null);
+    }
+
     @Override
     @Transactional
     public Map<String, Object> simulatePayment(Long orderId) {
+        Long currentUid = requireCurrentUserId();
         if (environment != null && environment.acceptsProfiles(Profiles.of("prod", "production"))) {
-            if (!SecurityUtils.isAdmin(currentUserId())) {
+            if (!SecurityUtils.isAdmin(currentUid)) {
                 throw new ServiceException("生产环境严禁使用模拟支付通道，请使用正式渠道完成支付");
             }
         }
         TrOrder order = orderService.findOrder(orderId);
-        require(Objects.equals(order.getUserId(), currentUserId()) || SecurityUtils.isAdmin(currentUserId()), "无权支付该订单");
+        require(Objects.equals(order.getUserId(), currentUid) || SecurityUtils.isAdmin(currentUid), "无权支付该订单");
         require(order.getOrderStatus() == 0, "订单当前状态不可支付"
                 + (order.getOrderStatus() == 4 ? "（订单已超时关闭）" : order.getOrderStatus() == 1 ? "（订单已支付）" : ""));
 
         LocalDateTime now = LocalDateTime.now();
         if (order.getExpireTime() != null && now.isAfter(order.getExpireTime())) {
-            orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
-                    .set(TrOrder::getOrderStatus, 4)
-                    .set(TrOrder::getUpdateTime, now)
-                    .eq(TrOrder::getId, order.getId()));
+            closeExpiredOrderRequiresNew(order.getId(), now);
             throw new ServiceException("该订单已超过15分钟支付有效期，已自动超时关闭");
         }
         TrPaymentOrder payment = paymentMapper.selectOne(new LambdaQueryWrapper<TrPaymentOrder>()
@@ -149,7 +208,7 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         if (payment == null) {
             payment = new TrPaymentOrder();
             payment.setId(newId());
-            payment.setPaymentNo("PAY" + System.currentTimeMillis());
+            payment.setPaymentNo("PAY" + com.baomidou.mybatisplus.core.toolkit.IdWorker.getIdStr());
             payment.setOrderId(orderId);
             payment.setPaymentChannel(defaultText(order.getPaymentChannel(), "wechat"));
             payment.setAmount(order.getPayableAmount());
@@ -171,6 +230,7 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
                 .set(TrOrder::getPaidTime, now)
                 .set(TrOrder::getPaymentChannel, payment.getPaymentChannel())
                 .set(TrOrder::getUpdateTime, now)
+                .setSql("version = version + 1")
                 .eq(TrOrder::getId, order.getId())
                 .eq(TrOrder::getOrderStatus, 0)) > 0;
         if (!updated) {
@@ -183,11 +243,12 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         order.setPaymentChannel(payment.getPaymentChannel());
         order.setUpdateTime(now);
 
-        // 发送支付成功课程履约消息至 RocketMQ
-        sendOrderPaidMessage(order);
-
-        // 同步开课双轨平滑过渡（支持无缝降级）
-        orderService.enrollPurchasedCourses(order);
+        final TrOrder paidOrder = order;
+        runAfterCommit(() -> {
+            invalidateTradeCaches(paidOrder.getUserId());
+            sendOrderPaidMessage(paidOrder);
+            orderService.enrollPurchasedCourses(paidOrder);
+        });
         return orderService.orderView(order);
     }
 
@@ -255,27 +316,35 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         TrOrderItem item = detailId == null ? null : itemMapper.selectById(detailId);
         require(item != null, "订单明细不存在");
         TrOrder order = orderService.findOrder(item.getOrderId());
-        require(Objects.equals(order.getUserId(), currentUserId()), "无权申请退款");
+        Long currentUid = requireCurrentUserId();
+        require(Objects.equals(order.getUserId(), currentUid), "无权申请退款");
         require(Integer.valueOf(1).equals(order.getPaymentStatus()) && Integer.valueOf(1).equals(order.getOrderStatus()), "当前订单不可申请退款");
 
-        TrRefundApply old = refundMapper.selectOne(new LambdaQueryWrapper<TrRefundApply>()
-                .eq(TrRefundApply::getOrderId, order.getId())
-                .orderByDesc(TrRefundApply::getCreateTime).last("limit 1"));
-        if (old != null) {
-            if (old.getStatus() == 0) {
-                return refundView(old);
-            }
-            if (old.getStatus() == 1) {
-                throw new ServiceException("该订单已成功退款，无法重复申请");
-            }
+        int lockedOrder = orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
+                .set(TrOrder::getOrderStatus, 2)
+                .set(TrOrder::getUpdateTime, LocalDateTime.now())
+                .setSql("version = version + 1")
+                .eq(TrOrder::getId, order.getId())
+                .eq(TrOrder::getOrderStatus, 1));
+        if (lockedOrder != 1) {
+            TrRefundApply existingPending = refundMapper.selectOne(new LambdaQueryWrapper<TrRefundApply>()
+                    .eq(TrRefundApply::getOrderId, order.getId())
+                    .eq(TrRefundApply::getStatus, 0)
+                    .orderByDesc(TrRefundApply::getCreateTime).last("limit 1"));
+            if (existingPending != null) return refundView(existingPending);
+            throw new ServiceException("该订单退款申请正在处理中或状态已变更");
         }
+
+        BigDecimal paidCap = order.getPaidAmount() != null ? order.getPaidAmount() : BigDecimal.ZERO;
+        BigDecimal itemPayable = item.getPayableAmount() != null ? item.getPayableAmount() : BigDecimal.ZERO;
+        BigDecimal safeRefundAmount = itemPayable.min(paidCap).max(BigDecimal.ZERO);
 
         TrRefundApply value = new TrRefundApply();
         value.setId(newId());
-        value.setRefundNo("REF" + System.currentTimeMillis());
+        value.setRefundNo("REF" + com.baomidou.mybatisplus.core.toolkit.IdWorker.getIdStr());
         value.setOrderId(order.getId());
-        value.setUserId(currentUserId());
-        value.setRefundAmount(item.getPayableAmount());
+        value.setUserId(currentUid);
+        value.setRefundAmount(safeRefundAmount);
         value.setReason(defaultText(body == null ? null : body.get("refundReason"),
                 defaultText(body == null ? null : body.get("questionDesc"), "用户申请退款")));
         value.setStatus(0);
@@ -285,11 +354,7 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         value.setDelFlag(0);
         refundMapper.insert(value);
 
-        // 同步更新订单状态为 2 (申请退款中)
-        order.setOrderStatus(2);
-        order.setUpdateTime(LocalDateTime.now());
-        orderMapper.updateById(order);
-
+        runAfterCommit(() -> invalidateTradeCaches(currentUid));
         return refundView(value);
     }
 
@@ -357,42 +422,73 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         if (id == null) id = longValue(body == null ? null : body.get("refundId"));
         TrRefundApply value = refundMapper.selectById(id);
         require(value != null, "退款记录不存在");
+        require(Integer.valueOf(0).equals(value.getStatus()), "该退款申请已审批，请勿重复操作");
+
         Object decision = body == null ? null : body.get("status");
         if (decision == null && body != null) decision = body.get("approval");
-        boolean approved = !("reject".equalsIgnoreCase(String.valueOf(decision))
-                || "rejected".equalsIgnoreCase(String.valueOf(decision)) || "2".equals(String.valueOf(decision)));
-        value.setStatus(approved ? 1 : 2);
-        value.setAuditUserId(currentUserId());
-        value.setAuditRemark(defaultText(body == null ? null : body.get("reason"),
-                defaultText(body == null ? null : body.get("approvalOpinion"), value.getAuditRemark())));
-        value.setAuditTime(LocalDateTime.now());
-        if (approved) value.setRefundedTime(LocalDateTime.now());
-        value.setUpdateTime(LocalDateTime.now());
-        refundMapper.updateById(value);
-        if (approved) {
-            TrOrder order = orderMapper.selectById(value.getOrderId());
-            if (order != null) {
-                order.setOrderStatus(3);
-                order.setPaymentStatus(3);
-                order.setRefundTime(LocalDateTime.now());
-                order.setRefundReason(value.getReason());
-                order.setUpdateTime(LocalDateTime.now());
-                orderMapper.updateById(order);
-                couponService.restoreUserCoupon(order.getCouponId());
-
-                // 发送退款成功逆向履约消息至 RocketMQ
-                sendOrderRefundedMessage(order, value.getRefundAmount());
-
-                orderService.revokePurchasedCourses(order);
-            }
+        String decisionStr = decision == null ? "" : String.valueOf(decision).trim().toLowerCase();
+        boolean approved;
+        if ("approve".equals(decisionStr) || "approved".equals(decisionStr) || "1".equals(decisionStr) || "pass".equals(decisionStr)) {
+            approved = true;
+        } else if ("reject".equals(decisionStr) || "rejected".equals(decisionStr) || "2".equals(decisionStr)) {
+            approved = false;
         } else {
-            // 退款申请驳回：恢复订单状态为已支付状态 (1)
-            TrOrder order = orderMapper.selectById(value.getOrderId());
-            if (order != null && Integer.valueOf(2).equals(order.getOrderStatus())) {
-                order.setOrderStatus(1);
-                order.setUpdateTime(LocalDateTime.now());
-                orderMapper.updateById(order);
-            }
+            throw new ServiceException("非法的审批决定参数，请明确传入 approve 或 reject");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        String remark = defaultText(body == null ? null : body.get("reason"),
+                defaultText(body == null ? null : body.get("approvalOpinion"), value.getAuditRemark()));
+        int targetStatus = approved ? 1 : 2;
+        int casRefund = refundMapper.update(null, new LambdaUpdateWrapper<TrRefundApply>()
+                .set(TrRefundApply::getStatus, targetStatus)
+                .set(TrRefundApply::getAuditUserId, requireCurrentUserId())
+                .set(TrRefundApply::getAuditRemark, remark)
+                .set(TrRefundApply::getAuditTime, now)
+                .set(approved, TrRefundApply::getRefundedTime, now)
+                .set(TrRefundApply::getUpdateTime, now)
+                .setSql("version = version + 1")
+                .eq(TrRefundApply::getId, value.getId())
+                .eq(TrRefundApply::getStatus, 0));
+        if (casRefund != 1) {
+            throw new ServiceException("退款申请已被其他管理员处理，请刷新重试");
+        }
+        value.setStatus(targetStatus);
+        value.setAuditRemark(remark);
+        value.setAuditTime(now);
+
+        TrOrder order = orderMapper.selectById(value.getOrderId());
+        if (approved && order != null) {
+            orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
+                    .set(TrOrder::getOrderStatus, 3)
+                    .set(TrOrder::getPaymentStatus, 3)
+                    .set(TrOrder::getRefundTime, now)
+                    .set(TrOrder::getRefundReason, value.getReason())
+                    .set(TrOrder::getUpdateTime, now)
+                    .setSql("version = version + 1")
+                    .eq(TrOrder::getId, order.getId()));
+            // 严格按 used_order_id 归还真实用户券
+            couponService.restoreUserCoupon(order.getId());
+            order.setOrderStatus(3);
+            order.setPaymentStatus(3);
+            order.setRefundTime(now);
+
+            final TrOrder refundedOrder = order;
+            final BigDecimal amt = value.getRefundAmount();
+            runAfterCommit(() -> {
+                invalidateTradeCaches(refundedOrder.getUserId());
+                sendOrderRefundedMessage(refundedOrder, amt);
+                orderService.revokePurchasedCourses(refundedOrder);
+            });
+        } else if (!approved && order != null && Integer.valueOf(2).equals(order.getOrderStatus())) {
+            orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
+                    .set(TrOrder::getOrderStatus, 1)
+                    .set(TrOrder::getUpdateTime, now)
+                    .setSql("version = version + 1")
+                    .eq(TrOrder::getId, order.getId())
+                    .eq(TrOrder::getOrderStatus, 2));
+            final Long ownerId = order.getUserId();
+            runAfterCommit(() -> invalidateTradeCaches(ownerId));
         }
         return legacyRefundView(value);
     }

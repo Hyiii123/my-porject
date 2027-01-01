@@ -384,7 +384,8 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         itemMapper.delete(new LambdaQueryWrapper<InterviewBibleItem>().eq(InterviewBibleItem::getRecordId, record.getId()));
         recordMapper.deleteById(record.getId());
         if (StringUtils.hasText(record.getAudioFileName())) {
-            safeDelete(resolveAudioFile(record.getAudioFileName()));
+            Path target = resolveAudioFile(record.getAudioFileName());
+            runAfterCommit(() -> safeDelete(target));
         }
     }
 
@@ -492,7 +493,8 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         recordMapper.updateById(record);
 
         if (StringUtils.hasText(oldFile) && !oldFile.equals(stored.storedFileName())) {
-            safeDelete(resolveAudioFile(oldFile));
+            Path target = resolveAudioFile(oldFile);
+            runAfterCommit(() -> safeDelete(target));
         }
         return hydrateDetail(record);
     }
@@ -512,7 +514,22 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
                 .set(InterviewBibleRecord::getAudioUploadedAt, null)
                 .set(InterviewBibleRecord::getUpdateTime, LocalDateTime.now()));
         if (StringUtils.hasText(oldFile)) {
-            safeDelete(resolveAudioFile(oldFile));
+            Path target = resolveAudioFile(oldFile);
+            runAfterCommit(() -> safeDelete(target));
+        }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    });
+        } else {
+            action.run();
         }
     }
 
@@ -549,6 +566,7 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         if (!hasAudio && !hasTranscriptFile && !hasText) {
             throw new ServiceException("请至少上传一段面试录音文件，或提供转写文本/字幕文件");
         }
+        aiHelper.checkAndConsumeQuota(userId, "ai_chat");
 
         // 1. 解析文本来源（字幕文件优先 -> 手填/语音听写文本 -> 尝试服务端 Whisper API）
         String resolvedTranscript = "";
@@ -746,6 +764,7 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
         if (items == null || items.isEmpty()) {
             throw new ServiceException("请先添加至少一道面试题目及回答，再点击 AI 分析");
         }
+        aiHelper.checkAndConsumeQuota(record.getUserId(), "ai_chat");
 
         CustomerAiConfig cfg = buildLongTimeoutConfig(38_000);
         String modelUsed = "rule-fallback";
@@ -843,6 +862,7 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
     public Map<String, Object> analyzeSingleItem(Long itemId) {
         InterviewBibleItem item = requireOwnedItem(itemId);
         InterviewBibleRecord record = requireOwnedRecord(item.getRecordId());
+        aiHelper.checkAndConsumeQuota(record.getUserId(), "ai_chat");
 
         CustomerAiConfig cfg = buildLongTimeoutConfig(30_000);
         String modelUsed = "rule-fallback";
@@ -1073,11 +1093,11 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
             if (!StringUtils.hasText(secret)) {
                 return new SttAttemptResult("unavailable", null, "未配置转写密钥；录音已永久绑定，可配合字幕/逐字稿导入题目");
             }
-            byte[] bytes = Files.readAllBytes(audioPath);
+            // 流式 FileSystemResource 上传，严禁 Files.readAllBytes 把 25MB 音频整块读进 256MB JVM 堆
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("model", StringUtils.hasText(sttModel) ? sttModel.trim() : "whisper-1");
             body.add("language", "zh");
-            body.add("file", new ByteArrayResource(bytes) {
+            body.add("file", new org.springframework.core.io.FileSystemResource(audioPath) {
                 @Override
                 public String getFilename() {
                     return StringUtils.hasText(originalName) ? originalName : "audio.webm";
@@ -1259,19 +1279,25 @@ public class InterviewBibleServiceImpl implements IInterviewBibleService {
 
     private String normalizeAudioMime(String rawContentType, String origName) {
         String ct = rawContentType == null ? "" : rawContentType.toLowerCase(Locale.ROOT).split(";")[0].trim();
-        if (ct.startsWith("audio/") || ct.equals("video/webm") || ct.equals("video/mp4")) {
-            if (ct.equals("video/webm")) return "audio/webm";
-            if (ct.equals("video/mp4")) return "audio/mp4";
-            return ct;
-        }
-        String lower = origName.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".ogg")) return "audio/ogg";
-        if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) return "audio/mp4";
-        if (lower.endsWith(".mp3")) return "audio/mpeg";
-        if (lower.endsWith(".wav")) return "audio/wav";
-        if (lower.endsWith(".aac")) return "audio/aac";
-        if (lower.endsWith(".webm")) return "audio/webm";
-        throw new ServiceException("不支持的录音格式，仅允许 mp3 / m4a / wav / webm / ogg / aac / mp4 音频");
+        // 严格精确 MIME 白名单（严禁畸形 "audio/" 落库致后续回放 MediaType.parseMediaType 永久 500）
+        return switch (ct) {
+            case "audio/webm", "video/webm" -> "audio/webm";
+            case "audio/mp4", "video/mp4", "audio/x-m4a", "audio/m4a" -> "audio/mp4";
+            case "audio/mpeg", "audio/mp3" -> "audio/mpeg";
+            case "audio/wav", "audio/x-wav", "audio/wave" -> "audio/wav";
+            case "audio/ogg" -> "audio/ogg";
+            case "audio/aac" -> "audio/aac";
+            default -> {
+                String lower = origName.toLowerCase(Locale.ROOT);
+                if (lower.endsWith(".ogg")) yield "audio/ogg";
+                if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) yield "audio/mp4";
+                if (lower.endsWith(".mp3")) yield "audio/mpeg";
+                if (lower.endsWith(".wav")) yield "audio/wav";
+                if (lower.endsWith(".aac")) yield "audio/aac";
+                if (lower.endsWith(".webm")) yield "audio/webm";
+                throw new ServiceException("不支持的录音格式，仅允许 mp3 / m4a / wav / webm / ogg / aac / mp4 音频");
+            }
+        };
     }
 
     private String resolveSafeAudioExt(String origName, String mimeType) {

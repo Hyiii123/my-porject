@@ -71,6 +71,9 @@ public class LegacyZhiwenUserController extends BaseController {
     @Autowired(required = false)
     private com.zhiwen.common.redis.service.RedisService redisService;
 
+    @Autowired
+    private com.zhiwen.common.security.service.TokenService tokenService;
+
     @RequiresLogin
     @GetMapping("/users/me")
     public AjaxResult currentUser() {
@@ -119,10 +122,14 @@ public class LegacyZhiwenUserController extends BaseController {
     }
 
     private TableDataInfo loadPagedUsers(SysUser query, String cachePrefix, int pageNum, int pageSize) {
+        Long callerId = SecurityUtils.getUserId();
+        boolean isAdminCaller = SecurityUtils.isAdmin(callerId);
+        int safePageNum = Math.max(1, pageNum);
+        int safePageSize = Math.min(Math.max(1, pageSize), 100);
         String cacheKey = null;
-        if (redisService != null && !StringUtils.isNotEmpty(query.getUserName())
+        if (isAdminCaller && redisService != null && !StringUtils.isNotEmpty(query.getUserName())
                 && !StringUtils.isNotEmpty(query.getNickName()) && !StringUtils.isNotEmpty(query.getPhonenumber())) {
-            cacheKey = cachePrefix + ":" + query.getStatus() + ":" + pageNum + ":" + pageSize;
+            cacheKey = cachePrefix + ":admin:" + query.getStatus() + ":" + safePageNum + ":" + safePageSize;
             TableDataInfo l1Hit = userPageLocalCache.getIfPresent(cacheKey);
             if (l1Hit != null) {
                 return l1Hit;
@@ -136,7 +143,7 @@ public class LegacyZhiwenUserController extends BaseController {
             } catch (Exception ignored) {
             }
         }
-        com.github.pagehelper.PageHelper.startPage(pageNum, Math.min(pageSize, 100));
+        com.github.pagehelper.PageHelper.startPage(safePageNum, safePageSize);
         TableDataInfo result = table(userService.selectUserList(query));
         if (cacheKey != null && result.getRows() != null && !result.getRows().isEmpty()) {
             userPageLocalCache.put(cacheKey, result);
@@ -159,11 +166,21 @@ public class LegacyZhiwenUserController extends BaseController {
             }
         }
         userPageLocalCache.invalidateAll();
+        if (redisService != null) {
+            try {
+                java.util.Collection<String> pageKeys = redisService.scanKeys("sys:user:*:page:*", 200);
+                if (pageKeys != null && !pageKeys.isEmpty()) {
+                    redisService.deleteObject(pageKeys);
+                }
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     @RequiresPermissions("system:user:query")
     @GetMapping("/users/{userId}")
     public AjaxResult user(@PathVariable Long userId) {
+        userService.checkUserDataScope(userId);
         SysUser value = userService.selectUserById(userId);
         return value == null ? error("用户不存在") : success(toView(value));
     }
@@ -172,6 +189,12 @@ public class LegacyZhiwenUserController extends BaseController {
     @PostMapping("/users")
     public AjaxResult add(@RequestBody Map<String, Object> body) {
         SysUser user = fromBody(body);
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId())) {
+            user.setRoleIds(stripAdminRole(user.getRoleIds()));
+            if ("00".equals(user.getUserType())) {
+                return error("无权创建系统管理员类型用户");
+            }
+        }
         if (user.getPassword() == null || user.getPassword().isBlank()) {
             user.setPassword("123456");
         }
@@ -199,11 +222,19 @@ public class LegacyZhiwenUserController extends BaseController {
         if (user.getUserId() == null) {
             return error("用户编号不能为空");
         }
+        userService.checkUserAllowed(user);
+        userService.checkUserDataScope(user.getUserId());
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId()) && hasRoleAssignment(body)) {
+            user.setRoleIds(stripAdminRole(user.getRoleIds()));
+        }
+        // 禁止经编辑接口直接覆盖原始明文密码
+        user.setPassword(null);
         SysUser existing = userService.selectUserById(user.getUserId());
         if (existing != null && user.getUserType() == null) user.setUserType(existing.getUserType());
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId()) && "00".equals(user.getUserType())) {
+            user.setUserType(existing != null ? existing.getUserType() : "01");
+        }
         user.setUpdateBy(SecurityUtils.getUsername());
-        // /us/users 是旧业务端的兼容接口。只有请求明确携带 roleIds/roleId 时才走
-        // 若依的完整 updateUser 流程，避免学员、教师资料编辑时意外清空已有角色。
         int rows = hasRoleAssignment(body)
                 ? userService.updateUser(user)
                 : userService.updateUserProfile(user);
@@ -212,6 +243,11 @@ public class LegacyZhiwenUserController extends BaseController {
             syncTeacherProfile(user, body);
         }
         return toAjax(rows);
+    }
+
+    private Long[] stripAdminRole(Long[] roleIds) {
+        if (roleIds == null) return null;
+        return Arrays.stream(roleIds).filter(id -> id != null && !Long.valueOf(1L).equals(id)).toArray(Long[]::new);
     }
 
     @RequiresPermissions("system:user:remove")
@@ -224,6 +260,12 @@ public class LegacyZhiwenUserController extends BaseController {
         if (ids.length == 0 || Arrays.asList(ids).contains(SecurityUtils.getUserId())) {
             return error("用户编号无效或不能删除当前用户");
         }
+        for (Long id : ids) {
+            SysUser check = new SysUser();
+            check.setUserId(id);
+            userService.checkUserAllowed(check);
+            userService.checkUserDataScope(id);
+        }
         List<Long> teacherIds = Arrays.stream(ids)
                 .map(userService::selectUserById)
                 .filter(user -> user != null && "02".equals(user.getUserType()))
@@ -232,6 +274,7 @@ public class LegacyZhiwenUserController extends BaseController {
         int rows = userService.deleteUserByIds(ids);
         if (rows > 0) {
             invalidateUserCaches(ids);
+            Arrays.stream(ids).forEach(tokenService::revokeAllUserTokens);
             teacherIds.forEach(this::deleteTeacherProfile);
         }
         return toAjax(rows);
@@ -240,11 +283,19 @@ public class LegacyZhiwenUserController extends BaseController {
     @RequiresPermissions("system:user:edit")
     @PutMapping("/users/{userId}/password/default")
     public AjaxResult resetDefaultPassword(@PathVariable Long userId) {
+        SysUser check = new SysUser();
+        check.setUserId(userId);
+        userService.checkUserAllowed(check);
+        userService.checkUserDataScope(userId);
         SysUser user = userService.selectUserById(userId);
         if (user == null) {
             return error("用户不存在");
         }
-        return toAjax(userService.resetUserPwd(user.getUserName(), SecurityUtils.encryptPassword("123456")));
+        int rows = userService.resetUserPwd(user.getUserName(), SecurityUtils.encryptPassword("123456"));
+        if (rows > 0) {
+            tokenService.revokeAllUserTokens(userId);
+        }
+        return toAjax(rows);
     }
 
     @RequiresPermissions("system:user:edit")
@@ -252,6 +303,8 @@ public class LegacyZhiwenUserController extends BaseController {
     public AjaxResult updateStatus(@PathVariable Long userId, @PathVariable String status) {
         SysUser user = new SysUser();
         user.setUserId(userId);
+        userService.checkUserAllowed(user);
+        userService.checkUserDataScope(userId);
         // 智问旧接口 1 表示启用、0 表示禁用；若依正好相反。
         user.setStatus("1".equals(status) ? "0" : "1");
         SysUser existing = userService.selectUserById(userId);
@@ -259,6 +312,9 @@ public class LegacyZhiwenUserController extends BaseController {
         int rows = userService.updateUserStatus(user);
         if (rows > 0) {
             invalidateUserCaches(userId);
+            if ("1".equals(user.getStatus())) {
+                tokenService.revokeAllUserTokens(userId);
+            }
             syncTeacherProfile(user, Map.of());
         }
         return toAjax(rows);
@@ -267,9 +323,17 @@ public class LegacyZhiwenUserController extends BaseController {
     @RequiresLogin
     @PutMapping("/students")
     public AjaxResult updateStudent(@RequestBody Map<String, Object> body) {
-        SysUser user = fromBody(body);
+        // 严禁 Mass Assignment：仅白名单拷贝学员个人资料字段，绝不允许修改 userName/userType/password/status/roleIds
+        Map<String, Object> source = body == null ? Map.of() : body;
+        SysUser user = new SysUser();
         user.setUserId(SecurityUtils.getUserId());
         user.setUpdateBy(SecurityUtils.getUsername());
+        user.setNickName(text(source, "nickName", text(source, "nickname", text(source, "name", null))));
+        user.setAvatar(text(source, "avatar", text(source, "icon", null)));
+        user.setPhonenumber(text(source, "phonenumber", text(source, "phone", text(source, "cellPhone", null))));
+        user.setEmail(text(source, "email", null));
+        user.setSex(text(source, "sex", valueString(source.get("gender"))));
+        user.setRemark(text(source, "remark", null));
         if (StringUtils.isNotEmpty(user.getPhonenumber()) && !userService.checkPhoneUnique(user)) {
             return error("修改个人信息失败，手机号码已存在");
         }
@@ -286,12 +350,17 @@ public class LegacyZhiwenUserController extends BaseController {
     @RequiresLogin
     @PutMapping("/students/password")
     public AjaxResult updatePassword(@RequestBody Map<String, Object> body) {
-        Long targetUserId = longValue(body.get("userId"), longValue(body.get("id"), null));
+        Map<String, Object> source = body == null ? Map.of() : body;
+        Long targetUserId = longValue(source.get("userId"), longValue(source.get("id"), null));
         Long currentUserId = SecurityUtils.getUserId();
         if (targetUserId != null && !Objects.equals(targetUserId, currentUserId)) {
             if (!SecurityUtils.isAdmin(currentUserId) && !AuthUtil.hasPermi("system:user:edit")) {
                 return error("无权修改其他用户的密码");
             }
+            SysUser check = new SysUser();
+            check.setUserId(targetUserId);
+            userService.checkUserAllowed(check);
+            userService.checkUserDataScope(targetUserId);
         } else {
             targetUserId = currentUserId;
         }
@@ -299,20 +368,25 @@ public class LegacyZhiwenUserController extends BaseController {
         if (user == null) {
             return error("目标用户不存在");
         }
-        String oldPassword = text(body, "oldPassword", null);
-        if (Objects.equals(targetUserId, currentUserId) && StringUtils.isNotEmpty(oldPassword)) {
-            if (!SecurityUtils.matchesPassword(oldPassword, user.getPassword())) {
-                return error("修改密码失败，旧密码错误");
+        String oldPassword = text(source, "oldPassword", null);
+        // 修改本人密码时无条件强制校验旧密码非空且匹配
+        if (Objects.equals(targetUserId, currentUserId)) {
+            if (StringUtils.isEmpty(oldPassword) || !SecurityUtils.matchesPassword(oldPassword, user.getPassword())) {
+                return error("修改密码失败，旧密码错误或未填写");
             }
         }
-        String password = text(body, "newPassword", text(body, "password", null));
+        String password = text(source, "newPassword", text(source, "password", null));
         if (password == null || password.length() < 6) {
             return error("新密码长度不能少于6位");
         }
         if (SecurityUtils.matchesPassword(password, user.getPassword())) {
             return error("新密码不能与旧密码相同");
         }
-        return toAjax(userService.resetUserPwd(user.getUserName(), SecurityUtils.encryptPassword(password)));
+        int rows = userService.resetUserPwd(user.getUserName(), SecurityUtils.encryptPassword(password));
+        if (rows > 0) {
+            tokenService.revokeAllUserTokens(targetUserId);
+        }
+        return toAjax(rows);
     }
 
     @RequiresLogin
@@ -345,6 +419,7 @@ public class LegacyZhiwenUserController extends BaseController {
                 deleteTeacherProfile(currentUserId);
             }
             try {
+                tokenService.revokeAllUserTokens(currentUserId);
                 String token = SecurityUtils.getToken();
                 if (StringUtils.isNotEmpty(token)) {
                     AuthUtil.logoutByToken(token);

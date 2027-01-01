@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import logging
+import os
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -109,6 +111,20 @@ class DragRecommendHandler(BaseHTTPRequestHandler):
             raise ValueError("Payload exceeds 1MB limit")
         return self.rfile.read(content_length)
 
+    def setup(self):
+        super().setup()
+        # Prevent Slowloris thread exhaustion
+        self.connection.settimeout(15.0)
+
+    def _is_internal_authorized(self) -> bool:
+        expected = os.environ.get("ZW_INTERNAL_API_TOKEN", "").strip()
+        if not expected:
+            # Allow loopback only when no explicit shared token is configured
+            client_ip = (self.client_address[0] if self.client_address else "")
+            return client_ip in ("127.0.0.1", "::1")
+        actual = (self.headers.get("X-Internal-Token") or "").strip()
+        return hmac.compare_digest(actual, expected)
+
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
         if path in {
@@ -147,6 +163,9 @@ class DragRecommendHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/recommend/catalog/sync":
+                if not self._is_internal_authorized():
+                    self._send_json(HTTPStatus.FORBIDDEN, {"code": 403, "msg": "Forbidden: internal token required"})
+                    return
                 holder = DragModelHolder.get_instance()
                 sync_res = holder.sync_course(payload if isinstance(payload, dict) else {})
                 self._send_json(HTTPStatus.OK, {"code": 200, "data": sync_res})

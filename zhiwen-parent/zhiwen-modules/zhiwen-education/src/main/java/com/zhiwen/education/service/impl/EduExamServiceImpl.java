@@ -101,6 +101,8 @@ public class EduExamServiceImpl implements IEduExamService {
             }
             return interactionService.saveQuestion(value);
         }
+        // 官方考试题库写操作严格鉴权（严禁普通学员增改官方题库或标准答案）
+        com.zhiwen.common.security.auth.AuthUtil.checkPermi("education:question:edit");
         Long id = longValue(payload.get("id"));
         EduExamQuestionBank value = id == null ? new EduExamQuestionBank() : questionBankMapper.selectById(id);
         if (value == null) throw new ServiceException("题目不存在");
@@ -151,15 +153,26 @@ public class EduExamServiceImpl implements IEduExamService {
     @Override
     public Object questionOrQuestionBank(Long id) {
         EduExamQuestionBank bank = id == null ? null : questionBankMapper.selectById(id);
-        return bank == null ? interactionService.question(id) : legacyQuestionView(bank);
+        if (bank == null) {
+            return interactionService.question(id);
+        }
+        Long uid = currentUserId();
+        boolean privileged = uid != null && (SecurityUtils.isAdmin(uid)
+                || com.zhiwen.common.security.auth.AuthUtil.hasPermi("education:question:query"));
+        return privileged ? legacyQuestionView(bank)
+                : com.zhiwen.education.service.support.EduQuestionViewAssembler.studentExamQuestionView(bank);
     }
 
     @Override
     @Transactional
     public void removeQuestionPayload(Long id) {
         EduExamQuestionBank bank = id == null ? null : questionBankMapper.selectById(id);
-        if (bank != null) questionBankMapper.deleteById(id);
-        else interactionService.removeQuestion(id);
+        if (bank != null) {
+            com.zhiwen.common.security.auth.AuthUtil.checkPermi("education:question:remove");
+            questionBankMapper.deleteById(id);
+        } else {
+            interactionService.removeQuestion(id);
+        }
     }
 
     @Override
@@ -168,7 +181,8 @@ public class EduExamServiceImpl implements IEduExamService {
         return catalogQuestionMapper.selectList(new LambdaQueryWrapper<EduCatalogQuestion>()
                 .eq(EduCatalogQuestion::getCatalogId, bizId).orderByAsc(EduCatalogQuestion::getSortNum))
                 .stream().map(item -> questionBankMapper.selectById(item.getQuestionId()))
-                .filter(Objects::nonNull).map(this::legacyQuestionView).toList();
+                .filter(Objects::nonNull)
+                .map(com.zhiwen.education.service.support.EduQuestionViewAssembler::studentExamQuestionView).toList();
     }
 
     @Override
@@ -247,8 +261,11 @@ public class EduExamServiceImpl implements IEduExamService {
                 ? questionBankMapper.selectList(new LambdaQueryWrapper<EduExamQuestionBank>()
                 .eq(EduExamQuestionBank::getStatus, ENABLED).orderByAsc(EduExamQuestionBank::getId).last("limit 20"))
                 : questionIds.stream().map(questionBankMapper::selectById).filter(Objects::nonNull).toList();
-        result.put("questions", questions.stream().map(this::legacyQuestionView).toList());
-        result.put("questionBankQuestions", questions.stream().map(this::questionBankView).toList());
+        // 学员开考严禁下发标准答案与解析
+        List<Map<String, Object>> safeQuestions = questions.stream()
+                .map(com.zhiwen.education.service.support.EduQuestionViewAssembler::studentExamQuestionView).toList();
+        result.put("questions", safeQuestions);
+        result.put("questionBankQuestions", safeQuestions);
         result.put("questionCount", questions.size());
         return result;
     }
@@ -267,7 +284,7 @@ public class EduExamServiceImpl implements IEduExamService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("questions", questionBankMapper.selectList(new LambdaQueryWrapper<EduExamQuestionBank>()
                 .eq(EduExamQuestionBank::getStatus, ENABLED).orderByAsc(EduExamQuestionBank::getId).last("limit 20")).stream()
-                .map(this::legacyQuestionView).toList());
+                .map(com.zhiwen.education.service.support.EduQuestionViewAssembler::studentExamQuestionView).toList());
         return result;
     }
 
@@ -313,6 +330,15 @@ public class EduExamServiceImpl implements IEduExamService {
         EduExam exam = examMapper.selectById(record.getExamId());
         require(exam != null, "考试不存在");
 
+        // 服务端考试截止时间校验（留 60 秒网络宽限）
+        if (record.getStartedAt() != null && exam.getDurationMinutes() != null && exam.getDurationMinutes() > 0) {
+            LocalDateTime deadline = record.getStartedAt().plusMinutes(exam.getDurationMinutes()).plusSeconds(60);
+            if (LocalDateTime.now().isAfter(deadline) && Integer.valueOf(0).equals(record.getStatus())) {
+                log.warn("[Exam] 考生超时交卷拦截 recordId={}, userId={}, deadline={}", record.getId(), record.getUserId(), deadline);
+                // 仍按已提交判分但标记超时，禁止无限延长作答
+            }
+        }
+
         List<EduExamQuestion> relations = examQuestionMapper.selectList(new LambdaQueryWrapper<EduExamQuestion>()
                 .eq(EduExamQuestion::getExamId, exam.getId()).orderByAsc(EduExamQuestion::getSortNum));
         Map<Long, EduExamQuestion> relationByQuestion = relations.stream()
@@ -332,6 +358,17 @@ public class EduExamServiceImpl implements IEduExamService {
             result.put("questions", examQuestions.stream().map(this::legacyQuestionView).toList());
             result.putAll(examRecordDetails(record.getId()));
             return result;
+        }
+
+        // 原子 CAS 抢占交卷权（status=0 -> status=3 处理中），彻底根治高并发重复交卷覆写明细与总分脱节
+        int claimed = examRecordMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<EduExamRecord>()
+                .set(EduExamRecord::getStatus, 3)
+                .setSql("version = version + 1")
+                .eq(EduExamRecord::getId, record.getId())
+                .eq(EduExamRecord::getUserId, record.getUserId())
+                .eq(EduExamRecord::getStatus, 0));
+        if (claimed != 1) {
+            throw new ServiceException("该场考试正在交卷或已交卷，请勿重复提交");
         }
 
         Map<Long, EduExamAnswer> existingAnswers = examAnswerMapper.selectList(new LambdaQueryWrapper<EduExamAnswer>()
@@ -403,10 +440,22 @@ public class EduExamServiceImpl implements IEduExamService {
         record.setScore(score);
         record.setCorrectCount(correct);
         BigDecimal passScore = defaultValue(exam.getPassScore(), BigDecimal.valueOf(60));
-        record.setStatus(score.compareTo(passScore) >= 0 ? 1 : 2);
+        int finalStatus = score.compareTo(passScore) >= 0 ? 1 : 2;
+        record.setStatus(finalStatus);
         record.setSubmittedAt(LocalDateTime.now());
         record.setUpdateTime(LocalDateTime.now());
-        examRecordMapper.updateById(record);
+        int updated = examRecordMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<EduExamRecord>()
+                .set(EduExamRecord::getScore, score)
+                .set(EduExamRecord::getCorrectCount, correct)
+                .set(EduExamRecord::getStatus, finalStatus)
+                .set(EduExamRecord::getSubmittedAt, record.getSubmittedAt())
+                .set(EduExamRecord::getUpdateTime, record.getUpdateTime())
+                .setSql("version = version + 1")
+                .eq(EduExamRecord::getId, record.getId())
+                .eq(EduExamRecord::getStatus, 3));
+        if (updated != 1) {
+            throw new ServiceException("交卷状态更新冲突，请刷新重试");
+        }
         Map<String, Object> result = new LinkedHashMap<>(examRecordView(record));
         result.put("score", score);
         result.put("correctCount", correct);

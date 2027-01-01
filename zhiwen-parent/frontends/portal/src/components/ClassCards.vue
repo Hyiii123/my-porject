@@ -8,7 +8,7 @@
       <span v-if="data.categoryName" class="category-badge">{{ data.categoryName }}</span>
     </div>
     <div class="card-content">
-      <div class="title" :title="data.title || data.courseName || data.name" v-html="data.title || data.courseName || data.name"></div>
+      <div class="title" :title="data.title || data.courseName || data.name">{{ data.title || data.courseName || data.name }}</div>
 
       <div class="meta-info">
         <span class="teacher" v-if="data.teacherName || data.teacher">讲师：{{ data.teacherName || data.teacher }}</span>

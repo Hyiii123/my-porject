@@ -33,6 +33,16 @@ public class CacheConstants
     public final static String LOGIN_TOKEN_KEY = "login_tokens:";
 
     /**
+     * 用户活跃令牌索引集合前缀（user_tokens:{userId} -> Set<tokenKey>），用于封号/改密实时全端踢下线
+     */
+    public static final String USER_TOKENS_KEY = "user_tokens:";
+
+    /**
+     * 跨节点令牌即时驱逐 Redis Pub/Sub 频道
+     */
+    public static final String TOKEN_EVICT_CHANNEL = "auth:token:evict";
+
+    /**
      * 验证码 redis key
      */
     public static final String CAPTCHA_CODE_KEY = "captcha_codes:";

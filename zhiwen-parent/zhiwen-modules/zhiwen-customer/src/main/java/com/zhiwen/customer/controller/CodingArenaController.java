@@ -84,7 +84,18 @@ public class CodingArenaController extends BaseController {
         }
         Map<String, Object> r = new LinkedHashMap<>(rows.get(0));
         r.put("starterCode", parseJson(r.remove("starterCodeJson")));
-        r.put("testCases", parseJson(r.remove("testCasesJson")));
+        Object parsedCases = parseJson(r.remove("testCasesJson"));
+        // 剥离隐藏测试用例，仅向客户端返回公开示例用例
+        if (parsedCases instanceof List<?> list) {
+            List<Object> visibleCases = new ArrayList<>();
+            for (Object tc : list) {
+                if (tc instanceof Map<?, ?> m && Boolean.TRUE.equals(m.get("hidden"))) continue;
+                visibleCases.add(tc);
+            }
+            r.put("testCases", visibleCases);
+        } else {
+            r.put("testCases", parsedCases);
+        }
         return success(r);
     }
 
@@ -99,7 +110,10 @@ public class CodingArenaController extends BaseController {
         if (body == null || body.get("problemId") == null) {
             throw new ServiceException("题目ID不能为空");
         }
-        Long problemId = Long.valueOf(String.valueOf(body.get("problemId")));
+        Long problemId = com.zhiwen.common.core.utils.ParamUtils.longValue(body.get("problemId"));
+        if (problemId == null) {
+            throw new ServiceException("题目ID格式不正确");
+        }
         String language = body.get("language") != null ? String.valueOf(body.get("language")).trim().toLowerCase() : "javascript";
         String code = body.get("code") != null ? String.valueOf(body.get("code")) : "";
         if (!StringUtils.hasText(code)) {
@@ -138,11 +152,13 @@ public class CodingArenaController extends BaseController {
             String aiReply = aiHelper.callAi(sysPrompt, userPrompt);
             if (StringUtils.hasText(aiReply)) {
                 feedback = aiReply;
-                String upper = aiReply.toUpperCase();
-                if (upper.contains("VERDICT: ACCEPTED")) {
+                // 仅匹配响应最后一行明确标注的 VERDICT，防止用户在代码注释中注入伪造 "VERDICT: ACCEPTED"
+                String[] lines = aiReply.trim().split("\\r?\\n");
+                String lastLine = lines.length > 0 ? lines[lines.length - 1].trim().toUpperCase() : "";
+                if (lastLine.matches("^VERDICT:\\s*ACCEPTED\\b.*")) {
                     verdict = "accepted";
                     passed = 1;
-                } else if (upper.contains("VERDICT: WRONG_ANSWER")) {
+                } else if (lastLine.matches("^VERDICT:\\s*WRONG_ANSWER\\b.*")) {
                     verdict = "wrong_answer";
                     passed = 0;
                 } else {

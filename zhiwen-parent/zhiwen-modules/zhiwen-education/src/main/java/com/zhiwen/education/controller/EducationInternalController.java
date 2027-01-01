@@ -1,5 +1,6 @@
 package com.zhiwen.education.controller;
 
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.zhiwen.common.core.web.controller.BaseController;
 import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.common.security.annotation.InnerAuth;
@@ -7,6 +8,8 @@ import com.zhiwen.education.service.IEduCourseService;
 import com.zhiwen.education.service.IEduLearningService;
 import com.zhiwen.education.service.IEduRecommendService;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +27,9 @@ public class EducationInternalController extends BaseController {
     private final IEduCourseService courseService;
     private final IEduRecommendService recommendService;
     private final IEduLearningService learningService;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
 
     public EducationInternalController(IEduCourseService courseService,
                                        IEduRecommendService recommendService,
@@ -85,5 +91,34 @@ public class EducationInternalController extends BaseController {
             return success(learningService.revokeCourseForUser(userId, courseId));
         }
         return success(learningService.revokeCourse(courseId));
+    }
+
+    /** 供 Zhiwen-MQ 调用：幂等发放完课奖励学分（防重复发分） */
+    @InnerAuth
+    @PostMapping("/courses/{courseId}/complete-reward")
+    public AjaxResult grantCourseCompleteReward(
+            @PathVariable Long courseId,
+            @RequestParam("userId") Long userId,
+            @RequestParam(value = "points", defaultValue = "50") int points) {
+        if (jdbcTemplate == null || userId == null || courseId == null) {
+            return AjaxResult.success("skipped");
+        }
+        String bizId = String.valueOf(courseId);
+        Integer existing = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM edu_points_ledger WHERE user_id = ? AND source_type = 'course_complete' AND biz_id = ?",
+                Integer.class, userId, bizId);
+        if (existing != null && existing > 0) {
+            return AjaxResult.success("already_granted");
+        }
+        Integer bal = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(balance_after, 0) FROM edu_points_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+                Integer.class, userId);
+        int safePoints = Math.max(0, Math.min(points, 500));
+        int nextBal = (bal != null ? bal : 0) + safePoints;
+        jdbcTemplate.update(
+                "INSERT INTO edu_points_ledger (id, user_id, change_amount, balance_after, source_type, biz_id, remark, create_time) "
+                        + "VALUES (?, ?, ?, ?, 'course_complete', ?, ?, NOW())",
+                IdWorker.getId(), userId, safePoints, nextBal, bizId, "完成课程 #" + courseId + " 奖励");
+        return AjaxResult.success("granted");
     }
 }

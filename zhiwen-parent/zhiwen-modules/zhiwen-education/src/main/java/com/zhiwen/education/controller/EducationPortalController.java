@@ -255,16 +255,13 @@ public class EducationPortalController extends BaseController {
     /**
      * 多行为 BKT-Forget 学情闭环回流接口（测验 / 代码沙箱 / 模拟面试统一更新微知识点掌握度）
      */
+    @RequiresLogin
     @PostMapping({"/courses/ai/bkt/feedback", "/courses/bkt/feedback"})
     public AjaxResult submitBktFeedback(@RequestBody Map<String, Object> body) {
         if (knowledgeTracingService == null) {
             return error("BKT 学情追踪引擎未就绪");
         }
-        Long userId = com.zhiwen.common.security.utils.SecurityUtils.getUserId();
-        if (userId == null && body != null && body.get("userId") instanceof Number num) {
-            userId = num.longValue();
-        }
-        if (userId == null) userId = 1L;
+        Long userId = com.zhiwen.education.service.support.EduUtils.requireCurrentUserId();
         if (body == null) return error("请求体不能为空");
 
         if (body.containsKey("weakSkills") || body.containsKey("strongSkills")) {
@@ -459,11 +456,11 @@ public class EducationPortalController extends BaseController {
     /**
      * BKT 贝叶斯微知识点掌握度画像 (Bayesian Knowledge Tracing Mastery Profile)
      */
+    @RequiresLogin
     @GetMapping({"/courses/ai/bkt/mastery", "/courses/bkt/mastery"})
-    public AjaxResult getBktMasteryProfile(@RequestParam(required = false) Long userId) {
+    public AjaxResult getBktMasteryProfile() {
         if (knowledgeTracingService != null) {
-            Long currentUid = com.zhiwen.education.service.support.EduUtils.currentUserId();
-            Long uid = userId != null && userId > 0 ? userId : (currentUid != null ? currentUid : 1L);
+            Long uid = com.zhiwen.education.service.support.EduUtils.requireCurrentUserId();
             return success(knowledgeTracingService.getLearnerMasteryProfile(uid));
         }
         return error("知识追踪服务未就绪");
@@ -472,14 +469,13 @@ public class EducationPortalController extends BaseController {
     /**
      * BKT 知识点答题反馈与后验概率迭代更新
      */
+    @RequiresLogin
     @PostMapping({"/courses/ai/bkt/update", "/courses/bkt/update"})
     public AjaxResult updateBktSkill(
-            @RequestParam(required = false) Long userId,
             @RequestParam String skillId,
             @RequestParam(defaultValue = "true") boolean correct) {
         if (knowledgeTracingService != null) {
-            Long currentUid = com.zhiwen.education.service.support.EduUtils.currentUserId();
-            Long uid = userId != null && userId > 0 ? userId : (currentUid != null ? currentUid : 1L);
+            Long uid = com.zhiwen.education.service.support.EduUtils.requireCurrentUserId();
             return success(knowledgeTracingService.updateSkillObservation(uid, skillId, correct));
         }
         return error("知识追踪服务未就绪");
@@ -488,16 +484,15 @@ public class EducationPortalController extends BaseController {
     /**
      * 记录/模拟一条学员艾宾浩斯记忆事件
      */
+    @RequiresLogin
     @PostMapping({"/courses/ai/memory/record", "/courses/memory/record"})
     public AjaxResult recordMemoryEpisode(
-            @RequestParam(required = false) Long userId,
             @RequestParam(defaultValue = "Java高并发架构师") String role,
             @RequestParam(defaultValue = "Seata 2.0 分布式事务与二阶段提交") String hurdle,
             @RequestParam(defaultValue = "加强分布式事务底层原理学习") String directive,
             @RequestParam(defaultValue = "72") int score) {
         if (agentMemoryService != null) {
-            Long currentUid = com.zhiwen.education.service.support.EduUtils.currentUserId();
-            Long uid = userId != null && userId > 0 ? userId : (currentUid != null ? currentUid : 1L);
+            Long uid = com.zhiwen.education.service.support.EduUtils.requireCurrentUserId();
             agentMemoryService.recordEpisode(uid, role, hurdle, directive, score);
             return success(agentMemoryService.getMemoryProfile(uid));
         }
@@ -507,11 +502,11 @@ public class EducationPortalController extends BaseController {
     /**
      * 艾宾浩斯遗忘衰减记忆中枢与复习临界告警画像
      */
+    @RequiresLogin
     @GetMapping({"/courses/ai/memory/profile", "/courses/memory/profile"})
-    public AjaxResult getEbbinghausMemoryProfile(@RequestParam(required = false) Long userId) {
+    public AjaxResult getEbbinghausMemoryProfile() {
         if (agentMemoryService != null) {
-            Long currentUid = com.zhiwen.education.service.support.EduUtils.currentUserId();
-            Long uid = userId != null && userId > 0 ? userId : (currentUid != null ? currentUid : 1L);
+            Long uid = com.zhiwen.education.service.support.EduUtils.requireCurrentUserId();
             return success(agentMemoryService.getMemoryProfile(uid));
         }
         return error("智能体记忆中枢未就绪");
@@ -531,10 +526,10 @@ public class EducationPortalController extends BaseController {
     /**
      * 获取多智能体路线真实业务履约率与下游学习成效 (Downstream Outcome Telemetry)
      */
+    @RequiresLogin
     @GetMapping({"/courses/recommendations/evals/outcome", "/courses/recommend/evals/outcome"})
-    public AjaxResult agentOutcomeFulfillment(@RequestParam(required = false) Long userId,
-                                             @RequestParam(required = false) List<Long> courseIds) {
-        Long targetUid = userId != null && userId > 0 ? userId : com.zhiwen.education.service.support.EduUtils.currentUserId();
+    public AjaxResult agentOutcomeFulfillment(@RequestParam(required = false) List<Long> courseIds) {
+        Long targetUid = com.zhiwen.education.service.support.EduUtils.requireCurrentUserId();
         if (outcomeTracker != null && targetUid != null) {
             return success(outcomeTracker.calculateFulfillment(targetUid, courseIds != null ? courseIds : Collections.emptyList()));
         }

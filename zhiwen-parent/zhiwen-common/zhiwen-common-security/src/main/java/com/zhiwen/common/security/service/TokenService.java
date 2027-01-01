@@ -190,6 +190,85 @@ public class TokenService
     }
 
     /**
+     * 供 Redis Pub/Sub 监听或单体网关即时驱逐本地 L1 令牌缓存
+     */
+    public void evictLocalToken(String tokenKey)
+    {
+        if (StringUtils.isEmpty(tokenKey))
+        {
+            return;
+        }
+        String normalizedKey = tokenKey.startsWith(ACCESS_TOKEN) ? tokenKey : getTokenKey(tokenKey);
+        tokenLocalCache.invalidate(normalizedKey);
+        Set<String> rawTokens = cacheKeyToRawTokens.remove(normalizedKey);
+        if (rawTokens != null && !rawTokens.isEmpty())
+        {
+            rawTokenLocalCache.invalidateAll(rawTokens);
+        }
+    }
+
+    /**
+     * 强制吊销指定用户的全部活跃会话（封号、改密、重置密码、注销场景）
+     */
+    public void revokeAllUserTokens(Long userId)
+    {
+        if (userId == null)
+        {
+            return;
+        }
+        String indexKey = CacheConstants.USER_TOKENS_KEY + userId;
+        try
+        {
+            Set<Object> tokenKeys = redisService.getCacheSet(indexKey);
+            if (tokenKeys != null && !tokenKeys.isEmpty())
+            {
+                for (Object raw : tokenKeys)
+                {
+                    if (raw == null) continue;
+                    String tk = String.valueOf(raw).replace("\"", "").trim();
+                    if (StringUtils.isEmpty(tk)) continue;
+                    String fullKey = tk.startsWith(ACCESS_TOKEN) ? tk : getTokenKey(tk);
+                    redisService.deleteObject(fullKey);
+                    evictLocalToken(fullKey);
+                    publishEviction(fullKey);
+                }
+            }
+            redisService.deleteObject(indexKey);
+        }
+        catch (Exception ex)
+        {
+            log.warn("批量吊销用户令牌异常 userId={}: {}", userId, ex.getMessage());
+        }
+    }
+
+    /**
+     * 主动广播单个令牌键驱逐（供强退接口调用）
+     */
+    public void evictAndPublish(String tokenKey)
+    {
+        if (StringUtils.isEmpty(tokenKey))
+        {
+            return;
+        }
+        String fullKey = tokenKey.startsWith(ACCESS_TOKEN) ? tokenKey : getTokenKey(tokenKey);
+        redisService.deleteObject(fullKey);
+        evictLocalToken(fullKey);
+        publishEviction(fullKey);
+    }
+
+    private void publishEviction(String fullTokenKey)
+    {
+        try
+        {
+            redisService.publish(CacheConstants.TOKEN_EVICT_CHANNEL, fullTokenKey);
+        }
+        catch (Exception ex)
+        {
+            log.debug("广播令牌驱逐消息异常: {}", ex.getMessage());
+        }
+    }
+
+    /**
      * 删除用户缓存信息
      */
     public void delLoginUser(String token)
@@ -201,13 +280,20 @@ public class TokenService
             if (StringUtils.isNotEmpty(userkey))
             {
                 String userKey = getTokenKey(userkey);
-                tokenLocalCache.invalidate(userKey);
-                Set<String> rawTokens = cacheKeyToRawTokens.remove(userKey);
-                if (rawTokens != null && !rawTokens.isEmpty())
+                try
                 {
-                    rawTokenLocalCache.invalidateAll(rawTokens);
+                    LoginUser existing = redisService.getCacheObject(userKey);
+                    if (existing != null && existing.getUserid() != null)
+                    {
+                        redisService.sRemove(CacheConstants.USER_TOKENS_KEY + existing.getUserid(), userKey);
+                    }
                 }
+                catch (Exception ignored)
+                {
+                }
+                evictLocalToken(userKey);
                 redisService.deleteObject(userKey);
+                publishEviction(userKey);
             }
         }
     }
@@ -239,6 +325,18 @@ public class TokenService
         // 根据uuid将loginUser缓存
         String userKey = getTokenKey(loginUser.getToken());
         redisService.setCacheObject(userKey, loginUser, expireTime, TimeUnit.MINUTES);
+        if (loginUser.getUserid() != null)
+        {
+            try
+            {
+                String indexKey = CacheConstants.USER_TOKENS_KEY + loginUser.getUserid();
+                redisService.sAdd(indexKey, userKey);
+                redisService.expire(indexKey, expireTime + 5, TimeUnit.MINUTES);
+            }
+            catch (Exception ignored)
+            {
+            }
+        }
         if (loginUser != null)
         {
             tokenLocalCache.put(userKey, loginUser);

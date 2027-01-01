@@ -115,20 +115,29 @@ public final class SandboxSecurityFilter {
         if (code.length() > 50000) {
             throw new IllegalArgumentException("代码长度超出 50000 字符安全限制");
         }
+        // 拦截 Unicode/十六进制转义绕过与折叠空白规避
+        if (code.contains("\\u") || code.contains("\\x")) {
+            throw new SecurityException("检测到可疑转义序列，已被沙箱门禁阻断");
+        }
+        String collapsed = code.replaceAll("\\s+", "").toLowerCase();
 
         String normalizedLang = language != null ? language.trim().toLowerCase() : "java";
 
-        // 1. 全局危险词法审计
+        // 1. 全局危险词法审计（同时比对原文与去空白文本）
         for (String literal : FORBIDDEN_GLOBAL) {
-            if (code.contains(literal)) {
+            if (code.contains(literal) || collapsed.contains(literal.replaceAll("\\s+", "").toLowerCase())) {
                 throw new SecurityException("检测到高危代码或敏感系统包调用: " + literal);
             }
         }
 
         // 2. Python 专属动态反射与逃逸防护
         if ("python".equals(normalizedLang) || "py".equals(normalizedLang)) {
+            if (code.matches("(?s).*\\bfrom\\s+(os|sys|subprocess|shutil|ctypes|socket|urllib|requests|importlib|builtins|pty)\\s+import\\b.*")
+                    || code.matches("(?s).*\\bimport\\s+(os|sys|subprocess|shutil|ctypes|socket|urllib|requests|importlib|builtins|pty)\\b.*")) {
+                throw new SecurityException("检测到 Python 高危模块导入，已被沙箱阻断");
+            }
             for (String literal : FORBIDDEN_PYTHON) {
-                if (code.contains(literal)) {
+                if (code.contains(literal) || collapsed.contains(literal.replaceAll("\\s+", "").toLowerCase())) {
                     throw new SecurityException("检测到 Python 沙箱逃逸或敏感系统调用: " + literal);
                 }
             }
@@ -137,7 +146,7 @@ public final class SandboxSecurityFilter {
         // 3. JavaScript / Node 专属进程派生与文件系统逃逸防护
         if ("javascript".equals(normalizedLang) || "js".equals(normalizedLang) || "node".equals(normalizedLang)) {
             for (String literal : FORBIDDEN_JS) {
-                if (code.contains(literal)) {
+                if (code.contains(literal) || collapsed.contains(literal.replaceAll("\\s+", "").toLowerCase())) {
                     throw new SecurityException("检测到 Node.js 沙箱逃逸或进程派生调用: " + literal);
                 }
             }

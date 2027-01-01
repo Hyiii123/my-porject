@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
  */
 @RestController
 @RequestMapping("/data")
+@com.zhiwen.common.security.annotation.RequiresPermissions("education:statistics:view")
 public class EducationDashboardController extends BaseController {
     private final Cache<String, Map<String, Object>> dashboardCache = Caffeine.newBuilder().maximumSize(200).expireAfterWrite(5, TimeUnit.SECONDS).build();
     private final IEduDashboardService dashboardService;

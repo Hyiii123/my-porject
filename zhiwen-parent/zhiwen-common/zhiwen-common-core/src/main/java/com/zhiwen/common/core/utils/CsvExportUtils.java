@@ -19,7 +19,15 @@ public final class CsvExportUtils {
         if (val == null) {
             return "";
         }
-        String s = String.valueOf(val).replace("\"", "\"\"").replace("\r", " ").replace("\n", " ");
+        String s = String.valueOf(val).replace("\r", " ").replace("\n", " ");
+        // 防 Excel/WPS 公式注入（CSV Injection）
+        if (!s.isEmpty()) {
+            char first = s.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\u0000') {
+                s = "'" + s;
+            }
+        }
+        s = s.replace("\"", "\"\"");
         return "\"" + s + "\"";
     }
 

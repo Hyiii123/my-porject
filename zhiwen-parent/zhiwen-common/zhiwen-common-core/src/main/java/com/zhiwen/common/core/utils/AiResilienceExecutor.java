@@ -102,7 +102,8 @@ public class AiResilienceExecutor {
         if (value == null) {
             return null;
         }
-        String normalized = value.trim().replaceFirst("^Bearer\\s+", "").trim();
+        // strip() 会先裁掉尾随空白（含 \u3000），因此必须使用 (?:\s+|$) 拦截裸 "Bearer" / "Bearer   " / "Bearer \u3000"
+        String normalized = value.strip().replaceFirst("(?i)^Bearer(?:(?U)\\s+|$)", "").strip();
         return normalized.isBlank() ? null : normalized;
     }
 }

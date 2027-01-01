@@ -404,6 +404,10 @@ public class UserKnowledgeBankServiceImpl implements IUserKnowledgeBankService {
     }
 
     private List<ParsedQ> parseQuestionsWithLlmFallback(String rawText) {
+        Long uid = SecurityUtils.getUserId();
+        if (uid != null && uid > 0) {
+            aiHelper.checkAndConsumeQuota(uid, "ai_chat");
+        }
         CustomerAiConfig cfg = aiHelper.effectiveAiConfig();
         if (cfg == null || !Integer.valueOf(1).equals(cfg.getEnabled())) {
             return Collections.emptyList();

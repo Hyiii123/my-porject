@@ -1,4 +1,5 @@
 -- V40: 电子发票、会员权益订阅、讲师分润结算与拼团活动表 (zhiwen_trade)
+USE zhiwen_trade;
 
 CREATE TABLE IF NOT EXISTS `tr_invoice_apply` (
   `id` BIGINT NOT NULL AUTO_INCREMENT,

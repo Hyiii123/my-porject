@@ -66,14 +66,17 @@ services:
       - allkeys-lru
       - --save
       - ""
+      - --requirepass
+      - "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
     environment:
       TZ: Asia/Shanghai
+      REDISCLI_AUTH: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
     ports:
       - "127.0.0.1:${ZW_REDIS_PORT:-6379}:6379"
     volumes:
       - zhiwen_mono_redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -95,6 +98,7 @@ services:
         JAR_FILE: target/zhiwen-monolith.jar
     image: zhiwen/zhiwen-monolith:local
     container_name: zhiwen-monolith
+    stop_grace_period: 35s
     restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
@@ -105,7 +109,13 @@ services:
       ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
-      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:-}"
+      ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"
+      ZW_JWT_SECRET: "${ZW_JWT_SECRET:?ZW_JWT_SECRET must be set}"
+      ZW_ENCRYPTION_KEY: "${ZW_ENCRYPTION_KEY:?ZW_ENCRYPTION_KEY must be set}"
+      ZW_MEDIA_SIGN_SECRET: "${ZW_MEDIA_SIGN_SECRET:-}"
+      ZW_INTERNAL_API_TOKEN: "${ZW_INTERNAL_API_TOKEN:-}"
+      ZW_SMS_DEMO_ENABLED: "${ZW_SMS_DEMO_ENABLED:-false}"
+      ZW_SANDBOX_ENABLED: "${ZW_SANDBOX_ENABLED:-false}"
       ZW_FILE_PATH: /app/uploads
       ZW_FILE_DOMAIN: "${ZW_FILE_DOMAIN:-/file}"
       ZW_RECORDING_DIR: /app/recordings

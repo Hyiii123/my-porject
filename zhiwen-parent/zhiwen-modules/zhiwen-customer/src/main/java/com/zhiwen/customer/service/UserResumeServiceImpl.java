@@ -155,6 +155,7 @@ public class UserResumeServiceImpl implements IUserResumeService {
         if (textExtractor.isRawBinary(request.getResumeContent())) {
             throw new ServiceException("简历内容包含无法识别的二进制格式（如原始 PDF 字节码），请上传有效文档或直接粘贴文本");
         }
+        aiHelper.checkAndConsumeQuota(userId, "star_rewrite");
 
         UserResume resume = resumeMapper.selectOne(
                 new LambdaQueryWrapper<UserResume>()

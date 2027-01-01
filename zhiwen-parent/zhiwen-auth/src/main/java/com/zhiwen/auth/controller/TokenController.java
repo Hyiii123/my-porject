@@ -151,13 +151,25 @@ public class TokenController
             {
                 return R.fail("请输入邮箱验证码");
             }
+            // 原子消费邮箱验证码（防并发重放与错误次数爆破）
+            String errKey = "zhiwen:auth:emailcode:err:" + normalizedEmail;
             String cachedCode = redisService.getCacheObject(EMAIL_CODE_PREFIX + normalizedEmail);
-            if (cachedCode == null || !cachedCode.equals(code.trim()))
+            if (cachedCode == null || !cachedCode.replace("\"", "").equals(code.trim()))
+            {
+                long errs = redisService.increment(errKey, 300L, TimeUnit.SECONDS);
+                if (errs >= 5)
+                {
+                    redisService.deleteObject(EMAIL_CODE_PREFIX + normalizedEmail);
+                    redisService.deleteObject(errKey);
+                }
+                return R.fail("邮箱验证码错误或已失效");
+            }
+            String consumed = redisService.getAndDelete(EMAIL_CODE_PREFIX + normalizedEmail);
+            redisService.deleteObject(errKey);
+            if (consumed == null || !consumed.replace("\"", "").equals(code.trim()))
             {
                 return R.fail("邮箱验证码错误或已失效");
             }
-            // 校验通过后销毁验证码，防止重放
-            redisService.deleteObject(EMAIL_CODE_PREFIX + normalizedEmail);
 
             // 用户注册
             sysLoginService.registerWithEmail(normalizedEmail, password);
@@ -195,6 +207,13 @@ public class TokenController
                 return R.fail("当前支持 QQ 邮箱登录与注册，请输入 @qq.com 邮箱");
             }
 
+            // IP 级防轰炸流控（每 IP 每分钟最多 10 次）
+            String clientIp = com.zhiwen.common.core.utils.ip.IpUtils.getIpAddr();
+            long ipCount = redisService.increment("zhiwen:auth:code:ip:" + clientIp, 60L, TimeUnit.SECONDS);
+            if (ipCount > 10)
+            {
+                return R.fail("当前网络请求过于频繁，请稍后再试");
+            }
             // 60秒发送冷却流控，防止短信/邮件接口被恶意轰炸
             String rateLimitKey = "zhiwen:auth:emailcode:limit:" + normalizedEmail.toLowerCase();
             if (redisService.getCacheObject(rateLimitKey) != null)
@@ -234,13 +253,19 @@ public class TokenController
                 merged.get("phonenumber"), merged.get("mobile"));
         if (phone != null)
         {
+            String clientIp = com.zhiwen.common.core.utils.ip.IpUtils.getIpAddr();
+            long ipCount = redisService.increment("zhiwen:auth:code:ip:" + clientIp, 60L, TimeUnit.SECONDS);
+            if (ipCount > 10)
+            {
+                return R.fail("当前网络请求过于频繁，请稍后再试");
+            }
+            sysLoginService.issuePhoneCode(phone);
             String rateLimitPhoneKey = "zhiwen:auth:phonecode:limit:" + phone.trim();
             if (redisService.getCacheObject(rateLimitPhoneKey) != null)
             {
                 return R.fail("验证码发送过于频繁，请等待 60 秒后再试");
             }
             redisService.setCacheObject(rateLimitPhoneKey, "1", 60L, TimeUnit.SECONDS);
-            sysLoginService.issuePhoneCode(phone);
         }
         Map<String, String> result = new LinkedHashMap<>();
         result.put("uuid", UUID.randomUUID().toString());

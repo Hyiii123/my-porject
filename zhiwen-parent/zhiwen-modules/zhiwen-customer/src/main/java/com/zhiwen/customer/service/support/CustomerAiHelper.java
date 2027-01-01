@@ -138,7 +138,7 @@ public class CustomerAiHelper {
     }
 
     /**
-     * 检查并扣减用户今日 AI 配额；管理员 (userId=1) 豁免限制。
+     * 检查并扣减用户今日 AI 配额（原子 INSERT IGNORE + 条件 UPDATE，彻底消除并发超扣与异常 fail-open）；管理员 (userId=1) 豁免限制。
      */
     public void checkAndConsumeQuota(Long userId, String quotaKey) {
         if (userId == null || userId == 1L || jdbcTemplate == null) {
@@ -159,26 +159,17 @@ public class CustomerAiHelper {
                 : ((Number) cfg.get("daily_limit")).intValue();
 
         LocalDate today = LocalDate.now();
-        int used = 0;
-        try {
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                    "SELECT used_count FROM cs_ai_usage_daily WHERE user_id = ? AND quota_key = ? AND usage_date = ?",
-                    userId, quotaKey, Date.valueOf(today));
-            if (!rows.isEmpty()) {
-                used = ((Number) rows.get(0).get("used_count")).intValue();
-            }
-        } catch (Exception ignored) {
-        }
-
-        if (used >= limit) {
-            String label = String.valueOf(cfg.get("quota_label"));
-            throw new ServiceException("今日「" + label + "」额度已用完（" + used + "/" + limit + "），请明日再试或前往会员中心扩容");
-        }
-
         jdbcTemplate.update(
-                "INSERT INTO cs_ai_usage_daily (user_id, quota_key, usage_date, used_count) VALUES (?, ?, ?, 1) "
-                        + "ON DUPLICATE KEY UPDATE used_count = used_count + 1",
+                "INSERT IGNORE INTO cs_ai_usage_daily (user_id, quota_key, usage_date, used_count) VALUES (?, ?, ?, 0)",
                 userId, quotaKey, Date.valueOf(today));
+        int affected = jdbcTemplate.update(
+                "UPDATE cs_ai_usage_daily SET used_count = used_count + 1 "
+                        + "WHERE user_id = ? AND quota_key = ? AND usage_date = ? AND used_count < ?",
+                userId, quotaKey, Date.valueOf(today), limit);
+        if (affected == 0) {
+            String label = String.valueOf(cfg.get("quota_label"));
+            throw new ServiceException("今日「" + label + "」额度已用完（上限 " + limit + " 次），请明日再试或前往会员中心扩容");
+        }
     }
 
     public List<Map<String, Object>> getQuotaSummary(Long userId) {
@@ -219,7 +210,7 @@ public class CustomerAiHelper {
         }
         try {
             Integer vipCnt = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM zhiwen_trade.tr_user_membership WHERE user_id = ? AND status = 1 AND expire_at > NOW()",
+                    "SELECT COUNT(*) FROM zhiwen_trade.tr_user_membership WHERE user_id = ? AND status = 1 AND plan_code <> 'free' AND expire_at > NOW()",
                     Integer.class, userId);
             return vipCnt != null && vipCnt > 0;
         } catch (Exception ignored) {

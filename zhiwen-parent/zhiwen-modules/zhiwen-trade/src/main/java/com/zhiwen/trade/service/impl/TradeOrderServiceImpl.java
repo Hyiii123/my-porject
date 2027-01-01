@@ -68,9 +68,13 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         orderPageLocalCache.invalidateAll();
         if (redisService != null && userId != null) {
             try {
-                Collection<String> keys = redisService.keys("trade:order:paged:" + userId + ":*");
+                Collection<String> keys = redisService.scanKeys("trade:order:paged:" + userId + ":*", 100);
                 if (keys != null && !keys.isEmpty()) {
                     redisService.deleteObject(keys);
+                }
+                Collection<String> adminKeys = redisService.scanKeys("trade:order:paged:admin:*", 100);
+                if (adminKeys != null && !adminKeys.isEmpty()) {
+                    redisService.deleteObject(adminKeys);
                 }
             } catch (Exception ignored) {}
         }
@@ -90,6 +94,12 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
+
+    @Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     public TradeOrderServiceImpl(TrCartMapper cartMapper,
                                  TrOrderMapper orderMapper,
@@ -134,11 +144,12 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         if (userId == null || courseId == null) {
             return false;
         }
-        // 1. 先按 user_id + order_status 命中 idx_order_user_status_time 仅取当前用户已支付订单 ID
+        // 仅统计已实付有效订单（order_status 1=已支付 / 2=退款中 且 payment_status=1），严禁将 4=已取消 误判为已拥有
         List<TrOrder> userPaidOrders = orderMapper.selectList(new LambdaQueryWrapper<TrOrder>()
                 .select(TrOrder::getId)
                 .eq(TrOrder::getUserId, userId)
-                .in(TrOrder::getOrderStatus, Arrays.asList(1, 2, 4)));
+                .in(TrOrder::getOrderStatus, Arrays.asList(1, 2))
+                .eq(TrOrder::getPaymentStatus, 1));
         if (userPaidOrders == null || userPaidOrders.isEmpty()) {
             return false;
         }
@@ -150,7 +161,6 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         if (userOrderIds.isEmpty()) {
             return false;
         }
-        // 2. 仅在当前用户的有限订单集合内校验是否包含目标课程
         Long count = itemMapper.selectCount(new LambdaQueryWrapper<TrOrderItem>()
                 .eq(TrOrderItem::getCourseId, courseId)
                 .in(TrOrderItem::getOrderId, userOrderIds));
@@ -201,11 +211,28 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
     public void removeCarts(String ids) {
         List<Long> cartIds = longValues(ids);
         if (!cartIds.isEmpty()) {
-            cartLocalCache.invalidate(currentUserId());
-        invalidateOrderCaches(currentUserId());
+            Long uid = requireCurrentUserId();
             cartMapper.delete(new LambdaQueryWrapper<TrCart>()
-                    .eq(TrCart::getUserId, currentUserId())
+                    .eq(TrCart::getUserId, uid)
                     .in(TrCart::getId, cartIds));
+            runAfterCommit(() -> {
+                cartLocalCache.invalidate(uid);
+                invalidateOrderCaches(uid);
+            });
+        }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    });
+        } else {
+            action.run();
         }
     }
 
@@ -278,30 +305,41 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             return pageView(page.getTotal(), batchOrderViews(page.getRecords()));
         }
 
-        List<TrOrder> rows = orderMapper.selectList(new LambdaQueryWrapper<TrOrder>()
-                .eq(userId != null, TrOrder::getUserId, userId)
-                .eq(StringUtils.hasText(orderNo), TrOrder::getOrderNo, orderNo)
-                .orderByDesc(TrOrder::getCreateTime).orderByDesc(TrOrder::getId));
-
-        List<TrOrder> filtered = new ArrayList<>();
-        for (TrOrder order : rows) {
-            checkAndExpireOrder(order);
-            if (status != null && !Objects.equals(toOldOrderStatus(order.getOrderStatus()), status)) {
-                continue;
+        String kw = keyword.trim();
+        Set<Long> matchedOrderIds = new LinkedHashSet<>();
+        List<TrOrderItem> matchedItems = itemMapper.selectList(new LambdaQueryWrapper<TrOrderItem>()
+                .select(TrOrderItem::getOrderId)
+                .like(TrOrderItem::getCourseName, kw)
+                .last("LIMIT 1000"));
+        if (matchedItems != null) {
+            for (TrOrderItem it : matchedItems) {
+                if (it.getOrderId() != null) {
+                    matchedOrderIds.add(it.getOrderId());
+                }
             }
-            if (StringUtils.hasText(keyword) && !order.getOrderNo().contains(keyword)) {
-                List<TrOrderItem> details = itemMapper.selectList(new LambdaQueryWrapper<TrOrderItem>()
-                        .eq(TrOrderItem::getOrderId, order.getId()));
-                boolean matched = details.stream().anyMatch(item -> item.getCourseName() != null && item.getCourseName().contains(keyword));
-                if (!matched) continue;
-            }
-            filtered.add(order);
         }
 
-        int fromIndex = (int) Math.min((safePage(pageNo) - 1) * safeSize(pageSize), filtered.size());
-        int toIndex = (int) Math.min(fromIndex + safeSize(pageSize), filtered.size());
-        List<Map<String, Object>> pagedRows = filtered.subList(fromIndex, toIndex).stream().map(this::orderView).toList();
-        return pageView(filtered.size(), pagedRows);
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<TrOrder> page =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(safePage(pageNo), safeSize(pageSize));
+        LambdaQueryWrapper<TrOrder> q = new LambdaQueryWrapper<TrOrder>()
+                .eq(userId != null, TrOrder::getUserId, userId)
+                .eq(StringUtils.hasText(orderNo), TrOrder::getOrderNo, orderNo)
+                .and(w -> {
+                    w.like(TrOrder::getOrderNo, kw);
+                    if (!matchedOrderIds.isEmpty()) {
+                        w.or().in(TrOrder::getId, matchedOrderIds);
+                    }
+                })
+                .orderByDesc(TrOrder::getCreateTime).orderByDesc(TrOrder::getId);
+        if (status != null) {
+            Integer targetDbStatus = status == 5 ? 4 : status;
+            q.eq(TrOrder::getOrderStatus, targetDbStatus);
+        }
+        orderMapper.selectPage(page, q);
+        for (TrOrder order : page.getRecords()) {
+            checkAndExpireOrder(order);
+        }
+        return pageView(page.getTotal(), batchOrderViews(page.getRecords()));
     }
 
     @Override
@@ -471,37 +509,59 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         }
 
         Long couponParam = longValue(body == null ? null : body.get("couponId"));
+        Long currentUid = requireCurrentUserId();
         MktUserCoupon targetUserCoupon = null;
         MktCoupon coupon = null;
         LocalDateTime now = LocalDateTime.now();
         if (couponParam != null) {
             targetUserCoupon = userCouponMapper.selectOne(new LambdaQueryWrapper<MktUserCoupon>()
                     .eq(MktUserCoupon::getId, couponParam)
-                    .eq(MktUserCoupon::getUserId, currentUserId())
-                    .eq(MktUserCoupon::getStatus, 0));
+                    .eq(MktUserCoupon::getUserId, currentUid)
+                    .eq(MktUserCoupon::getStatus, 0)
+                    .and(w -> w.isNull(MktUserCoupon::getExpireAt).or().ge(MktUserCoupon::getExpireAt, now)));
             if (targetUserCoupon == null) {
                 targetUserCoupon = userCouponMapper.selectOne(new LambdaQueryWrapper<MktUserCoupon>()
                         .eq(MktUserCoupon::getCouponId, couponParam)
-                        .eq(MktUserCoupon::getUserId, currentUserId())
+                        .eq(MktUserCoupon::getUserId, currentUid)
                         .eq(MktUserCoupon::getStatus, 0)
+                        .and(w -> w.isNull(MktUserCoupon::getExpireAt).or().ge(MktUserCoupon::getExpireAt, now))
                         .orderByDesc(MktUserCoupon::getReceivedAt)
                         .last("limit 1"));
             }
             if (targetUserCoupon == null) {
-                throw new ServiceException("未找到您名下可用的有效优惠券，或该优惠券已被使用");
+                throw new ServiceException("未找到您名下可用的有效优惠券，或该优惠券已使用/已过期");
             }
             coupon = couponMapper.selectById(targetUserCoupon.getCouponId());
             require(coupon != null && Integer.valueOf(1).equals(coupon.getStatus()), "该优惠券已下架或失效");
         }
 
-        BigDecimal discountAmount = couponService.discount(total, coupon);
+        BigDecimal discountAmount = couponService.discount(total, coupon).min(total).max(BigDecimal.ZERO);
         BigDecimal payable = total.subtract(discountAmount).max(BigDecimal.ZERO);
+
+        // 按金额比例将优惠分摊到每条订单明细（尾差归末项），彻底根治 0 元购/优惠单退全款套利
+        if (discountAmount.compareTo(BigDecimal.ZERO) > 0 && total.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal allocated = BigDecimal.ZERO;
+            for (int i = 0; i < items.size(); i++) {
+                TrOrderItem it = items.get(i);
+                BigDecimal share;
+                if (i == items.size() - 1) {
+                    share = discountAmount.subtract(allocated).min(it.getUnitPrice()).max(BigDecimal.ZERO);
+                } else {
+                    share = discountAmount.multiply(it.getUnitPrice())
+                            .divide(total, 2, java.math.RoundingMode.HALF_UP)
+                            .min(it.getUnitPrice()).max(BigDecimal.ZERO);
+                    allocated = allocated.add(share);
+                }
+                it.setDiscountAmount(share);
+                it.setPayableAmount(it.getUnitPrice().subtract(share).max(BigDecimal.ZERO));
+            }
+        }
 
         boolean isZeroPayable = payable.compareTo(BigDecimal.ZERO) == 0;
         TrOrder order = new TrOrder();
         order.setId(newId());
-        order.setOrderNo(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS").format(now) + String.format("%04d", (int) (Math.random() * 10000)));
-        order.setUserId(currentUserId());
+        order.setOrderNo(com.baomidou.mybatisplus.core.toolkit.IdWorker.getIdStr());
+        order.setUserId(currentUid);
         order.setTotalAmount(total);
         order.setDiscountAmount(discountAmount);
         order.setPayableAmount(payable);
@@ -529,63 +589,77 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             itemMapper.insert(item);
         }
 
-        cartLocalCache.invalidate(currentUserId());
-        invalidateOrderCaches(currentUserId());
-        // 订单创建成功后，统一清理当前用户购物车中已购买的课程项
-        List<Long> purchasedCourseIds = items.stream().map(TrOrderItem::getCourseId).filter(Objects::nonNull).toList();
-        if (!purchasedCourseIds.isEmpty()) {
-            cartMapper.delete(new LambdaQueryWrapper<TrCart>()
-                    .eq(TrCart::getUserId, currentUserId())
-                    .in(TrCart::getCourseId, purchasedCourseIds));
-        }
-
-        // 0 元全额抵扣订单，直接自动履约开课
-        if (isZeroPayable) {
-            enrollPurchasedCourses(order);
-        }
-
-        if (fromCart) {
-            List<Long> cartIds = sourceItems.stream().map(item -> longValue(item.get("id"))).filter(Objects::nonNull).toList();
-            if (!cartIds.isEmpty()) {
-                cartMapper.delete(new LambdaQueryWrapper<TrCart>()
-                        .eq(TrCart::getUserId, currentUserId())
-                        .in(TrCart::getId, cartIds));
-            }
-        }
-
+        // 先原子 CAS 核销优惠券（影响行 != 1 立刻回滚整单，根治并发克隆优惠券）
         if (coupon != null && discountAmount.compareTo(BigDecimal.ZERO) > 0) {
-            if (targetUserCoupon != null) {
-                targetUserCoupon.setStatus(1);
-                targetUserCoupon.setUsedOrderId(order.getId());
-                targetUserCoupon.setUsedAt(now);
-                targetUserCoupon.setUpdateTime(now);
-                userCouponMapper.updateById(targetUserCoupon);
-            } else {
-                MktUserCoupon autoCreated = new MktUserCoupon();
-                autoCreated.setId(newId());
-                autoCreated.setUserId(currentUserId());
-                autoCreated.setCouponId(coupon.getId());
-                autoCreated.setSourceType("direct_order");
-                autoCreated.setStatus(1);
-                autoCreated.setUsedOrderId(order.getId());
-                autoCreated.setReceivedAt(now);
-                autoCreated.setUsedAt(now);
-                autoCreated.setExpireAt(coupon.getEndTime());
-                autoCreated.setCreateTime(now);
-                autoCreated.setUpdateTime(now);
-                autoCreated.setDelFlag(0);
-                autoCreated.setVersion(0);
-                userCouponMapper.insert(autoCreated);
+            require(targetUserCoupon != null, "未找到可用优惠券");
+            int locked = userCouponMapper.update(null, new LambdaUpdateWrapper<MktUserCoupon>()
+                    .set(MktUserCoupon::getStatus, 1)
+                    .set(MktUserCoupon::getUsedOrderId, order.getId())
+                    .set(MktUserCoupon::getUsedAt, now)
+                    .set(MktUserCoupon::getUpdateTime, now)
+                    .setSql("version = version + 1")
+                    .eq(MktUserCoupon::getId, targetUserCoupon.getId())
+                    .eq(MktUserCoupon::getUserId, currentUid)
+                    .eq(MktUserCoupon::getStatus, 0)
+                    .and(w -> w.isNull(MktUserCoupon::getExpireAt).or().ge(MktUserCoupon::getExpireAt, now)));
+            if (locked != 1) {
+                throw new ServiceException("优惠券已被使用或已过期，请刷新后重试");
             }
             couponMapper.update(null, new LambdaUpdateWrapper<MktCoupon>()
                     .setSql("used_count = COALESCE(used_count, 0) + 1")
                     .eq(MktCoupon::getId, coupon.getId()));
         }
 
-        // 发送 15 分钟超时关单延时消息至 RocketMQ
-        sendOrderTimeoutDelayMessage(order.getId(), order.getUserId(), body);
+        // 统一清理当前用户购物车中已购买的课程项
+        List<Long> purchasedCourseIds = items.stream().map(TrOrderItem::getCourseId).filter(Objects::nonNull).toList();
+        if (!purchasedCourseIds.isEmpty()) {
+            cartMapper.delete(new LambdaQueryWrapper<TrCart>()
+                    .eq(TrCart::getUserId, currentUid)
+                    .in(TrCart::getCourseId, purchasedCourseIds));
+        }
+
+        if (fromCart) {
+            List<Long> cartIds = sourceItems.stream().map(item -> longValue(item.get("id"))).filter(Objects::nonNull).toList();
+            if (!cartIds.isEmpty()) {
+                cartMapper.delete(new LambdaQueryWrapper<TrCart>()
+                        .eq(TrCart::getUserId, currentUid)
+                        .in(TrCart::getId, cartIds));
+            }
+        }
+
+        final TrOrder finalOrder = order;
+        final List<Long> finalCourseIds = purchasedCourseIds;
+        final Map<String, ?> finalBody = body;
+        runAfterCommit(() -> {
+            cartLocalCache.invalidate(currentUid);
+            invalidateOrderCaches(currentUid);
+            if (isZeroPayable) {
+                // 0 元订单直接发送支付履约消息 + 同步兜底开课（不发超时关单消息）
+                sendPaidEventForOrder(finalOrder, finalCourseIds);
+                enrollPurchasedCourses(finalOrder);
+            } else {
+                sendOrderTimeoutDelayMessage(finalOrder.getId(), finalOrder.getUserId(), finalBody);
+            }
+        });
 
         return orderView(order);
+    }
+
+    private void sendPaidEventForOrder(TrOrder order, List<Long> courseIds) {
+        if (rocketMQTemplate == null || order == null || courseIds == null || courseIds.isEmpty()) return;
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("orderId", order.getId());
+            payload.put("userId", order.getUserId());
+            payload.put("courseIds", courseIds);
+            payload.put("paidTime", LocalDateTime.now().toString());
+            rocketMQTemplate.syncSend(
+                    RocketMQTopicConstants.TRADE_ORDER_PAID_TOPIC,
+                    MessageBuilder.withPayload(JSON.toJSONString(payload)).build(),
+                    3000);
+        } catch (Exception e) {
+            log.error("【RocketMQ】发送 0 元订单履约消息失败 orderId={}", order.getId(), e);
+        }
     }
 
     private void sendOrderTimeoutDelayMessage(Long orderId, Long userId, Map<String, ?> body) {
@@ -594,7 +668,8 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             return;
         }
         try {
-            boolean quickTimeout = body != null && bool(body.get("quickTimeout"));
+            boolean isProd = environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod", "production"));
+            boolean quickTimeout = !isProd && body != null && bool(body.get("quickTimeout"));
             // 关单延时级别：默认15对应自定义15分钟；单元与联调测试传入 quickTimeout=true 时使用级别2 (5秒)
             int cancelDelayLevel = quickTimeout ? 2 : 15;
             // 催付延时级别：默认14对应自定义10分钟（提前5分钟催付）；测试模式传入 quickTimeout=true 时使用级别1 (1秒)
@@ -667,18 +742,35 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
     @Transactional
     public Map<String, Object> seckillCourse(Long courseId) {
         require(courseId != null, "秒杀课程编号不能为空");
-        Long userId = currentUserId();
+        Long userId = requireCurrentUserId();
+        // 严禁任意付费课程 ¥9.90 秒杀：必须存在有效且进行中的营销活动白名单
+        if (jdbcTemplate != null) {
+            Integer activeCampaign = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM tr_group_buy_campaign WHERE course_id = ? AND status = 1 "
+                            + "AND (start_at IS NULL OR start_at <= NOW()) AND (end_at IS NULL OR end_at >= NOW())",
+                    Integer.class, courseId);
+            if (activeCampaign == null || activeCampaign == 0) {
+                throw new ServiceException("该课程当前未参与限时秒杀活动");
+            }
+        } else {
+            throw new ServiceException("秒杀活动服务未就绪");
+        }
         String userKey = "trade:seckill:course:users:" + courseId;
         String stockKey = "trade:seckill:course:stock:" + courseId;
 
-        // 原子防重：先通过 sAdd 原子判断用户是否已抢购过（避免 check-then-act 竞态）
         Long added = redisService.sAdd(userKey, String.valueOf(userId));
         if (added == null || added == 0) {
-            TrOrder existing = orderMapper.selectOne(new LambdaQueryWrapper<TrOrder>()
+            // 严格按 courseId 过滤本人既有订单（严禁返回其他课程订单）
+            List<TrOrder> userOrders = orderMapper.selectList(new LambdaQueryWrapper<TrOrder>()
                     .eq(TrOrder::getUserId, userId)
                     .in(TrOrder::getOrderStatus, Arrays.asList(0, 1))
-                    .orderByDesc(TrOrder::getCreateTime).last("limit 1"));
-            if (existing != null) return orderView(existing);
+                    .orderByDesc(TrOrder::getCreateTime).last("limit 20"));
+            for (TrOrder o : userOrders) {
+                Long hit = itemMapper.selectCount(new LambdaQueryWrapper<TrOrderItem>()
+                        .eq(TrOrderItem::getOrderId, o.getId())
+                        .eq(TrOrderItem::getCourseId, courseId));
+                if (hit != null && hit > 0) return orderView(o);
+            }
             throw new ServiceException("您已抢购过该秒杀课程，每人限抢 1 次");
         }
 
@@ -711,13 +803,35 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
     @Transactional
     public Map<String, Object> cancelOrder(Long id) {
         TrOrder order = findOrder(id);
-        require(Objects.equals(order.getUserId(), currentUserId()) || SecurityUtils.isAdmin(currentUserId()), "无权取消该订单");
-        require(order.getOrderStatus() == 0, "当前订单状态不可取消");
+        Long uid = requireCurrentUserId();
+        require(Objects.equals(order.getUserId(), uid) || SecurityUtils.isAdmin(uid), "无权取消该订单");
+        return doCancelOrderCas(order);
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> cancelOrderInternal(Long id) {
+        TrOrder order = findOrder(id);
+        return doCancelOrderCas(order);
+    }
+
+    private Map<String, Object> doCancelOrderCas(TrOrder order) {
+        LocalDateTime now = LocalDateTime.now();
+        // 严格 CAS：仅 order_status=0 可取消，杜绝支付与取消并发覆盖已付订单并误退优惠券
+        int affected = orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
+                .set(TrOrder::getOrderStatus, 4)
+                .set(TrOrder::getUpdateTime, now)
+                .setSql("version = version + 1")
+                .eq(TrOrder::getId, order.getId())
+                .eq(TrOrder::getOrderStatus, 0));
+        if (affected != 1) {
+            throw new ServiceException("当前订单状态已变更，无法取消");
+        }
         order.setOrderStatus(4);
-        order.setUpdateTime(LocalDateTime.now());
-        orderMapper.updateById(order);
+        order.setUpdateTime(now);
         restoreOrderCoupon(order);
-        invalidateOrderCaches(order.getUserId());
+        final Long ownerId = order.getUserId();
+        runAfterCommit(() -> invalidateOrderCaches(ownerId));
         return orderView(order);
     }
 
@@ -829,10 +943,17 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         if (order == null || order.getOrderStatus() != 0 || order.getExpireTime() == null) return;
         LocalDateTime now = LocalDateTime.now();
         if (now.isAfter(order.getExpireTime())) {
-            order.setOrderStatus(4);
-            order.setUpdateTime(now);
-            orderMapper.updateById(order);
-            restoreOrderCoupon(order);
+            int affected = orderMapper.update(null, new LambdaUpdateWrapper<TrOrder>()
+                    .set(TrOrder::getOrderStatus, 4)
+                    .set(TrOrder::getUpdateTime, now)
+                    .setSql("version = version + 1")
+                    .eq(TrOrder::getId, order.getId())
+                    .eq(TrOrder::getOrderStatus, 0));
+            if (affected == 1) {
+                order.setOrderStatus(4);
+                order.setUpdateTime(now);
+                restoreOrderCoupon(order);
+            }
         }
     }
 

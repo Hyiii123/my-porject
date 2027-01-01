@@ -1,13 +1,16 @@
 server:
   port: 18080
+  shutdown: graceful
   tomcat:
     threads:
-      max: 800
-      min-spare: 50
-    accept-count: 4096
-    max-connections: 20000
+      max: 200
+      min-spare: 20
+    accept-count: 1024
+    max-connections: 10000
 
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   cloud:
     loadbalancer:
       cache:
@@ -29,9 +32,23 @@ spring:
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOriginPatterns: "*"
-            allowedMethods: "*"
-            allowedHeaders: "*"
+            allowedOriginPatterns:
+              - "https://*.zhiwen.edu"
+              - "https://zhiwen.edu"
+              - "http://localhost:*"
+              - "http://127.0.0.1:*"
+              - "http://47.121.28.132:*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+              - HEAD
+            allowedHeaders:
+              - "*"
+            exposedHeaders:
+              - X-Request-Id
             allowCredentials: true
       routes:
         # 新前端仍使用原项目的 /as、/us 兼容前缀，统一转到若依认证和系统服务。
@@ -131,8 +148,13 @@ security:
     enabled: false
     type: math
   xss:
-    enabled: false
-    exclude-urls: []
+    enabled: true
+    exclude-urls:
+      - /customer/interview/code
+      - /customer/oj/submit
+      - /cs/courses/sandbox/run
+      - /customer/interview-bible/**
+      - /customer/interview/knowledge-bank/**
   ignore:
     whites:
       - /auth/login
@@ -142,8 +164,9 @@ security:
       - /as/users/register
       - /as/code/verifycode
       - /as/accounts/logout
-      - /file/**
+      - /file/profile/**
       - /profile/**
+      - /ms/medias/stream/**
       - /cs/categorys/**
       - /cs/courses/page
       - /cs/courses/statistics
@@ -151,7 +174,8 @@ security:
       - /cs/courses/portal
       - /ss/courses/portal
       - /cs/courses/ranking/**
-      - /cs/courses/recommendations/**
+      - /cs/courses/recommendations/portal
+      - /cs/courses/recommendations/courses/**
       - /cs/courses/recommend/**
       - /cs/user/portrait/**
       - /cs/user/portrait
@@ -161,7 +185,6 @@ security:
       - /cs/customer-service/faqs
       - /
       - /health
-      - /cs/courses/ai/**
       - /cs/recommend/**
       - /ls/questions/page
       - /ls/notes/page
@@ -181,10 +204,6 @@ security:
       - /code
       - /error
       - /favicon.ico
-      - /doc.html
-      - /swagger-ui/**
-      - /v3/api-docs/**
-      - /webjars/**
 
 management:
   endpoints:

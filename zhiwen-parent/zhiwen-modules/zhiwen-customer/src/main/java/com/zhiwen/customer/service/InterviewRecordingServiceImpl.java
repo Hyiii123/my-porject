@@ -224,7 +224,8 @@ public class InterviewRecordingServiceImpl implements IInterviewRecordingService
             throw new ServiceException("无权删除该录音记录");
         }
         recordingMapper.deleteById(recordingId);
-        safeDelete(resolveStoredFile(rec.getFileName()));
+        Path target = resolveStoredFile(rec.getFileName());
+        runAfterCommit(() -> safeDelete(target));
         log.info("【面试永久录音】已删除 recordingId={} sessionId={}", recordingId, rec.getSessionId());
     }
 
@@ -239,10 +240,26 @@ public class InterviewRecordingServiceImpl implements IInterviewRecordingService
             return;
         }
         recordingMapper.delete(new LambdaQueryWrapper<InterviewRecording>().in(InterviewRecording::getSessionId, sessionIds));
+        List<Path> targets = new ArrayList<>();
         for (InterviewRecording rec : recs) {
             if (StringUtils.hasText(rec.getFileName())) {
-                safeDelete(resolveStoredFile(rec.getFileName()));
+                targets.add(resolveStoredFile(rec.getFileName()));
             }
+        }
+        runAfterCommit(() -> targets.forEach(this::safeDelete));
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    });
+        } else {
+            action.run();
         }
     }
 

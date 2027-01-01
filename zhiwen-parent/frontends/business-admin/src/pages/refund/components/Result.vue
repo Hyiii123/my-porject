@@ -143,37 +143,44 @@ const handleSubmit = async (str) => {
       id: route.params.id,
     }
 
+    let ok = false
     await refundApproval(parent)
       .then((res) => {
         if (res.code === 200) {
+          ok = true
           ElMessage({
-
             message: "恭喜你，操作成功！",
             type: "success",
             showClose:false,
           })
           ruleFormRef.value.resetFields()
-          getNextOrder()
         } else {
           ElMessage({
-
-            message: res.data.msg,
+            message: res.data?.msg || res.msg || "审批失败",
             type: "error",
             showClose:false,
           })
         }
       })
-      .catch((err) => { })
+      .catch((err) => {
+        ElMessage.error(err?.message || "审批请求失败")
+      })
+    if (!ok) return
     // 返回退款列表页
     if (str === "getback") {
       router.push({
         path: "/order/refund",
       })
     } else {
-      // 返回并继续
-      router.push({
-        path: `/order/refundDetails/` + refundId.value,
-      })
+      await getNextOrder()
+      if (refundId.value) {
+        router.push({
+          path: `/order/refundDetails/` + refundId.value,
+        })
+      } else {
+        ElMessage.info("已无更多待审批退款单，已返回列表")
+        router.push({ path: "/order/refund" })
+      }
     }
   }
 }

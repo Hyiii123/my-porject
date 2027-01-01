@@ -9,3 +9,4 @@ export * from './utils/validate.js';
 export * from './utils/request.js';
 export * from './utils/motion.js';
 export * from './utils/format.js';
+export * from './utils/sanitize.js';

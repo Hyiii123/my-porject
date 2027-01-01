@@ -47,10 +47,9 @@ public class TradeOrderTimeoutConsumer extends AbstractJsonMqConsumer {
             return;
         }
         AjaxResult result = tradeInternalService.cancelOrder(orderId, SecurityConstants.INNER);
-        if (result != null && !result.isSuccess()) {
-            log.warn("【Zhiwen-MQ消息中枢-交易领域】关单接口返回非成功状态: orderId={}, result={}", orderId, result);
-        } else {
-            log.info("【Zhiwen-MQ消息中枢-交易领域】订单超时关单执行完毕, orderId={}, 响应结果={}", orderId, result);
+        if (result == null || !result.isSuccess()) {
+            throw new IllegalStateException("关单接口返回非成功状态，触发 MQ 重试: orderId=" + orderId + ", result=" + result);
         }
+        log.info("【Zhiwen-MQ消息中枢-交易领域】订单超时关单执行完毕, orderId={}, 响应结果={}", orderId, result);
     }
 }

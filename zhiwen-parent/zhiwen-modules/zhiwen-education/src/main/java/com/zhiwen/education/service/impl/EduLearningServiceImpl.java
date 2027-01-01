@@ -51,6 +51,9 @@ public class EduLearningServiceImpl implements IEduLearningService {
     @Autowired(required = false)
     private com.zhiwen.common.redis.service.RedisService redisService;
 
+    @Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     public EduLearningServiceImpl(EduLearningRecordMapper learningMapper,
                                   EduLearningPlanMapper planMapper,
                                   EduCourseMapper courseMapper,
@@ -397,8 +400,35 @@ public class EduLearningServiceImpl implements IEduLearningService {
     @Transactional
     public EduLearningRecord saveLearning(EduLearningRecord value) {
         require(value != null && value.getCourseId() != null, "课程不能为空");
-        Long userId = currentUserId();
+        Long userId = requireCurrentUserId();
         LocalDateTime now = LocalDateTime.now();
+
+        EduCourse course = courseService.requireCourse(value.getCourseId());
+        boolean isFreeCourse = Integer.valueOf(1).equals(course.getIsFree())
+                || course.getPrice() == null || course.getPrice().compareTo(BigDecimal.ZERO) <= 0;
+
+        EduLearningRecord summary = learningMapper.selectOne(new LambdaQueryWrapper<EduLearningRecord>()
+                .eq(EduLearningRecord::getUserId, userId)
+                .eq(EduLearningRecord::getCourseId, value.getCourseId())
+                .isNull(EduLearningRecord::getCatalogId)
+                .last("limit 1"));
+
+        // 付费课程必须先由交易履约创建开课记录，严禁学员自行调用进度接口“自开课”
+        if (!isFreeCourse && summary == null) {
+            throw new com.zhiwen.common.core.exception.ServiceException("请先购买该课程后再记录学习进度", 403);
+        }
+
+        EduCourseCatalog targetCatalog = null;
+        if (value.getCatalogId() != null) {
+            targetCatalog = catalogMapper.selectById(value.getCatalogId());
+            require(targetCatalog != null && Objects.equals(targetCatalog.getCourseId(), value.getCourseId()),
+                    "小节不存在或不属于当前课程");
+        }
+
+        // 严格钳位客户端上报进度到 [0, 100]
+        BigDecimal requestedPct = value.getProgressPercent() != null
+                ? value.getProgressPercent().max(BigDecimal.ZERO).min(BigDecimal.valueOf(100))
+                : BigDecimal.ZERO;
 
         EduLearningRecord old = null;
         if (value.getCatalogId() != null) {
@@ -407,15 +437,24 @@ public class EduLearningServiceImpl implements IEduLearningService {
                     .eq(EduLearningRecord::getCourseId, value.getCourseId())
                     .eq(EduLearningRecord::getCatalogId, value.getCatalogId())
                     .last("limit 1"));
+            int catalogDur = (targetCatalog != null && targetCatalog.getDurationSeconds() != null)
+                    ? targetCatalog.getDurationSeconds() : 0;
             if (old == null) {
+                BigDecimal initialPct = requestedPct;
+                if (catalogDur > 30 && requestedPct.compareTo(BigDecimal.valueOf(25)) > 0) {
+                    // 首次上报防直接刷满 100%：按上报观看时长与课节时长钳位
+                    int reportedSec = value.getProgressSeconds() != null ? Math.max(0, value.getProgressSeconds()) : 0;
+                    BigDecimal maxAllowed = BigDecimal.valueOf(Math.min(100.0, Math.max(25.0, reportedSec * 100.0 / catalogDur)));
+                    initialPct = initialPct.min(maxAllowed);
+                }
                 value.setId(newId());
                 value.setUserId(userId);
-                value.setProgressPercent(defaultValue(value.getProgressPercent(), BigDecimal.ZERO));
-                value.setProgressSeconds(defaultValue(value.getProgressSeconds(), 0));
-                value.setLearnDurationSeconds(defaultValue(value.getLearnDurationSeconds(), 0));
-                value.setCompletedLessons(defaultValue(value.getCompletedLessons(), 0));
-                value.setTotalLessons(defaultValue(value.getTotalLessons(), courseService.courseLessonCount(value.getCourseId())));
-                value.setStatus(defaultValue(value.getStatus(), 1));
+                value.setProgressPercent(initialPct);
+                value.setProgressSeconds(value.getProgressSeconds() != null ? Math.max(0, value.getProgressSeconds()) : 0);
+                value.setLearnDurationSeconds(value.getLearnDurationSeconds() != null ? Math.max(0, value.getLearnDurationSeconds()) : 0);
+                value.setCompletedLessons(0);
+                value.setTotalLessons(courseService.courseLessonCount(value.getCourseId()));
+                value.setStatus(initialPct.compareTo(BigDecimal.valueOf(90)) >= 0 ? 2 : 1);
                 value.setLastLearnTime(now);
                 value.setCreateTime(now);
                 value.setUpdateTime(now);
@@ -424,12 +463,16 @@ public class EduLearningServiceImpl implements IEduLearningService {
                 learningMapper.insert(value);
                 old = value;
             } else {
-                if (value.getProgressPercent() != null) {
-                    BigDecimal newPercent = value.getProgressPercent().max(BigDecimal.ZERO).min(BigDecimal.valueOf(100));
-                    // 仅当新进度大于旧进度时更新，避免学员回看或重温视频时进度被覆盖为 0%
-                    if (old.getProgressPercent() == null || newPercent.compareTo(old.getProgressPercent()) > 0) {
-                        old.setProgressPercent(newPercent);
-                    }
+                BigDecimal prevPct = old.getProgressPercent() != null ? old.getProgressPercent() : BigDecimal.ZERO;
+                BigDecimal allowedPct = requestedPct;
+                if (catalogDur > 30 && old.getLastLearnTime() != null) {
+                    long wallSec = Math.max(5L, java.time.Duration.between(old.getLastLearnTime(), now).getSeconds());
+                    double maxDelta = (wallSec * 2.5 * 100.0) / catalogDur;
+                    BigDecimal ceiling = prevPct.add(BigDecimal.valueOf(Math.max(5.0, maxDelta))).min(BigDecimal.valueOf(100));
+                    allowedPct = requestedPct.min(ceiling);
+                }
+                if (allowedPct.compareTo(prevPct) > 0) {
+                    old.setProgressPercent(allowedPct);
                 }
                 if (value.getProgressSeconds() != null) {
                     old.setProgressSeconds(Math.max(0, value.getProgressSeconds()));
@@ -438,25 +481,16 @@ public class EduLearningServiceImpl implements IEduLearningService {
                     int oldDuration = old.getLearnDurationSeconds() != null ? old.getLearnDurationSeconds() : 0;
                     old.setLearnDurationSeconds(Math.max(oldDuration, value.getLearnDurationSeconds()));
                 }
-                if (value.getCompletedLessons() != null) old.setCompletedLessons(value.getCompletedLessons());
-                if (value.getTotalLessons() != null) old.setTotalLessons(value.getTotalLessons());
-                if (value.getStatus() != null) {
-                    // 若旧状态已为 2 (已完成)，则不能被重看视频冲刷降级为 1 (学习中)
-                    if (old.getStatus() == null || old.getStatus() != 2 || value.getStatus() == 2) {
-                        old.setStatus(value.getStatus());
-                    }
+                if (old.getProgressPercent() != null && old.getProgressPercent().compareTo(BigDecimal.valueOf(90)) >= 0) {
+                    old.setStatus(2);
+                } else if (old.getStatus() == null || old.getStatus() != 2) {
+                    old.setStatus(1);
                 }
                 old.setLastLearnTime(now);
                 old.setUpdateTime(now);
                 learningMapper.updateById(old);
             }
         }
-
-        EduLearningRecord summary = learningMapper.selectOne(new LambdaQueryWrapper<EduLearningRecord>()
-                .eq(EduLearningRecord::getUserId, userId)
-                .eq(EduLearningRecord::getCourseId, value.getCourseId())
-                .isNull(EduLearningRecord::getCatalogId)
-                .last("limit 1"));
 
         int totalLessons = courseService.courseLessonCount(value.getCourseId());
         long completedCount = learningMapper.selectCount(new LambdaQueryWrapper<EduLearningRecord>()
@@ -466,16 +500,15 @@ public class EduLearningServiceImpl implements IEduLearningService {
                 .and(w -> w.ge(EduLearningRecord::getProgressPercent, 90).or().eq(EduLearningRecord::getStatus, 2)));
         BigDecimal overallPercent;
         if (totalLessons <= 0) {
-            overallPercent = value.getProgressPercent() != null ? value.getProgressPercent() : BigDecimal.ZERO;
+            // 无目录课程：免费课允许按钳位进度更新，禁止单次虚报 100% 之外异常值
+            overallPercent = value.getCatalogId() == null ? BigDecimal.ZERO : requestedPct;
             totalLessons = Math.max(1, (int) completedCount);
         } else {
             overallPercent = BigDecimal.valueOf(completedCount * 100.0 / totalLessons)
-                    .setScale(2, RoundingMode.HALF_UP);
-            if (overallPercent.compareTo(BigDecimal.valueOf(100)) > 0) {
-                overallPercent = BigDecimal.valueOf(100);
-            }
-            if (completedCount == 0 && value.getProgressPercent() != null) {
-                overallPercent = value.getProgressPercent().divide(BigDecimal.valueOf(totalLessons), 2, RoundingMode.HALF_UP);
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .min(BigDecimal.valueOf(100));
+            if (completedCount == 0 && old != null && old.getProgressPercent() != null) {
+                overallPercent = old.getProgressPercent().divide(BigDecimal.valueOf(totalLessons), 2, RoundingMode.HALF_UP);
             }
         }
 
@@ -488,8 +521,8 @@ public class EduLearningServiceImpl implements IEduLearningService {
             summary.setCourseId(value.getCourseId());
             summary.setCatalogId(null);
             summary.setProgressPercent(overallPercent);
-            summary.setProgressSeconds(defaultValue(value.getProgressSeconds(), 0));
-            summary.setLearnDurationSeconds(defaultValue(value.getLearnDurationSeconds(), 0));
+            summary.setProgressSeconds(value.getProgressSeconds() != null ? Math.max(0, value.getProgressSeconds()) : 0);
+            summary.setLearnDurationSeconds(value.getLearnDurationSeconds() != null ? Math.max(0, value.getLearnDurationSeconds()) : 0);
             summary.setCompletedLessons((int) completedCount);
             summary.setTotalLessons(totalLessons);
             summary.setStatus(overallPercent.compareTo(BigDecimal.valueOf(100)) >= 0 ? 2 : 1);
@@ -500,7 +533,6 @@ public class EduLearningServiceImpl implements IEduLearningService {
             summary.setVersion(0);
             learningMapper.insert(summary);
         } else {
-            // 防倒退保护：课程总体学习进度保持单调递增，避免重温视频将已获得的进度覆盖冲刷为更低值
             if (summary.getProgressPercent() == null || overallPercent.compareTo(summary.getProgressPercent()) > 0) {
                 summary.setProgressPercent(overallPercent);
             }
@@ -514,11 +546,24 @@ public class EduLearningServiceImpl implements IEduLearningService {
             learningMapper.updateById(summary);
         }
 
-        // 完课状态跃迁判定：若从非完成跃迁为已完成(status=2)，触发 RocketMQ 完课打卡异步广播
+        // 完课奖励幂等保护：事务提交后再发送 MQ，且检查积分账本避免 restartLearning 无限刷 +50 分
         boolean wasCompleted = oldStatus != null && oldStatus == 2;
         boolean isCompleted = summary.getStatus() != null && summary.getStatus() == 2;
-        if (!wasCompleted && isCompleted) {
-            sendCourseCompletedMessage(userId, value.getCourseId(), overallPercent);
+        if (!wasCompleted && isCompleted && !hasCourseCompleteReward(userId, value.getCourseId())) {
+            final Long fUid = userId;
+            final Long fCourseId = value.getCourseId();
+            final BigDecimal fPercent = overallPercent;
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                sendCourseCompletedMessage(fUid, fCourseId, fPercent);
+                            }
+                        });
+            } else {
+                sendCourseCompletedMessage(fUid, fCourseId, fPercent);
+            }
         }
 
         try {
@@ -539,7 +584,26 @@ public class EduLearningServiceImpl implements IEduLearningService {
             log.warn("联动更新学习计划异常: {}", ex.getMessage());
         }
 
+        if (redisService != null) {
+            try {
+                java.util.Collection<String> keys = redisService.scanKeys("edu:learning:page:" + userId + ":*", 100);
+                if (keys != null && !keys.isEmpty()) redisService.deleteObject(keys);
+            } catch (Exception ignored) {}
+        }
+
         return summary;
+    }
+
+    private boolean hasCourseCompleteReward(Long userId, Long courseId) {
+        if (jdbcTemplate == null || userId == null || courseId == null) return false;
+        try {
+            Integer cnt = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM edu_points_ledger WHERE user_id = ? AND source_type = 'course_complete' AND biz_id = ?",
+                    Integer.class, userId, String.valueOf(courseId));
+            return cnt != null && cnt > 0;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void sendCourseCompletedMessage(Long userId, Long courseId, BigDecimal percent) {

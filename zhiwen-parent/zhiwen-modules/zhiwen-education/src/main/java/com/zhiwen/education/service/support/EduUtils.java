@@ -214,8 +214,8 @@ public final class EduUtils {
         return switch (value) {
             case "single", "single_choice", "1" -> "single";
             case "multiple", "multiple_choice", "2" -> "multiple";
-            case "judge", "判断", "3" -> "judge";
-            case "fill", "blank", "4" -> "blank";
+            case "judge", "判断", "3", "4" -> "judge";
+            case "fill", "blank", "5" -> "blank";
             default -> value;
         };
     }

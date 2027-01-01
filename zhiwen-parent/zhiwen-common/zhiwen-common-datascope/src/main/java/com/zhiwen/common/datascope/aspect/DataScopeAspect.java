@@ -93,8 +93,16 @@ public class DataScopeAspect
         StringBuilder sqlString = new StringBuilder();
         List<String> conditions = new ArrayList<String>();
 
+        if (user == null || user.getRoles() == null || user.getRoles().isEmpty())
+        {
+            return;
+        }
         for (SysRole role : user.getRoles())
         {
+            if (role == null)
+            {
+                continue;
+            }
             String dataScope = role.getDataScope();
             if (!DATA_SCOPE_CUSTOM.equals(dataScope) && conditions.contains(dataScope))
             {

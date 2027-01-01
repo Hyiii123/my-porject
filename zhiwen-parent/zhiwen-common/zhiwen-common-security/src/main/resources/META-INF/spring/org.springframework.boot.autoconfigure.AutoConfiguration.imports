@@ -1,4 +1,5 @@
 com.zhiwen.common.security.config.WebMvcConfig
+com.zhiwen.common.security.config.TokenEvictionSubscriberConfig
 com.zhiwen.common.security.service.TokenService
 com.zhiwen.common.security.aspect.PreAuthorizeAspect
 com.zhiwen.common.security.aspect.InnerAuthAspect

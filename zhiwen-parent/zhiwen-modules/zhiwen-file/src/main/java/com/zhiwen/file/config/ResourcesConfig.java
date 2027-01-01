@@ -36,15 +36,19 @@ public class ResourcesConfig implements WebMvcConfigurer
     }
 
     /**
-     * 开启跨域
+     * 开启受控跨域（禁止 wildcard "*" 放大防盗链风险）
      */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        // 设置允许跨域的路由
-        registry.addMapping(localFilePrefix  + "/**")
-                // 设置允许跨域请求的域名
-                .allowedOrigins("*")
-                // 设置允许的方法
-                .allowedMethods("GET");
+        registry.addMapping(localFilePrefix + "/**")
+                .allowedOrigins(
+                        "https://zhiwenedu.online",
+                        "https://study.zhiwenedu.online",
+                        "https://admin.zhiwenedu.online",
+                        "http://47.121.28.132:18081",
+                        "http://47.121.28.132:18082",
+                        "http://localhost:18081",
+                        "http://localhost:18082")
+                .allowedMethods("GET", "HEAD");
     }
 }

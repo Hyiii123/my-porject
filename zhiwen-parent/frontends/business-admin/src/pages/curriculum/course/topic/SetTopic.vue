@@ -89,14 +89,14 @@
                 <span
                   class="titleText item"
                   @dragstart="drag($event, option)"
-                  v-html="option.name"
+                  v-html="sanitizeHtml(option.name)"
                 ></span>
               </template>
               <div class="popicCon">
-                <div class="tit" v-html="tipicData.name"></div>
+                <div class="tit" v-html="sanitizeHtml(tipicData.name)"></div>
                 <ul>
                   <li v-for="(item, index) in tipicData.options" :key="index">
-                    {{ numLetter(index + 1) }}.<span v-html="item"></span>
+                    {{ numLetter(index + 1) }}.<span v-html="sanitizeHtml(item)"></span>
                   </li>
                 </ul>
                 <div class="answer">
@@ -113,7 +113,7 @@
                     答案解析：
                     <div
                       v-html="
-                        tipicData.analysis === '' ? '无' : tipicData.analysis
+                        sanitizeHtml(tipicData.analysis === '' ? '无' : tipicData.analysis)
                       "
                     ></div>
                   </div>
@@ -155,6 +155,7 @@ import { formatSeconds, numLetter } from "@/utils/index"
 // 接口api
 import { getTypeAll } from "@/api/api"
 import { getSubjectPage, getDetails } from "@/api/title"
+import { sanitizeHtml } from "@zhiwen/shared"
 // 获取父组件值、方法
 const props = defineProps({
   // 弹层隐藏显示

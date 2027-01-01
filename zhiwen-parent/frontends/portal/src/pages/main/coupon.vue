@@ -72,32 +72,35 @@ const getCollectableCouponData = async () => {
     });
 }
 
-// 优惠券领取
+// 优惠券领取（加防重复点击集合锁）
+const claimingCouponIds = new Set()
 const getCouponData = async (item) => {
   const id = item.id
-  await getCoupon({id:id})
-  .then((res) => {
-      if (res.code == 200) {
-        // 领取成功之后重新刷新列表
-        getCollectableCouponData()
-        item.recieveStatus = 2
-        ElMessage({
-          message:'优惠券领取成功!',
-          type: 'success'
-        });
-      } else {
-        ElMessage({
-          message:res.data.msg,
-          type: 'error'
-        });
-      }
-    })
-    .catch(() => {
+  if (!id || claimingCouponIds.has(id)) return
+  claimingCouponIds.add(id)
+  try {
+    const res = await getCoupon({ id })
+    if (res.code == 200) {
+      getCollectableCouponData()
+      item.recieveStatus = 2
       ElMessage({
-        message: "分类请求出错！",
+        message: '优惠券领取成功!',
+        type: 'success'
+      })
+    } else {
+      ElMessage({
+        message: res.data?.msg || res.msg || '领取失败',
         type: 'error'
-      });
-    });
+      })
+    }
+  } catch {
+    ElMessage({
+      message: '领取优惠券失败，请稍后重试',
+      type: 'error'
+    })
+  } finally {
+    claimingCouponIds.delete(id)
+  }
 }
 
 </script>

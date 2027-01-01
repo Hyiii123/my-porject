@@ -768,12 +768,12 @@ const formatNowTimeStr = () => {
 }
 
 const triggerRecalculate = async () => {
+  if (isRecalculating.value) return
   if (streamAbortController) {
     try { streamAbortController.abort() } catch (e) {}
     streamAbortController = null
   }
   streamAbortController = new AbortController()
-  if (isRecalculating.value) return
   if (!isExpanded.value) {
     isExpanded.value = true
   }

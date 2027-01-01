@@ -53,6 +53,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @PostMapping("/orgs")
+    @RequiresPermissions("education:course:edit")
     public AjaxResult saveOrg(@RequestBody Map<String, Object> body) {
         String name = str(body, "name");
         String code = str(body, "code");
@@ -85,6 +86,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @PostMapping("/cohorts")
+    @RequiresPermissions("education:course:edit")
     public AjaxResult createCohort(@RequestBody Map<String, Object> body) {
         String name = str(body, "name");
         if (!StringUtils.hasText(name)) throw new ServiceException("班级名称不能为空");
@@ -120,6 +122,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @PostMapping("/cohorts/{id}/members")
+    @RequiresPermissions("education:course:edit")
     public AjaxResult addCohortMember(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         Long userId = Long.valueOf(String.valueOf(body.get("userId")));
         String userName = def(str(body, "userName"), "学员#" + userId);
@@ -130,6 +133,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @PostMapping("/cohorts/{id}/nudge")
+    @RequiresPermissions("education:course:edit")
     public AjaxResult sendNudge(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         String msg = str(body, "message");
         if (!StringUtils.hasText(msg)) throw new ServiceException("督学提醒内容不能为空");
@@ -187,6 +191,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @PostMapping("/moderation/{type}/{id}/action")
+    @RequiresPermissions("education:course:edit")
     public AjaxResult moderateItem(@PathVariable String type, @PathVariable Long id, @RequestBody Map<String, Object> body) {
         String action = str(body, "action");
         String note = str(body, "note");
@@ -206,6 +211,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @PostMapping("/sensitive-words")
+    @RequiresPermissions("education:course:edit")
     public AjaxResult addWord(@RequestBody Map<String, Object> body) {
         String word = str(body, "word");
         if (!StringUtils.hasText(word)) throw new ServiceException("敏感词不能为空");
@@ -216,6 +222,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @DeleteMapping("/sensitive-words/{id}")
+    @RequiresPermissions("education:course:remove")
     public AjaxResult deleteWord(@PathVariable Long id) {
         jdbcTemplate.update("DELETE FROM edu_sensitive_word WHERE id = ?", id);
         return success();
@@ -233,6 +240,7 @@ public class InstitutionAdminController extends BaseController {
     }
 
     @PutMapping("/exams/records/{id}/score")
+    @RequiresPermissions("education:exam:edit")
     public AjaxResult manualGrade(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         double score = Double.parseDouble(String.valueOf(body.get("score")));
         jdbcTemplate.update("UPDATE edu_exam_record SET score = ?, status = 2 WHERE id = ?", Math.max(0, Math.min(100, score)), id);

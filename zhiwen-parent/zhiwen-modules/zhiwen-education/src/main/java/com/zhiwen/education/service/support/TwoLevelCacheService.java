@@ -34,6 +34,18 @@ public class TwoLevelCacheService {
     @Autowired(required = false)
     private RedisService redisService;
 
+    private final Object[] stripeLocks = new Object[64];
+
+    {
+        for (int i = 0; i < stripeLocks.length; i++) {
+            stripeLocks[i] = new Object();
+        }
+    }
+
+    private Object lockForKey(String key) {
+        return stripeLocks[(key.hashCode() & Integer.MAX_VALUE) % stripeLocks.length];
+    }
+
     @SuppressWarnings("unchecked")
     public <T> T get(String key, Class<T> clazz, Callable<T> loader, long l2Ttl, TimeUnit l2Unit) {
         if (key == null) return null;
@@ -45,8 +57,8 @@ public class TwoLevelCacheService {
             if (clazz.isInstance(l1Val)) return (T) l1Val;
         }
 
-        // 2. 单飞防击穿：先抢锁再查 L2 Redis / 回源 DB，杜绝 L1 过期瞬间并发惊群打爆 Redis
-        synchronized (key.intern()) {
+        // 2. 分段锁单飞防击穿（严禁使用 key.intern() 撑爆 JVM String Table）
+        synchronized (lockForKey(key)) {
             Object recheck = l1Cache.getIfPresent(key);
             if (recheck != null) {
                 return NULL_SENTINEL.equals(recheck) ? null : (T) recheck;

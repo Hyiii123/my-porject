@@ -93,7 +93,6 @@ export async function downloadAuthCsv(url, filename, tokenKey = 'adminToken') {
   const headers = {};
   if (token && token !== 'null' && token !== 'undefined') {
     headers.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
-    headers.authorization = token;
   }
   const resp = await fetch(url, { headers });
   if (!resp.ok) {

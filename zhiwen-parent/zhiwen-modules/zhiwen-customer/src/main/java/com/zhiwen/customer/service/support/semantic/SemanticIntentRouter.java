@@ -60,8 +60,17 @@ public class SemanticIntentRouter {
     private final Map<String, float[]> roleVectors = new ConcurrentHashMap<>();
     private final Map<Integer, float[]> difficultyVectors = new ConcurrentHashMap<>();
 
-    private final Map<String, float[]> localEmbeddingCache = new ConcurrentHashMap<>(2048);
-    private final Map<String, UserIntent> localIntentCache = new ConcurrentHashMap<>(2048);
+    // 使用 Caffeine 有界 LRU 缓存替换非淘汰 ConcurrentHashMap，防止常驻 40–60MB 堆内存
+    private final Map<String, float[]> localEmbeddingCache = com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+            .maximumSize(2000)
+            .expireAfterAccess(30, java.util.concurrent.TimeUnit.MINUTES)
+            .<String, float[]>build()
+            .asMap();
+    private final Map<String, UserIntent> localIntentCache = com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+            .maximumSize(2000)
+            .expireAfterAccess(30, java.util.concurrent.TimeUnit.MINUTES)
+            .<String, UserIntent>build()
+            .asMap();
 
     private final AtomicLong cacheHitCount = new AtomicLong(0);
     private final AtomicLong cacheMissCount = new AtomicLong(0);

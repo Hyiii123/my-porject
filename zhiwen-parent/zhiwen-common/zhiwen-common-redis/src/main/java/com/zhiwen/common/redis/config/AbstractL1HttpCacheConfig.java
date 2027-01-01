@@ -152,6 +152,10 @@ public abstract class AbstractL1HttpCacheConfig implements WebMvcConfigurer {
         registry.addInterceptor(new HandlerInterceptor() {
             @Override
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+                if (isPrivilegedHandler(handler)) {
+                    request.setAttribute("zw.l1.skip", Boolean.TRUE);
+                    return true;
+                }
                 String key = resolveCacheKey(request);
                 if (key != null) {
                     String cached = l1Cache.getIfPresent(key);
@@ -175,6 +179,31 @@ public abstract class AbstractL1HttpCacheConfig implements WebMvcConfigurer {
                 }
             }
         }).addPathPatterns("/**");
+    }
+
+    /**
+     * 检查目标处理器是否带有权限或角色鉴权注解：若有则跳过 Pre-AOP L1 缓存短路，避免绕过 RBAC 校验
+     */
+    private static boolean isPrivilegedHandler(Object handler) {
+        if (!(handler instanceof org.springframework.web.method.HandlerMethod hm)) {
+            return false;
+        }
+        return hasAuthAnnotation(hm.getMethod()) || hasAuthAnnotation(hm.getBeanType());
+    }
+
+    private static boolean hasAuthAnnotation(java.lang.reflect.AnnotatedElement el) {
+        if (el == null) {
+            return false;
+        }
+        for (java.lang.annotation.Annotation ann : el.getAnnotations()) {
+            String name = ann.annotationType().getName();
+            if ("com.zhiwen.common.security.annotation.RequiresPermissions".equals(name)
+                    || "com.zhiwen.common.security.annotation.RequiresRoles".equals(name)
+                    || "com.zhiwen.common.security.annotation.InnerAuth".equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -202,7 +231,11 @@ public abstract class AbstractL1HttpCacheConfig implements WebMvcConfigurer {
                                       ServerHttpRequest request, ServerHttpResponse response) {
             if (isCacheableJsonBody(body, selectedContentType, response)
                     && request instanceof ServletServerHttpRequest servletReq) {
-                String key = owner.resolveCacheKey(servletReq.getServletRequest());
+                HttpServletRequest rawReq = servletReq.getServletRequest();
+                if (Boolean.TRUE.equals(rawReq.getAttribute("zw.l1.skip"))) {
+                    return body;
+                }
+                String key = owner.resolveCacheKey(rawReq);
                 if (key != null) {
                     try {
                         String json = (body instanceof String str) ? str : objectMapper.writeValueAsString(body);

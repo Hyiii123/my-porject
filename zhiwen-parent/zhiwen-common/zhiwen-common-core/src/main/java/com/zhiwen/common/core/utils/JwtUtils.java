@@ -1,5 +1,6 @@
 package com.zhiwen.common.core.utils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import com.zhiwen.common.core.constant.SecurityConstants;
 import com.zhiwen.common.core.constant.TokenConstants;
@@ -9,14 +10,40 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 
 /**
- * Jwt工具类
+ * Jwt工具类（强密钥校验，移除弱旧密钥回退，全部 Claims 读取防空）
  *
  * @author zhiwen
  */
 public class JwtUtils
 {
-    public static String secret = TokenConstants.SECRET;
-    public static String legacySecret = TokenConstants.LEGACY_SECRET;
+    public static volatile String secret = resolveSecret();
+
+    private static String resolveSecret()
+    {
+        String configured = System.getenv(TokenConstants.SECRET_ENV);
+        if (configured == null || configured.isBlank())
+        {
+            configured = System.getProperty(TokenConstants.SECRET_ENV);
+        }
+        return (configured != null && configured.trim().getBytes(StandardCharsets.UTF_8).length >= 32)
+                ? configured.trim()
+                : null;
+    }
+
+    private static String requireSecret()
+    {
+        String s = secret;
+        if (s == null || s.isBlank())
+        {
+            s = resolveSecret();
+            secret = s;
+        }
+        if (s == null || s.getBytes(StandardCharsets.UTF_8).length < 32)
+        {
+            throw new IllegalStateException("未配置安全的 " + TokenConstants.SECRET_ENV + " 环境变量（至少 32 字节）");
+        }
+        return s;
+    }
 
     /**
      * 从数据声明生成令牌
@@ -26,8 +53,10 @@ public class JwtUtils
      */
     public static String createToken(Map<String, Object> claims)
     {
-        String token = Jwts.builder().setClaims(claims).signWith(SignatureAlgorithm.HS512, secret).compact();
-        return token;
+        return Jwts.builder()
+                .setClaims(claims)
+                .signWith(SignatureAlgorithm.HS512, requireSecret())
+                .compact();
     }
 
     /**
@@ -42,37 +71,30 @@ public class JwtUtils
         {
             return null;
         }
-        try {
-            return Jwts.parser().setSigningKey(secret).parseClaimsJws(token).getBody();
-        } catch (Exception e) {
-            if (legacySecret != null && !legacySecret.isEmpty()) {
-                try {
-                    return Jwts.parser().setSigningKey(legacySecret).parseClaimsJws(token).getBody();
-                } catch (Exception ignored) {
-                    return null;
-                }
-            }
+        try
+        {
+            return Jwts.parser().setSigningKey(requireSecret()).parseClaimsJws(token.trim()).getBody();
+        }
+        catch (IllegalStateException ex)
+        {
+            throw ex;
+        }
+        catch (Exception e)
+        {
             return null;
         }
     }
 
     /**
      * 根据令牌获取用户标识
-     *
-     * @param token 令牌
-     * @return 用户ID
      */
     public static String getUserKey(String token)
     {
-        Claims claims = parseToken(token);
-        return getValue(claims, SecurityConstants.USER_KEY);
+        return getValue(parseToken(token), SecurityConstants.USER_KEY);
     }
 
     /**
-     * 根据令牌获取用户标识
-     *
-     * @param claims 身份信息
-     * @return 用户ID
+     * 根据身份信息获取用户标识
      */
     public static String getUserKey(Claims claims)
     {
@@ -81,21 +103,14 @@ public class JwtUtils
 
     /**
      * 根据令牌获取用户ID
-     *
-     * @param token 令牌
-     * @return 用户ID
      */
     public static String getUserId(String token)
     {
-        Claims claims = parseToken(token);
-        return getValue(claims, SecurityConstants.DETAILS_USER_ID);
+        return getValue(parseToken(token), SecurityConstants.DETAILS_USER_ID);
     }
 
     /**
      * 根据身份信息获取用户ID
-     *
-     * @param claims 身份信息
-     * @return 用户ID
      */
     public static String getUserId(Claims claims)
     {
@@ -104,21 +119,14 @@ public class JwtUtils
 
     /**
      * 根据令牌获取用户名
-     *
-     * @param token 令牌
-     * @return 用户名
      */
     public static String getUserName(String token)
     {
-        Claims claims = parseToken(token);
-        return getValue(claims, SecurityConstants.DETAILS_USERNAME);
+        return getValue(parseToken(token), SecurityConstants.DETAILS_USERNAME);
     }
 
     /**
      * 根据身份信息获取用户名
-     *
-     * @param claims 身份信息
-     * @return 用户名
      */
     public static String getUserName(Claims claims)
     {
@@ -126,14 +134,14 @@ public class JwtUtils
     }
 
     /**
-     * 根据身份信息获取键值
-     *
-     * @param claims 身份信息
-     * @param key 键
-     * @return 值
+     * 根据身份信息获取键值（claims 为空时安全返回空串）
      */
     public static String getValue(Claims claims, String key)
     {
+        if (claims == null || key == null)
+        {
+            return "";
+        }
         return Convert.toStr(claims.get(key), "");
     }
 }

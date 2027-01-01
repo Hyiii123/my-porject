@@ -148,9 +148,14 @@ public class ResumeTextExtractor {
                     int pagesToOcr = Math.min(document.getNumberOfPages(), 10);
                     List<byte[]> pagePngs = new ArrayList<>(pagesToOcr);
                     for (int p = 0; p < pagesToOcr; p++) {
-                        BufferedImage img = renderer.renderImageWithDPI(p, 150, ImageType.RGB);
+                        // 动态限缩 DPI，强制渲染最长边 <= 1600px，彻底防范伪造 /MediaBox PDF 内存炸弹 OOM
+                        org.apache.pdfbox.pdmodel.common.PDRectangle box = document.getPage(p).getCropBox();
+                        float maxPt = Math.max(1f, Math.max(box.getWidth(), box.getHeight()));
+                        float safeDpi = Math.min(150f, Math.max(36f, (1600f / maxPt) * 72f));
+                        BufferedImage img = renderer.renderImageWithDPI(p, safeDpi, ImageType.RGB);
                         ByteArrayOutputStream baos = new ByteArrayOutputStream();
                         ImageIO.write(img, "png", baos);
+                        img.flush();
                         pagePngs.add(baos.toByteArray());
                     }
                     String ocrText = rapidOcrClient.recognizeBatchPages(pagePngs);

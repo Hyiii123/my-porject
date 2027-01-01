@@ -116,8 +116,30 @@ def _decode_base64_image(raw_b64: str) -> bytes:
     return img_bytes
 
 
+_embed_lock = threading.Lock()
+MAX_IMAGE_PIXELS = 25_000_000
+MAX_IMAGE_DIM = 8192
+
+
+def _validate_image_dimensions(img_bytes: bytes):
+    """Pre-check PNG/JPEG/WebP dimensions with Pillow before OCR to block decompression bomb OOM."""
+    try:
+        from PIL import Image
+        import io
+        Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+        with Image.open(io.BytesIO(img_bytes)) as im:
+            w, h = im.size
+            if w <= 0 or h <= 0 or w > MAX_IMAGE_DIM or h > MAX_IMAGE_DIM or (w * h) > MAX_IMAGE_PIXELS:
+                raise HTTPException(status_code=413, detail=f"Image dimensions too large ({w}x{h})")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid or unsupported image format")
+
+
 def _run_ocr_bytes(img_bytes: bytes):
     global _ocr_last_used
+    _validate_image_dimensions(img_bytes)
     engine = get_ocr_engine()
     t0 = time.time()
     with _ocr_lock:
@@ -174,7 +196,8 @@ class EmbedRequest(BaseModel):
 def embed(req: EmbedRequest):
     if model is None:
         raise HTTPException(status_code=503, detail="Embedding disabled in OCR_ONLY_MODE")
-    vec = list(model.embed([req.text]))[0]
+    with _embed_lock:
+        vec = list(model.embed([req.text]))[0]
     return {"vector": [round(float(v), 6) for v in vec]}
 
 

@@ -22,8 +22,12 @@ public class KnowledgeTracingService {
     private final BayesianKnowledgeTracingEngine bktEngine;
     private final RedisService redisService;
 
-    // 内存兜底存储 (当 Redis 离线时平滑保底)
-    private final Map<Long, Map<String, KnowledgePointMasteryVO>> fallbackStore = new ConcurrentHashMap<>();
+    // 有界内存兜底存储 (防止匿名 userId 轮询撑爆 JVM 堆)
+    private final Map<Long, Map<String, KnowledgePointMasteryVO>> fallbackStore = com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+            .maximumSize(2000)
+            .expireAfterAccess(1, TimeUnit.HOURS)
+            .<Long, Map<String, KnowledgePointMasteryVO>>build()
+            .asMap();
 
     // 标杆体系前沿微知识点词典
     private static final List<SeedSkill> SEED_SKILLS = List.of(

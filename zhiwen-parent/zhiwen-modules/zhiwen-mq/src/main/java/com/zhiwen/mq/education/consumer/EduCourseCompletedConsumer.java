@@ -1,13 +1,16 @@
 package com.zhiwen.mq.education.consumer;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.zhiwen.common.core.constant.SecurityConstants;
+import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.mq.common.AbstractJsonMqConsumer;
 import com.zhiwen.mq.education.constant.EducationMqConstants;
+import com.zhiwen.mq.education.feign.RemoteEducationInternalService;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 教育领域：学员完课打卡异步广播消费者 (异步结算学分奖励、勋章发放与成就记录)
+ * 教育领域：学员完课打卡异步广播消费者 (真实调用教育内部接口幂等结算学分奖励)
  */
 @Component
 @RocketMQMessageListener(
@@ -15,6 +18,12 @@ import org.springframework.stereotype.Component;
     consumerGroup = EducationMqConstants.EDU_COURSE_COMPLETED_CONSUMER_GROUP
 )
 public class EduCourseCompletedConsumer extends AbstractJsonMqConsumer {
+
+    private final RemoteEducationInternalService educationInternalService;
+
+    public EduCourseCompletedConsumer(RemoteEducationInternalService educationInternalService) {
+        this.educationInternalService = educationInternalService;
+    }
 
     @Override
     protected String domainLabel() {
@@ -27,16 +36,26 @@ public class EduCourseCompletedConsumer extends AbstractJsonMqConsumer {
     }
 
     @Override
+    protected boolean rethrowOnFailure() {
+        return true;
+    }
+
+    @Override
     protected void handle(JSONObject data, String rawMessage) {
         Long userId = data.getLong("userId");
         Long courseId = data.getLong("courseId");
-        Integer rewardPoints = data.getInteger("rewardPoints");
+        int rewardPoints = data.getInteger("rewardPoints") != null ? data.getInteger("rewardPoints") : 50;
         String badge = data.getString("badge");
         if (userId == null || courseId == null) {
             log.warn("【Zhiwen-MQ消息中枢-教育领域】完课消息参数不全, message={}", rawMessage);
             return;
         }
-        log.info("【Zhiwen-MQ消息中枢-教育领域】🏆 恭喜用户 {} 顺利完成课程 {}！已结算并发放奖励学分: {}, 授予专属成就徽章: [{}]",
-                userId, courseId, rewardPoints != null ? rewardPoints : 50, badge != null ? badge : "COURSE_MASTER");
+        AjaxResult res = educationInternalService.grantCourseCompleteReward(
+                courseId, userId, rewardPoints, SecurityConstants.INNER);
+        if (res == null || !res.isSuccess()) {
+            throw new IllegalStateException("完课学分结算失败，触发 MQ 重试: userId=" + userId + ", courseId=" + courseId);
+        }
+        log.info("【Zhiwen-MQ消息中枢-教育领域】完课奖励已结算 userId={}, courseId={}, points={}, badge={}, res={}",
+                userId, courseId, rewardPoints, badge != null ? badge : "COURSE_MASTER", res.get("msg"));
     }
 }

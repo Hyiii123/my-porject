@@ -102,6 +102,7 @@ public class CustomerSessionController extends BaseController {
         return getDataTable(page);
     }
 
+    @com.zhiwen.common.security.annotation.RequiresPermissions("customer:statistics:view")
     @GetMapping("/ai/semantic/stats")
     public AjaxResult getSemanticRouterStats() {
         if (semanticRouter != null) {

@@ -1,6 +1,7 @@
 package com.zhiwen.mq.education.consumer;
 
 import com.zhiwen.common.core.constant.SecurityConstants;
+import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.mq.education.constant.EducationMqConstants;
 import com.zhiwen.mq.education.feign.RemoteEducationInternalService;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
@@ -31,7 +32,7 @@ public class EduCourseRefundConsumer extends AbstractCourseFulfillmentConsumer {
     }
 
     @Override
-    protected void fulfillCourse(Long courseId, Long userId) {
-        educationInternalService.revokeCourseForUser(courseId, userId, SecurityConstants.INNER);
+    protected AjaxResult fulfillCourse(Long courseId, Long userId) {
+        return educationInternalService.revokeCourseForUser(courseId, userId, SecurityConstants.INNER);
     }
 }

@@ -47,11 +47,11 @@
             <img v-else src="@/assets/icon_wrong.png" alt="">
           </div>
         <div class="quest fx">
-            {{index+1}}. <span v-html="item.question?.title || item.question?.stem || '无题干'"></span>
+            {{index+1}}. <span v-html="sanitizeHtml(item.question?.title || item.question?.stem || '无题干')"></span>
           </div>
         </div>
         <div class="answer">
-          <li v-for="(it, optionIndex) in normalizedOptions(item.question?.options)" :key="optionIndex"><span v-html="it"></span></li>
+          <li v-for="(it, optionIndex) in normalizedOptions(item.question?.options)" :key="optionIndex"><span v-html="sanitizeHtml(it)"></span></li>
         </div>
         <div class="analysis">
           <div class="fx marg-bt-20">
@@ -60,7 +60,7 @@
             <div class="col">难易程度：{{defficultyChange(item.question?.difficulty)}}</div>
             <div>得分：{{item.score}}</div>
           </div>
-          <div class="fx" v-if="item.question?.analysis">答案解析：<span v-html="item.question?.analysis"></span></div>
+          <div class="fx" v-if="item.question?.analysis">答案解析：<span v-html="sanitizeHtml(item.question?.analysis)"></span></div>
         </div>
         </div>
      </div>
@@ -73,6 +73,7 @@ import { onMounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { getExamRecordDetails } from "@/api/class.js";
 import { upperAlpha, timeFormat } from "@/utils/tool.js"
+import { sanitizeHtml } from "@zhiwen/shared"
 import { useRoute } from "vue-router";
 import { useUserStore } from '@/store'
 
@@ -128,9 +129,9 @@ const answerChange = (type, val) => {
       break
     }
     case 4 : {
-      if (val === 'A' || val === '0' || val === 0 || val === true || val === 'true' || val === '正确') {
+      if (val === 'A' || val === '1' || val === 1 || val === true || val === 'true' || val === '正确') {
         data = '正确'
-      } else if (val === 'B' || val === '1' || val === 1 || val === false || val === 'false' || val === '错误') {
+      } else if (val === 'B' || val === '0' || val === 0 || val === false || val === 'false' || val === '错误') {
         data = '错误'
       } else {
         data = val

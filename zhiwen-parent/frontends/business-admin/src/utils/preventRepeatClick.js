@@ -1,18 +1,31 @@
+const listenerMap = new WeakMap();
+
 export default {
-  install(Vue) {
-      Vue.directive('preventReClick', (el, binding) => {
-        function preventReClickFun(elValue, bindingValue) {
-          if (!elValue.disabled) {
-            elValue.disabled = true
-            setTimeout(() => {
-              elValue.disabled = false
-            }, bindingValue.value || 2000)
-          }
+  install(app) {
+    app.directive('preventReClick', {
+      mounted(el, binding) {
+        const handler = () => {
+          if (el.disabled) return;
+          el.disabled = true;
+          const timer = setTimeout(() => {
+            el.disabled = false;
+          }, binding.value || 2000);
+          el.__preventReClickTimer = timer;
+        };
+        listenerMap.set(el, handler);
+        el.addEventListener('click', handler);
+      },
+      unmounted(el) {
+        const handler = listenerMap.get(el);
+        if (handler) {
+          el.removeEventListener('click', handler);
+          listenerMap.delete(el);
         }
-        el.addEventListener('click', () => preventReClickFun(el, binding))
-        binding.dir.unmounted = function() {
-          el.removeEventListener('click', () => preventReClickFun(el, binding))
+        if (el.__preventReClickTimer) {
+          clearTimeout(el.__preventReClickTimer);
+          delete el.__preventReClickTimer;
         }
-      })
-  }
-}
+      },
+    });
+  },
+};

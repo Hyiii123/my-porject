@@ -11,25 +11,25 @@
             detailData.data.type < 4
           "
         >
-          <h3 class="step" v-html="detailData.data.name"></h3>
+          <h3 class="step" v-html="sanitizeHtml(detailData.data.name)"></h3>
           <p class="option">
             A.
-            <!-- 使用v-html渲染返回的富文本 -->
-            <span v-html="detailData.data.options[0]"></span>
+            <!-- 使用 sanitizeHtml 清洗富文本防止 XSS -->
+            <span v-html="sanitizeHtml(detailData.data.options[0])"></span>
           </p>
           <p class="option">
-            B.<span v-html="detailData.data.options[1]"></span>
+            B.<span v-html="sanitizeHtml(detailData.data.options[1])"></span>
           </p>
           <p class="option">
-            C.<span v-html="detailData.data.options[2]"></span>
+            C.<span v-html="sanitizeHtml(detailData.data.options[2])"></span>
           </p>
           <p class="option">
-            D.<span v-html="detailData.data.options[3]"></span>
+            D.<span v-html="sanitizeHtml(detailData.data.options[3])"></span>
           </p>
         </div>
         <!-- 判断题 -->
         <div class="title" v-if="detailData.data.type === 4">
-          <h3 class="step" v-html="detailData.data.name"></h3>
+          <h3 class="step" v-html="sanitizeHtml(detailData.data.name)"></h3>
         </div>
         <div class="tit" style="padding-bottom: 0"><span>题目统计</span></div>
         <div class="tableBox">
@@ -139,7 +139,7 @@
               </td>
               <td colspan="7">
                 <span v-if="detailData.data.analysis === ''">暂无解析</span>
-                <span v-else v-html="detailData.data.analysis"></span>
+                <span v-else v-html="sanitizeHtml(detailData.data.analysis)"></span>
               </td>
             </tr>
           </table>
@@ -158,6 +158,7 @@
   <script setup>
 import { ref, reactive, onMounted, watch } from "vue"
 import { useRouter, useRoute } from "vue-router"
+import { sanitizeHtml } from "@zhiwen/shared"
 import { formatTimeOrdinary } from "@/utils/index";
 // 导入组件
 // 接口api

@@ -117,6 +117,8 @@ import { useUserStore } from "@/store";
 import router from "@/router";
 import { useRoute } from "vue-router";
 import { TOKEN_NAME } from "@/config/global";
+import request from "@/utils/request";
+import { ElMessage } from "element-plus";
 
 const store = useUserStore();
 const userInfo = ref({});
@@ -195,7 +197,20 @@ watchEffect(() => {
   userInfo.value = store.getUserInfo;
 });
 
-const goLogin = () => {
+const goLogin = async () => {
+  try {
+    await request.post("/as/accounts/logout");
+  } catch {
+    // 忽略过期/网络异常
+  }
+  try {
+    await store.logout();
+  } catch {
+    sessionStorage.removeItem(TOKEN_NAME);
+  }
+  sessionStorage.clear();
+  isToken.value = false;
+  ElMessage.success("已安全退出登录");
   router.push("/login");
 };
 

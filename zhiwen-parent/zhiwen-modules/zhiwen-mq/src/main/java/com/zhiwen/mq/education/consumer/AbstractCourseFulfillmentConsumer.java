@@ -2,13 +2,14 @@ package com.zhiwen.mq.education.consumer;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.zhiwen.common.core.web.domain.AjaxResult;
 import com.zhiwen.mq.common.AbstractJsonMqConsumer;
 import com.zhiwen.mq.education.feign.RemoteEducationInternalService;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 教育领域课程履约消费者基类（统一支付开课与退款撤课的参数解析与逐课执行模板）
+ * 教育领域课程履约消费者基类（强制校验下游 AjaxResult.isSuccess，严禁吞掉 HTTP 200 错误响应）
  */
 public abstract class AbstractCourseFulfillmentConsumer extends AbstractJsonMqConsumer {
 
@@ -37,6 +38,11 @@ public abstract class AbstractCourseFulfillmentConsumer extends AbstractJsonMqCo
             log.warn("【Zhiwen-MQ消息中枢-教育领域】{}参数不全, message={}", messageLabel(), rawMessage);
             return;
         }
+        if (!shouldProceed(orderId, userId)) {
+            log.info("【Zhiwen-MQ消息中枢-教育领域】跳过已变更/乱序订单 {} 的{}履约, userId={}",
+                    orderId, actionLabel(), userId);
+            return;
+        }
 
         List<Long> courseIds = new ArrayList<>(courses.size());
         for (int i = 0; i < courses.size(); i++) {
@@ -47,7 +53,11 @@ public abstract class AbstractCourseFulfillmentConsumer extends AbstractJsonMqCo
         }
 
         for (Long courseId : courseIds) {
-            fulfillCourse(courseId, userId);
+            AjaxResult res = fulfillCourse(courseId, userId);
+            if (res == null || !res.isSuccess()) {
+                throw new IllegalStateException("下游教育服务" + actionLabel() + "失败，触发 MQ 重试: orderId="
+                        + orderId + ", userId=" + userId + ", courseId=" + courseId + ", res=" + res);
+            }
             log.info("【Zhiwen-MQ消息中枢-教育领域】成功调用教育微服务为用户 {} {}课程 {} (订单 {})",
                     userId, actionLabel(), courseId, orderId);
         }
@@ -55,7 +65,11 @@ public abstract class AbstractCourseFulfillmentConsumer extends AbstractJsonMqCo
                 orderId, actionLabel(), userId, courseIds.size());
     }
 
+    protected boolean shouldProceed(Long orderId, Long userId) {
+        return true;
+    }
+
     protected abstract String actionLabel();
 
-    protected abstract void fulfillCourse(Long courseId, Long userId);
+    protected abstract AjaxResult fulfillCourse(Long courseId, Long userId);
 }

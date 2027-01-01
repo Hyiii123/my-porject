@@ -43,9 +43,11 @@ public class SysNoticeController extends BaseController
     @GetMapping({"", "/", "/list"})
     public TableDataInfo list(SysNotice notice)
     {
+        com.zhiwen.common.core.web.page.PageDomain page = com.zhiwen.common.core.web.page.TableSupport.buildPageRequest();
         String cacheKey = null;
         if (redisService != null && !com.zhiwen.common.core.utils.StringUtils.isNotEmpty(notice.getNoticeTitle())) {
-            cacheKey = "sys:notice:list:" + notice.getNoticeType() + ":" + notice.getStatus();
+            cacheKey = "sys:notice:list:" + notice.getNoticeType() + ":" + notice.getStatus()
+                    + ":" + page.getPageNum() + ":" + page.getPageSize();
             try {
                 Object raw = redisService.getCacheObject(cacheKey);
                 TableDataInfo cached = parseCachedTable(raw);
@@ -106,7 +108,9 @@ public class SysNoticeController extends BaseController
     public AjaxResult add(@Validated @RequestBody SysNotice notice)
     {
         notice.setCreateBy(SecurityUtils.getUsername());
-        return toAjax(noticeService.insertNotice(notice));
+        int rows = noticeService.insertNotice(notice);
+        if (rows > 0) invalidateNoticeCaches();
+        return toAjax(rows);
     }
 
     /**
@@ -118,7 +122,9 @@ public class SysNoticeController extends BaseController
     public AjaxResult edit(@Validated @RequestBody SysNotice notice)
     {
         notice.setUpdateBy(SecurityUtils.getUsername());
-        return toAjax(noticeService.updateNotice(notice));
+        int rows = noticeService.updateNotice(notice);
+        if (rows > 0) invalidateNoticeCaches();
+        return toAjax(rows);
     }
 
     /**
@@ -129,6 +135,17 @@ public class SysNoticeController extends BaseController
     @DeleteMapping("/{noticeIds}")
     public AjaxResult remove(@PathVariable Long[] noticeIds)
     {
-        return toAjax(noticeService.deleteNoticeByIds(noticeIds));
+        int rows = noticeService.deleteNoticeByIds(noticeIds);
+        if (rows > 0) invalidateNoticeCaches();
+        return toAjax(rows);
+    }
+
+    private void invalidateNoticeCaches() {
+        if (redisService != null) {
+            try {
+                java.util.Collection<String> keys = redisService.scanKeys("sys:notice:list:*", 200);
+                if (keys != null && !keys.isEmpty()) redisService.deleteObject(keys);
+            } catch (Exception ignored) {}
+        }
     }
 }

@@ -30,7 +30,13 @@ public class JavaSandboxRunner {
         return t;
     });
 
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.sandbox.enabled:false}")
+    private boolean sandboxEnabled;
+
     public CodeExecutionResult execute(CodeExecutionRequest request) {
+        if (!sandboxEnabled) {
+            return CodeExecutionResult.securityViolation("为保障生产安全，容器内代码执行沙箱已禁用，请接入独立微隔离沙箱服务（Judge0/nsjail）后再开启");
+        }
         long tStart = System.currentTimeMillis();
         int timeout = Math.min(5000, Math.max(1000, request.getTimeoutMs() != null ? request.getTimeoutMs() : 3000));
         String lang = StringUtils.hasText(request.getLanguage()) ? request.getLanguage().trim().toLowerCase() : "java";

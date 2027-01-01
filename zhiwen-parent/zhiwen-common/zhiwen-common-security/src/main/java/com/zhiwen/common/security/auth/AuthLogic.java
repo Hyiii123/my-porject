@@ -319,7 +319,7 @@ public class AuthLogic
         try
         {
             LoginUser loginUser = getLoginUser();
-            return loginUser.getRoles();
+            return (loginUser != null && loginUser.getRoles() != null) ? loginUser.getRoles() : new HashSet<String>();
         }
         catch (Exception e)
         {
@@ -337,7 +337,7 @@ public class AuthLogic
         try
         {
             LoginUser loginUser = getLoginUser();
-            return loginUser.getPermissions();
+            return (loginUser != null && loginUser.getPermissions() != null) ? loginUser.getPermissions() : new HashSet<String>();
         }
         catch (Exception e)
         {

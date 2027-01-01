@@ -42,6 +42,9 @@ public class EduDashboardServiceImpl implements IEduDashboardService {
     private final EduExamMapper examMapper;
     private final RedisService redisService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     public EduDashboardServiceImpl(EduSignRecordMapper signMapper,
                                   EduPointsLedgerMapper pointsMapper,
                                   EduDashboardDailyMapper dashboardDailyMapper,
@@ -84,46 +87,56 @@ public class EduDashboardServiceImpl implements IEduDashboardService {
     }
 
     @Override
-    @Transactional
     public Map<String, Object> sign() {
         Long userId = currentUserId();
         LocalDate today = LocalDate.now();
         String lockKey = "education:sign:lock:" + userId + ":" + today;
-        boolean acquired = Boolean.TRUE.equals(redisService.setCacheObjectIfAbsent(lockKey, "1", 10L, TimeUnit.SECONDS));
+        String ownerToken = java.util.UUID.randomUUID().toString();
+        boolean acquired = redisService.tryLock(lockKey, ownerToken, 10L, TimeUnit.SECONDS);
         if (!acquired) {
             return pointsToday();
         }
         try {
-            EduSignRecord old = signMapper.selectOne(new LambdaQueryWrapper<EduSignRecord>()
-                    .eq(EduSignRecord::getUserId, userId).eq(EduSignRecord::getSignDate, today));
-            if (old != null) return pointsToday();
-            EduSignRecord previous = signMapper.selectOne(new LambdaQueryWrapper<EduSignRecord>()
-                    .eq(EduSignRecord::getUserId, userId).orderByDesc(EduSignRecord::getSignDate).last("limit 1"));
-            int continuous = previous != null && today.minusDays(1).equals(previous.getSignDate())
-                    ? defaultValue(previous.getContinuousDays(), 0) + 1 : 1;
-            EduSignRecord record = new EduSignRecord();
-            record.setId(newId());
-            record.setUserId(userId);
-            record.setSignDate(today);
-            record.setPoints(SIGN_POINTS);
-            record.setContinuousDays(continuous);
-            record.setCreateTime(LocalDateTime.now());
-            signMapper.insert(record);
-            int balance = totalPoints(userId) + SIGN_POINTS;
-            EduPointsLedger ledger = new EduPointsLedger();
-            ledger.setId(newId());
-            ledger.setUserId(userId);
-            ledger.setChangeAmount(SIGN_POINTS);
-            ledger.setBalanceAfter(balance);
-            ledger.setSourceType("sign");
-            ledger.setBizId(today.toString());
-            ledger.setRemark("每日签到");
-            ledger.setCreateTime(LocalDateTime.now());
-            pointsMapper.insert(ledger);
-            return pointsToday();
+            // 锁外层包裹编程式事务执行，确保 DB 提交完毕后再原子释放锁（杜绝 @Transactional 自调用失效与锁提前释放）
+            if (transactionManager != null) {
+                org.springframework.transaction.support.TransactionTemplate tx =
+                        new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+                return tx.execute(status -> doSignTransactional(userId, today));
+            }
+            return doSignTransactional(userId, today);
         } finally {
-            redisService.deleteObject(lockKey);
+            redisService.releaseLock(lockKey, ownerToken);
         }
+    }
+
+    protected Map<String, Object> doSignTransactional(Long userId, LocalDate today) {
+        EduSignRecord old = signMapper.selectOne(new LambdaQueryWrapper<EduSignRecord>()
+                .eq(EduSignRecord::getUserId, userId).eq(EduSignRecord::getSignDate, today));
+        if (old != null) return pointsToday();
+        EduSignRecord previous = signMapper.selectOne(new LambdaQueryWrapper<EduSignRecord>()
+                .eq(EduSignRecord::getUserId, userId).orderByDesc(EduSignRecord::getSignDate).last("limit 1"));
+        int continuous = previous != null && today.minusDays(1).equals(previous.getSignDate())
+                ? defaultValue(previous.getContinuousDays(), 0) + 1 : 1;
+        EduSignRecord record = new EduSignRecord();
+        record.setId(newId());
+        record.setUserId(userId);
+        record.setSignDate(today);
+        record.setPoints(SIGN_POINTS);
+        record.setContinuousDays(continuous);
+        record.setCreateTime(LocalDateTime.now());
+        signMapper.insert(record);
+        int balance = totalPoints(userId) + SIGN_POINTS;
+        EduPointsLedger ledger = new EduPointsLedger();
+        ledger.setId(newId());
+        ledger.setUserId(userId);
+        ledger.setChangeAmount(SIGN_POINTS);
+        ledger.setBalanceAfter(balance);
+        ledger.setSourceType("sign");
+        ledger.setBizId(today.toString());
+        ledger.setRemark("每日签到");
+        ledger.setCreateTime(LocalDateTime.now());
+        pointsMapper.insert(ledger);
+        return pointsToday();
     }
 
     @Override

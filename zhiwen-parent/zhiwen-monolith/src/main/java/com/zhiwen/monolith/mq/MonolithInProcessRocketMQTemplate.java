@@ -73,7 +73,15 @@ public class MonolithInProcessRocketMQTemplate extends RocketMQTemplate {
 
     @Override
     public void destroy() {
-        scheduler.shutdownNow();
+        scheduler.shutdown();
+        try {
+            if (!scheduler.awaitTermination(15, TimeUnit.SECONDS)) {
+                scheduler.shutdownNow();
+            }
+        } catch (InterruptedException ie) {
+            scheduler.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Override
@@ -158,10 +166,27 @@ public class MonolithInProcessRocketMQTemplate extends RocketMQTemplate {
             if (courseId == null) {
                 continue;
             }
-            if (enroll) {
-                learningService.enrollCourseForUser(userId, courseId);
-            } else {
-                learningService.revokeCourseForUser(userId, courseId);
+            RuntimeException last = null;
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    if (enroll) {
+                        learningService.enrollCourseForUser(userId, courseId);
+                    } else {
+                        learningService.revokeCourseForUser(userId, courseId);
+                    }
+                    last = null;
+                    break;
+                } catch (RuntimeException ex) {
+                    last = ex;
+                    if (attempt < 3) {
+                        try { Thread.sleep(200L * attempt); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
+                    }
+                }
+            }
+            if (last != null) {
+                log.error("[Monolith-MQ] 课程{}重试 3 次后仍失败: userId={}, courseId={}",
+                        enroll ? "开通" : "撤销", userId, courseId, last);
+                throw last;
             }
         }
         log.info("[Monolith-MQ] 课程{}履约完成: userId={}, orderId={}, count={}",

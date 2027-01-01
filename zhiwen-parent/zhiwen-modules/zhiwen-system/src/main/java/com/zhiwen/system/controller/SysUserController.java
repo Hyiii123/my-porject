@@ -66,6 +66,9 @@ public class SysUserController extends BaseController
     @Autowired
     private ISysConfigService configService;
 
+    @Autowired
+    private com.zhiwen.common.security.service.TokenService tokenService;
+
     /**
      * 获取用户列表
      */
@@ -103,6 +106,7 @@ public class SysUserController extends BaseController
         return success(message);
     }
 
+    @RequiresPermissions("system:user:import")
     @PostMapping("/importTemplate")
     public void importTemplate(HttpServletResponse response) throws IOException
     {
@@ -247,6 +251,11 @@ public class SysUserController extends BaseController
             return error("新增用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
         user.setCreateBy(SecurityUtils.getUsername());
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId()) && user.getRoleIds() != null)
+        {
+            user.setRoleIds(java.util.Arrays.stream(user.getRoleIds())
+                    .filter(id -> id != null && !Long.valueOf(1L).equals(id)).toArray(Long[]::new));
+        }
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         return toAjax(userService.insertUser(user));
     }
@@ -274,6 +283,12 @@ public class SysUserController extends BaseController
             return error("修改用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
         user.setUpdateBy(SecurityUtils.getUsername());
+        user.setPassword(null);
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId()) && user.getRoleIds() != null)
+        {
+            user.setRoleIds(java.util.Arrays.stream(user.getRoleIds())
+                    .filter(id -> id != null && !Long.valueOf(1L).equals(id)).toArray(Long[]::new));
+        }
         return toAjax(userService.updateUser(user));
     }
 
@@ -289,7 +304,19 @@ public class SysUserController extends BaseController
         {
             return error("当前用户不能删除");
         }
-        return toAjax(userService.deleteUserByIds(userIds));
+        for (Long id : userIds)
+        {
+            SysUser check = new SysUser();
+            check.setUserId(id);
+            userService.checkUserAllowed(check);
+            userService.checkUserDataScope(id);
+        }
+        int rows = userService.deleteUserByIds(userIds);
+        if (rows > 0)
+        {
+            java.util.Arrays.stream(userIds).forEach(tokenService::revokeAllUserTokens);
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -304,7 +331,12 @@ public class SysUserController extends BaseController
         userService.checkUserDataScope(user.getUserId());
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         user.setUpdateBy(SecurityUtils.getUsername());
-        return toAjax(userService.resetPwd(user));
+        int rows = userService.resetPwd(user);
+        if (rows > 0 && user.getUserId() != null)
+        {
+            tokenService.revokeAllUserTokens(user.getUserId());
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -318,7 +350,12 @@ public class SysUserController extends BaseController
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         user.setUpdateBy(SecurityUtils.getUsername());
-        return toAjax(userService.updateUserStatus(user));
+        int rows = userService.updateUserStatus(user);
+        if (rows > 0 && "1".equals(user.getStatus()) && user.getUserId() != null)
+        {
+            tokenService.revokeAllUserTokens(user.getUserId());
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -344,8 +381,17 @@ public class SysUserController extends BaseController
     @PutMapping("/authRole")
     public AjaxResult insertAuthRole(Long userId, Long[] roleIds)
     {
+        SysUser check = new SysUser();
+        check.setUserId(userId);
+        userService.checkUserAllowed(check);
         userService.checkUserDataScope(userId);
-        userService.insertUserAuth(userId, roleIds);
+        Long[] safeRoles = roleIds;
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId()) && roleIds != null)
+        {
+            safeRoles = java.util.Arrays.stream(roleIds)
+                    .filter(id -> id != null && !Long.valueOf(1L).equals(id)).toArray(Long[]::new);
+        }
+        userService.insertUserAuth(userId, safeRoles);
         return success();
     }
 
