@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ComposeProject = 'zhiwen',
     [string]$MysqlService = 'mysql',
@@ -12,8 +12,8 @@ if (-not (Test-Path -LiteralPath $migrationComposeFile)) {
     throw "Flyway 编排文件不存在：$migrationComposeFile"
 }
 
-docker compose -p $ComposeProject ps --status running $MysqlService | Out-Null
-if ($LASTEXITCODE -ne 0) {
+$runningMysql = (docker compose -p $ComposeProject ps -q --status running $MysqlService 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runningMysql)) {
     throw "MySQL 服务未运行，请先执行：docker compose -p $ComposeProject up -d mysql"
 }
 

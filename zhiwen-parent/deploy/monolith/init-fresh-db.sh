@@ -11,7 +11,7 @@ ENV_FILE="${ROOT_DIR}/.env.monolith"
 MYSQL_CONTAINER="${MYSQL_CONTAINER:-zhiwen-mono-mysql}"
 
 if [[ -f "${ENV_FILE}" && -z "${ZW_MYSQL_ROOT_PASSWORD:-}" ]]; then
-  ZW_MYSQL_ROOT_PASSWORD="$(grep -E '^ZW_MYSQL_ROOT_PASSWORD=' "${ENV_FILE}" | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+  ZW_MYSQL_ROOT_PASSWORD="$(grep -E '^ZW_MYSQL_ROOT_PASSWORD=' "${ENV_FILE}" | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '\r' || true)"
 fi
 MYSQL_PWD="${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
 

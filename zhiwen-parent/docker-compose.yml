@@ -126,7 +126,6 @@ services:
       zhiwen-net:
         aliases:
           - zhiwen-embedding
-          - zhiwen-embedding
 
   # 推荐算法知识图谱微服务 (DRAG-KP4SR 语义桥接引擎)，内存仅占 ~90MB
     mem_limit: 512m
@@ -148,7 +147,6 @@ services:
       zhiwen-net:
         aliases:
           - zhiwen-recommend
-          - zhiwen-recommend
 
     mem_limit: 420m
     logging:
@@ -159,7 +157,8 @@ services:
   nacos:
     image: ${ZW_DOCKER_REGISTRY:-docker.m.daocloud.io}/nacos/nacos-server:v2.2.0
     container_name: zhiwen-nacos
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       MODE: standalone
       PREFER_HOST_MODE: hostname
@@ -235,7 +234,8 @@ services:
   rocketmq-broker:
     image: apache/rocketmq:5.1.4
     container_name: zhiwen-rocketmq-broker
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     command: ["sh", "mqbroker", "-c", "/home/rocketmq/rocketmq-5.1.4/conf/broker.conf"]
     ports:
       - "127.0.0.1:10909:10909"
@@ -272,7 +272,8 @@ services:
         JAR_FILE: target/zhiwen-auth.jar
     image: zhiwen/zhiwen-auth:local
     container_name: zhiwen-auth
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
@@ -302,7 +303,8 @@ services:
         JAR_FILE: target/zhiwen-gateway.jar
     image: zhiwen/zhiwen-gateway:local
     container_name: zhiwen-gateway
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
@@ -426,7 +428,8 @@ services:
         JAR_FILE: target/zhiwen-system.jar
     image: zhiwen/zhiwen-system:local
     container_name: zhiwen-system
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
@@ -462,7 +465,8 @@ services:
         JAR_FILE: target/zhiwen-customer.jar
     image: zhiwen/zhiwen-customer:local
     container_name: zhiwen-customer
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
@@ -506,7 +510,8 @@ services:
         JAR_FILE: target/zhiwen-file.jar
     image: zhiwen/zhiwen-file:local
     container_name: zhiwen-file
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
@@ -543,7 +548,8 @@ services:
         JAR_FILE: target/zhiwen-education.jar
     image: zhiwen/zhiwen-education:local
     container_name: zhiwen-education
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
@@ -583,7 +589,8 @@ services:
         JAR_FILE: target/zhiwen-trade.jar
     image: zhiwen/zhiwen-trade:local
     container_name: zhiwen-trade
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ZW_REDIS_HOST: redis
@@ -619,7 +626,8 @@ services:
         JAR_FILE: target/zhiwen-mq.jar
     image: zhiwen/zhiwen-mq:local
     container_name: zhiwen-mq
-    restart: unless-stopped
+    # 防 2C 宿主机重启 11-JVM 雷群死循环：运行时崩溃自动恢复(最多3次)，开机由 zhiwen-boot.service 有序阶梯拉起
+    restart: on-failure:3
     environment:
       NACOS_SERVER_ADDR: nacos:8848
       ROCKETMQ_NAMESRV_ADDR: zhiwen-rocketmq-namesrv:9876

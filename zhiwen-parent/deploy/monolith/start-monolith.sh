@@ -14,11 +14,42 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   COMPOSE_CMD=(docker compose -f "${COMPOSE_FILE}" -p zhiwen-monolith)
 else
   COMPOSE_CMD=(docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" -p zhiwen-monolith)
+  read_env_val() {
+    local key="$1"
+    grep -E "^${key}=" "${ENV_FILE}" | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '\r' || true
+  }
   if [[ -z "${ZW_MONOLITH_HOST_PORT:-}" ]]; then
-    ZW_MONOLITH_HOST_PORT="$(grep -E '^ZW_MONOLITH_HOST_PORT=' "${ENV_FILE}" | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '\r')"
+    ZW_MONOLITH_HOST_PORT="$(read_env_val ZW_MONOLITH_HOST_PORT)"
+  fi
+  if [[ -z "${ZW_PORTAL_UI_PORT:-}" ]]; then
+    ZW_PORTAL_UI_PORT="$(read_env_val ZW_PORTAL_UI_PORT)"
+  fi
+  if [[ -z "${ZW_BUSINESS_ADMIN_UI_PORT:-}" ]]; then
+    ZW_BUSINESS_ADMIN_UI_PORT="$(read_env_val ZW_BUSINESS_ADMIN_UI_PORT)"
   fi
 fi
 MONOLITH_HOST_PORT="${ZW_MONOLITH_HOST_PORT:-8080}"
+PORTAL_UI_PORT="${ZW_PORTAL_UI_PORT:-18081}"
+ADMIN_UI_PORT="${ZW_BUSINESS_ADMIN_UI_PORT:-18082}"
+
+# 0. 端口占用预检（防止与微服务版 8080/18081/18082 同机直接冲突）
+check_port_conflict() {
+  local port="$1"
+  local expected_ctr="$2"
+  local running_id
+  running_id="$(docker ps -q --filter "name=^/${expected_ctr}$" 2>/dev/null || true)"
+  if [[ -n "${running_id}" ]]; then
+    return 0
+  fi
+  if timeout 1 bash -c "</dev/tcp/127.0.0.1/${port}" >/dev/null 2>&1; then
+    echo "[ERROR] 宿主机端口 ${port} 已被其他进程占用（可能正在运行微服务版容器）。" >&2
+    echo "        请先停止占用端口的服务，或在 .env.monolith 中修改对应端口后重试。" >&2
+    exit 1
+  fi
+}
+check_port_conflict "${MONOLITH_HOST_PORT}" "zhiwen-monolith"
+check_port_conflict "${PORTAL_UI_PORT}" "zhiwen-mono-web"
+check_port_conflict "${ADMIN_UI_PORT}" "zhiwen-mono-web"
 
 # 1. 检查 Swap（2C2G 强烈建议挂载 2GB Swap 作为突发峰值安全垫）
 SWAP_MB=$(free -m | awk '/^Swap:/{print $2}')
@@ -82,8 +113,14 @@ if [[ "${MONO_READY}" != "true" ]]; then
   exit 1
 fi
 
-echo "==> [3/4] 启动合并双端 Nginx (portal:18081 + business-admin:18082)..."
+echo "==> [3/4] 启动合并双端 Nginx (portal:${PORTAL_UI_PORT} + business-admin:${ADMIN_UI_PORT})..."
 "${COMPOSE_CMD[@]}" up -d web
+
+# 支持通过命令行参数透传可选侧车，例如: bash start-monolith.sh --profile ai-ocr
+if [[ $# -gt 0 ]]; then
+  echo "==> [3.5/4] 按传入参数启用可选扩展侧车: $*"
+  "${COMPOSE_CMD[@]}" "$@" up -d --build
+fi
 
 echo "==> [4/4] 当前容器状态与真实物理内存占用："
 "${COMPOSE_CMD[@]}" ps

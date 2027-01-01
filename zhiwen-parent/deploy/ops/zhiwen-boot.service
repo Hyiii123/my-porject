@@ -1,0 +1,16 @@
+[Unit]
+Description=Zhiwen Ordered Microservices Boot Orchestrator
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=900
+ExecStart=/opt/zhiwen/zhiwen-parent/scripts/manage-project.sh start --boot
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
