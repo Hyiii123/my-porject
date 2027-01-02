@@ -140,8 +140,8 @@
             <Taffy3DStage
               v-if="!taffy3DFallback"
               ref="taffy3DRef"
-              :model-url="currentPersonaMeta.modelUrl || '/avatar/taffy/v3/taffy_3d.glb?v=4'"
-              :poster-url="currentPersonaMeta.posterUrl || '/avatar/taffy/v3/taffy_idle.webp?v=4'"
+              :model-url="currentPersonaMeta.modelUrl || '/avatar/taffy/v3/taffy_3d.glb?v=5'"
+              :poster-url="currentPersonaMeta.posterUrl || '/avatar/taffy/v3/taffy_idle.webp?v=5'"
               :is-speaking="isInterviewerSpeaking"
               :is-listening="isRecording"
               :is-thinking="submittingAnswer || isGeminiThinking || isTaffyReplying"
@@ -1782,7 +1782,7 @@ const handleTaffyImgError = (e) => {
   if (e.target) {
     if (!e.target.dataset.retried) {
       e.target.dataset.retried = '1'
-      e.target.src = '/avatar/taffy/v3/taffy_idle.webp?v=4'
+      e.target.src = '/avatar/taffy/v3/taffy_idle.webp?v=5'
     } else if (e.target.dataset.retried === '1') {
       e.target.dataset.retried = '2'
       e.target.src = '/avatar/taffy/v2/taffy_idle.webp'

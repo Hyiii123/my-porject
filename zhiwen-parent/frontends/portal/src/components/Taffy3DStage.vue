@@ -722,24 +722,24 @@ const animate = (now) => {
     speakEnergy = clamp(syllableEnv * currentSyllableAmp + syllablePulse * 0.26 + propBoost, 0, 1.0)
 
     if (props.mouthShape === 'o' || currentViseme === 2) {
-      targetOpenO = clamp(speakEnergy * 0.62, 0, 0.64)
+      targetOpenO = clamp(speakEnergy * 0.92, 0, 0.95)
       targetOpenA = clamp(speakEnergy * 0.14, 0, 0.18)
     } else if (currentViseme === 1) {
-      targetWideE = clamp(speakEnergy * 0.62, 0, 0.64)
-      targetOpenA = clamp(speakEnergy * 0.20, 0, 0.24)
+      targetWideE = clamp(speakEnergy * 0.92, 0, 0.95)
+      targetOpenA = clamp(speakEnergy * 0.18, 0, 0.22)
     } else {
-      targetOpenA = clamp(speakEnergy * 0.60, 0, 0.62)
+      targetOpenA = clamp(speakEnergy * 0.92, 0, 0.95)
       targetWideE = clamp(speakEnergy * 0.12, 0, 0.16)
     }
   } else {
     speechClock = 0
     lastSyllableStep = -1
-    // 欢呼或被戳时露出开心微张笑口
+    // 常态/待机/聆听时严格保持闭口；仅在欢呼或被戳互动时微张笑口
     if (cheerPulse > 0.15) {
-      targetOpenA = cheerPulse * 0.38
-      targetWideE = cheerPulse * 0.32
+      targetOpenA = cheerPulse * 0.52
+      targetWideE = cheerPulse * 0.42
     } else if (pokeImpulse > 0.12) {
-      targetWideE = Math.sin(pokeImpulse * Math.PI) * 0.42
+      targetWideE = Math.sin(pokeImpulse * Math.PI) * 0.56
     }
   }
 
