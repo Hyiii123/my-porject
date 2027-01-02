@@ -59,9 +59,10 @@ public class AdaptiveRemediationTool implements Function<AdaptiveRemediationRequ
         }
         plan.setMissingFoundationalConcepts(foundational);
 
+        List<String> stepConcepts = !closure.isEmpty() ? closure : List.of(foundational.get(0), concept);
         List<Map<String, Object>> tasks = new ArrayList<>();
         int step = 1;
-        for (String c : closure) {
+        for (String c : stepConcepts) {
             int currentStep = step++;
             Map<String, Object> task = new LinkedHashMap<>();
             task.put("step", currentStep);
@@ -72,28 +73,52 @@ public class AdaptiveRemediationTool implements Function<AdaptiveRemediationRequ
         }
         plan.setRemedialActionTasks(tasks);
 
-        // 动态检索匹配补救概念的真实课程 ID（移除硬编码 [101L, 102L, 103L]）
+        // 动态检索匹配补救概念的真实课程 ID（移除硬编码 [101L, 102L, 103L]，逐词检索适配 SQL LIKE）
         List<Long> matchedIds = new ArrayList<>();
         if (courseDocumentProvider != null) {
-            try {
-                String searchQuery = String.join(" ", foundational) + " " + concept;
-                List<Map<String, Object>> docs = courseDocumentProvider.searchDenseCandidates(searchQuery, 6);
-                if (docs != null) {
-                    for (Map<String, Object> doc : docs) {
-                        Object idObj = doc.get("id") != null ? doc.get("id") : doc.get("courseId");
-                        if (idObj != null) {
-                            try {
-                                Long cid = Long.valueOf(String.valueOf(idObj));
-                                if (!matchedIds.contains(cid)) {
-                                    matchedIds.add(cid);
-                                }
-                            } catch (NumberFormatException ignored) {}
-                        }
-                        if (matchedIds.size() >= 3) break;
+            Set<String> candidateTerms = new LinkedHashSet<>();
+            candidateTerms.add(concept);
+            for (String f : foundational) {
+                String cleaned = f.replace(" 核心原理与底层基础", "").trim();
+                if (!cleaned.isEmpty()) candidateTerms.add(cleaned);
+            }
+            java.util.regex.Matcher asciiMatcher = java.util.regex.Pattern
+                    .compile("[A-Za-z][A-Za-z0-9+#.-]{1,20}")
+                    .matcher(concept + " " + String.join(" ", closure));
+            while (asciiMatcher.find()) {
+                candidateTerms.add(asciiMatcher.group());
+            }
+            for (String cjkToken : concept.split("[与和及、，,\\s/()（）-]+")) {
+                String t = cjkToken.trim();
+                if (t.length() >= 2) {
+                    candidateTerms.add(t);
+                    if (t.length() >= 4) {
+                        candidateTerms.add(t.substring(0, 2));
                     }
                 }
-            } catch (Exception ex) {
-                log.debug("[AdaptiveRemediationTool] 动态匹配补救课程异常: {}", ex.getMessage());
+            }
+            for (String term : candidateTerms) {
+                if (matchedIds.size() >= 3) break;
+                if (!StringUtils.hasText(term)) continue;
+                try {
+                    List<Map<String, Object>> docs = courseDocumentProvider.searchDenseCandidates(term, 4);
+                    if (docs != null) {
+                        for (Map<String, Object> doc : docs) {
+                            Object idObj = doc.get("id") != null ? doc.get("id") : doc.get("courseId");
+                            if (idObj != null) {
+                                try {
+                                    Long cid = Long.valueOf(String.valueOf(idObj));
+                                    if (!matchedIds.contains(cid)) {
+                                        matchedIds.add(cid);
+                                    }
+                                } catch (NumberFormatException ignored) {}
+                            }
+                            if (matchedIds.size() >= 3) break;
+                        }
+                    }
+                } catch (Exception ex) {
+                    log.debug("[AdaptiveRemediationTool] 动态匹配补救课程异常(term={}): {}", term, ex.getMessage());
+                }
             }
         }
         plan.setRecommendedCourseIds(matchedIds);

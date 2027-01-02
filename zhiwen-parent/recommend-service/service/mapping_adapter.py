@@ -116,6 +116,7 @@ class CourseMappingAdapter:
 
             if s in self.forward_map:
                 # BUG-49 已在 build_semantic_alignment.py 源头剔除错配亲和 ID，直接采用对齐结果
+                mapped_id = self.forward_map[s].get("dataset_id")
                 if mapped_id and mapped_id in self.course_to_idx:
                     return mapped_id
 
