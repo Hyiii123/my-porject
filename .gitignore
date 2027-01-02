@@ -44,3 +44,10 @@ __pycache__/
 
 # Generated course cover public assets
 **/public/courses/
+
+# Local TTS model weights & archives (deployed directly to ECS, never committed)
+zhiwen-parent/scripts/tts_kaggle/artifacts/
+zhiwen-parent/frontends/portal/public/tts-models/
+*.onnx
+*.pth
+

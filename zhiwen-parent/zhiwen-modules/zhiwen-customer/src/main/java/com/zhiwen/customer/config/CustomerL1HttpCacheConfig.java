@@ -31,7 +31,7 @@ public class CustomerL1HttpCacheConfig extends AbstractL1HttpCacheConfig {
         String uri = request.getRequestURI();
         if (uri.contains("/stream") || uri.contains("/export") || uri.contains("/mastery")
                 || uri.contains("/recordings") || uri.contains("/interview-bible")
-                || uri.contains("/knowledge-bank") || uri.contains("/ocr")
+                || uri.contains("/knowledge-bank") || uri.contains("/ocr") || uri.contains("/interview/tts")
                 || uri.contains("/study-hub") || uri.contains("/admin/") || uri.contains("/session/")
                 || uri.contains("/career") || uri.contains("/oj/submissions")
                 || uri.contains("/oj/stats") || uri.contains("/admin/interview-ops")) {

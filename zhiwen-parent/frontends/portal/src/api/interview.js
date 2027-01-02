@@ -152,3 +152,77 @@ export const uploadKnowledgeBankFile = async (file, bankName = '') => {
 
 export const deleteKnowledgeBank = (bankId) =>
   request({ url: `/customer/interview/knowledge-bank/${bankId}`, method: 'delete' })
+
+// 智问云端 Sherpa-ONNX 原声 TTS 与 90% 并发弹性分流 API
+export const getTtsStatus = (sessionId) =>
+  request({
+    url: sessionId ? `/customer/interview/tts/status?sessionId=${encodeURIComponent(String(sessionId))}` : '/customer/interview/tts/status',
+    method: 'get',
+    timeout: 8000
+  })
+
+export const acquireTtsLease = (sessionId, mode = 'normal') =>
+  request({
+    url: '/customer/interview/tts/lease/acquire',
+    method: 'post',
+    data: { sessionId: sessionId ? Number(sessionId) : null, mode },
+    timeout: 8000
+  })
+
+export const heartbeatTtsLease = (sessionId) =>
+  request({
+    url: '/customer/interview/tts/lease/heartbeat',
+    method: 'post',
+    data: { sessionId: sessionId ? Number(sessionId) : null },
+    timeout: 8000
+  })
+
+export const releaseTtsLease = (sessionId) =>
+  request({
+    url: '/customer/interview/tts/lease/release',
+    method: 'post',
+    data: { sessionId: sessionId ? Number(sessionId) : null },
+    timeout: 5000
+  })
+
+export const fetchCloudTtsWav = async ({ sessionId, persona, text, speed = 1.0, signal } = {}) => {
+  const resp = await fetch('/customer/interview/tts/synthesize', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders()
+    },
+    body: JSON.stringify({
+      sessionId: sessionId ? Number(sessionId) : null,
+      persona,
+      text,
+      speed
+    }),
+    signal
+  })
+  if (resp.status === 429) {
+    let payload = { overloaded: true, msg: '当前语音合成排队较多' }
+    try { payload = await resp.json() } catch (e) {}
+    const err = new Error(payload.msg || '当前语音合成并发已达上限')
+    err.status = 429
+    err.overloaded = true
+    err.payload = payload
+    throw err
+  }
+  if (!resp.ok) {
+    let msg = `云端原声合成失败（HTTP ${resp.status}）`
+    try {
+      const data = await resp.json()
+      if (data?.msg) msg = data.msg
+    } catch (e) {}
+    const err = new Error(msg)
+    err.status = resp.status
+    throw err
+  }
+  return {
+    blob: await resp.blob(),
+    cache: resp.headers.get('X-TTS-Cache') || 'MISS',
+    inferMs: Number(resp.headers.get('X-TTS-Infer-Ms') || 0),
+    durationMs: Number(resp.headers.get('X-TTS-Duration-Ms') || 0)
+  }
+}

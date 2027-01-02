@@ -125,11 +125,19 @@ services:
       - "127.0.0.1:${ZW_EMBEDDING_PORT:-18000}:8000"
     volumes:
       - /opt/zhiwen/fastembed_cache:/root/.cache/fastembed:ro
+      - ./frontends/portal/dist/tts-models:/app/tts-models:ro
+      - /opt/zhiwen/data/tts-cache:/app/tts-cache:rw
     environment:
       TZ: Asia/Shanghai
       QDRANT_URL: http://qdrant:6333
       COLLECTION_NAME: zhiwen_knowledge
       FASTEMBED_CACHE_PATH: /root/.cache/fastembed
+      TTS_ENABLED: "true"
+      TTS_MODEL_DIR: /app/tts-models
+      TTS_MODEL_FILE: model.onnx
+      TTS_CACHE_DIR: /app/tts-cache
+      TTS_NUM_THREADS: "2"
+      TTS_IDLE_UNLOAD_SECONDS: "300"
     depends_on:
       - qdrant
     networks:
@@ -138,7 +146,7 @@ services:
           - zhiwen-embedding
 
   # 推荐算法知识图谱微服务 (DRAG-KP4SR 语义桥接引擎)，内存仅占 ~90MB
-    mem_limit: 512m
+    mem_limit: 768m
     logging:
       driver: "json-file"
       options:

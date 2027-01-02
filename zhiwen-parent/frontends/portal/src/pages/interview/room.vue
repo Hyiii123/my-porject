@@ -677,15 +677,92 @@
         <el-tab-pane label="考官语音 (TTS)" name="tts">
           <div class="gemini-config-form">
             <div class="tts-mode-selector">
-              <el-radio-group v-model="ttsConfig.engine" size="small">
-                <el-radio-button label="fish_audio">Fish Audio 云端原声</el-radio-button>
-                <el-radio-button label="browser">浏览器自然语音（免配）</el-radio-button>
+              <el-radio-group v-model="ttsConfig.engine" size="small" @change="handleTtsEngineChange">
+                <el-radio-button label="zhiwen_cloud">智问云端原声</el-radio-button>
+                <el-radio-button label="local_wasm">本地离线原声</el-radio-button>
+                <el-radio-button label="browser">基础自然语音</el-radio-button>
+                <el-radio-button label="fish_audio">Fish 自定义</el-radio-button>
               </el-radio-group>
             </div>
 
-            <div v-if="ttsConfig.engine === 'fish_audio'">
+            <div v-if="ttsConfig.engine === 'zhiwen_cloud'">
               <el-alert
-                title="已预置“永雏塔菲”社区公开音色模型；留空 API Key 时自动静默回退至浏览器自然语音。"
+                title="已内置东雪莲 & 永雏塔菲 Sherpa-ONNX 专属双角色原声（中英混读，免填 Key）；陈明远/林致远自动匹配男声自然语音。并发达 90% 时将弹出排队/下载本地包/基础语音三选一。"
+                type="success"
+                :closable="false"
+                show-icon
+                style="margin-bottom: 14px;"
+              />
+              <el-form label-width="110px" size="default">
+                <el-form-item label="实时并发水位">
+                  <div style="display:flex;align-items:center;gap:10px;width:100%;">
+                    <el-tag :type="ttsLoadState.loadPercent >= ttsLoadState.thresholdPercent ? 'warning' : 'success'" size="small">
+                      {{ ttsLoadState.loadPercent }}%（{{ ttsLoadState.activeSessions }}/{{ ttsLoadState.maxSessions }}）
+                    </el-tag>
+                    <el-tag :type="ttsLoadState.available ? 'success' : 'info'" size="small">
+                      {{ ttsLoadState.available ? '原声服务在线' : '检测中/离线' }}
+                    </el-tag>
+                    <el-button size="small" text @click="refreshTtsLoadStatus">刷新</el-button>
+                  </div>
+                </el-form-item>
+                <el-form-item label="本地极速包">
+                  <el-button size="small" type="primary" plain @click="handleStartLocalPackDownload">
+                    {{ localPackState.cached ? '重新校验本地包（已缓存）' : `提前下载本地包（${formatPackSize(ttsLoadState.localPackSizeBytes)}）` }}
+                  </el-button>
+                  <el-button v-if="localPackState.cached" size="small" type="danger" text @click="handleClearLocalPack">
+                    清理缓存
+                  </el-button>
+                </el-form-item>
+                <el-form-item label="试听检测">
+                  <el-button type="primary" plain @click="previewXiaoxiaoVoice">
+                    试听当前考官原声
+                  </el-button>
+                </el-form-item>
+              </el-form>
+            </div>
+
+            <div v-else-if="ttsConfig.engine === 'local_wasm'">
+              <el-alert
+                title="纯浏览器 WebAssembly 离线运行（下载一次永久秒开，完全不占云服务器 CPU、无需排队）。"
+                type="success"
+                :closable="false"
+                show-icon
+                style="margin-bottom: 14px;"
+              />
+              <el-form label-width="110px" size="default">
+                <el-form-item label="缓存状态">
+                  <el-tag :type="localPackState.cached ? 'success' : 'warning'" size="small">
+                    {{ localPackState.cached ? `已缓存 (${localPackState.version || 'v1'})` : '尚未下载离线包' }}
+                  </el-tag>
+                  <span style="margin-left:8px;font-size:12px;color:#64748b;">
+                    {{ formatPackSize(localPackState.sizeBytes || ttsLoadState.localPackSizeBytes) }}
+                  </span>
+                </el-form-item>
+                <el-form-item v-if="localPackState.downloading" label="下载进度">
+                  <div style="width:100%;">
+                    <el-progress :percentage="localPackState.downloadPercent" :stroke-width="8" />
+                    <div style="font-size:12px;color:#64748b;margin-top:4px;">{{ localPackState.statusText }}</div>
+                  </div>
+                </el-form-item>
+                <el-form-item label="离线包管理">
+                  <el-button size="small" type="primary" :loading="localPackState.downloading" @click="handleStartLocalPackDownload">
+                    {{ localPackState.cached ? '校验 / 更新本地包' : '立即下载到本地浏览器' }}
+                  </el-button>
+                  <el-button v-if="localPackState.cached" size="small" type="danger" plain @click="handleClearLocalPack">
+                    清理缓存
+                  </el-button>
+                </el-form-item>
+                <el-form-item label="试听">
+                  <el-button type="primary" plain :disabled="!localPackState.cached" @click="previewXiaoxiaoVoice">
+                    试听本地原声
+                  </el-button>
+                </el-form-item>
+              </el-form>
+            </div>
+
+            <div v-else-if="ttsConfig.engine === 'fish_audio'">
+              <el-alert
+                title="已预置“永雏塔菲”社区公开音色模型；留空 API Key 时自动静默回退至基础自然语音。"
                 type="info"
                 :closable="false"
                 show-icon
@@ -700,7 +777,7 @@
                     v-model="ttsConfig.fishApiKey"
                     type="password"
                     show-password
-                    placeholder="留空自动使用浏览器自然语音"
+                    placeholder="留空自动使用基础自然语音"
                   />
                 </el-form-item>
                 <el-form-item label="音色模型 ID">
@@ -725,7 +802,7 @@
 
             <div v-else>
               <el-alert
-                title="纯本地浏览器语音合成（优先调用微软晓晓自然女声），零网络延迟。"
+                title="纯本地浏览器语音合成（优先调用微软晓晓自然女声），零网络延迟、零下载。"
                 type="success"
                 :closable="false"
                 show-icon
@@ -737,7 +814,7 @@
                 </el-form-item>
                 <el-form-item label="试听">
                   <el-button type="primary" plain @click="previewXiaoxiaoVoice">
-                    试听浏览器自然语音
+                    试听基础自然语音
                   </el-button>
                 </el-form-item>
               </el-form>
@@ -881,6 +958,29 @@
         </div>
       </div>
     </el-drawer>
+
+    <!-- 90% 并发弹性分流弹窗（等待云端原声 / 下载本地语音包 / 回退基础语音） -->
+    <TtsOverloadModal
+      v-model:visible="ttsOverloadModalVisible"
+      :load-percent="ttsLoadState.loadPercent"
+      :active-sessions="ttsLoadState.activeSessions"
+      :max-sessions="ttsLoadState.maxSessions"
+      :threshold-percent="ttsLoadState.thresholdPercent"
+      :queue-position="ttsLoadState.queuePosition"
+      :estimated-wait-sec="ttsLoadState.estimatedWaitSec"
+      :pack-size-bytes="localPackState.sizeBytes || ttsLoadState.localPackSizeBytes"
+      :local-cached="localPackState.cached"
+      :waiting="ttsQueueWaiting"
+      :downloading="localPackState.downloading"
+      :download-percent="localPackState.downloadPercent"
+      :download-status-text="localPackState.statusText"
+      :error-msg="ttsOverloadError"
+      @wait="handleChooseWaitCloudTts"
+      @cancel-wait="handleCancelWaitCloudTts"
+      @download-local="handleStartLocalPackDownload"
+      @cancel-download="handleCancelLocalPackDownload"
+      @fallback-basic="handleChooseBasicVoice"
+    />
   </div>
 </template>
 
@@ -899,8 +999,24 @@ import {
   uploadInterviewRecording,
   getInterviewRecordings,
   deleteInterviewRecording,
-  fetchInterviewRecordingBlob
+  fetchInterviewRecordingBlob,
+  getTtsStatus,
+  acquireTtsLease,
+  heartbeatTtsLease,
+  releaseTtsLease,
+  fetchCloudTtsWav
 } from '@/api/interview.js'
+import {
+  personaToSid,
+  getLocalPackStatus,
+  downloadLocalPack,
+  clearLocalPack,
+  ensureLocalWasmReady,
+  synthesizeLocalWasm,
+  splitTextIntoSpeechChunks,
+  float32ToWavBlob
+} from '@/utils/localWasmTts.js'
+import TtsOverloadModal from '@/components/TtsOverloadModal.vue'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
 import {
   acquireCandidateMedia,
@@ -1806,12 +1922,269 @@ const testingGemini = ref(false)
 const geminiTestResult = ref(null)
 
 const ttsConfig = reactive({
-  engine: 'fish_audio', // 'fish_audio' | 'browser'
+  engine: 'zhiwen_cloud', // 'zhiwen_cloud' | 'local_wasm' | 'browser' | 'fish_audio'
   fishEndpoint: 'https://api.fish.audio/v1/tts',
   fishApiKey: '',
   fishReferenceId: '55b28b196e1c4fff9a55cd32a46eff25', // 永雏塔菲标准模型ID
   fishLatency: 'balanced'
 })
+const ttsOverloadModalVisible = ref(false)
+const ttsQueueWaiting = ref(false)
+const ttsOverloadError = ref('')
+let ttsWaitPollTimer = null
+let ttsLeaseHeartbeatTimer = null
+let localDownloadAbortController = null
+let pendingSpeechAfterModal = ''
+const ttsLoadState = reactive({
+  enabled: true,
+  available: false,
+  activeSessions: 0,
+  maxSessions: 12,
+  loadPercent: 0,
+  thresholdPercent: 90,
+  overloaded: false,
+  hasLease: false,
+  queuePosition: 0,
+  estimatedWaitSec: 12,
+  localPackSizeBytes: 0,
+  localPackManifestUrl: '/tts-models/manifest.json'
+})
+const localPackState = reactive({
+  supported: true,
+  cached: false,
+  ready: false,
+  version: '',
+  sizeBytes: 0,
+  downloading: false,
+  downloadPercent: 0,
+  statusText: ''
+})
+
+const formatPackSize = (bytes) => {
+  const n = Number(bytes || 0)
+  if (!n) return '约 70–95 MB'
+  return `${(n / 1048576).toFixed(1)} MB`
+}
+
+const refreshLocalPackState = async () => {
+  const st = await getLocalPackStatus(ttsLoadState.localPackManifestUrl)
+  localPackState.supported = Boolean(st.supported)
+  localPackState.cached = Boolean(st.cached)
+  localPackState.ready = Boolean(st.ready)
+  localPackState.version = st.version || ''
+  localPackState.sizeBytes = Number(st.sizeBytes || 0)
+}
+
+const refreshTtsLoadStatus = async () => {
+  try {
+    const res = await getTtsStatus(sessionId || sessionData.value?.id)
+    const d = res?.data || res || {}
+    if (d && typeof d === 'object') {
+      Object.assign(ttsLoadState, {
+        enabled: d.enabled !== false,
+        available: Boolean(d.available),
+        activeSessions: Number(d.activeSessions || 0),
+        maxSessions: Number(d.maxSessions || 20),
+        loadPercent: Number(d.loadPercent || 0),
+        thresholdPercent: Number(d.thresholdPercent || 90),
+        overloaded: Boolean(d.overloaded),
+        hasLease: Boolean(d.hasLease),
+        queuePosition: Number(d.queuePosition || 0),
+        estimatedWaitSec: Number(d.estimatedWaitSec || 12),
+        localPackSizeBytes: Number(d.localPackSizeBytes || ttsLoadState.localPackSizeBytes || 0),
+        localPackManifestUrl: d.localPackManifestUrl || '/tts-models/manifest.json'
+      })
+    }
+  } catch (e) {}
+}
+
+const stopTtsLeaseTimers = () => {
+  if (ttsWaitPollTimer) {
+    clearInterval(ttsWaitPollTimer)
+    ttsWaitPollTimer = null
+  }
+  if (ttsLeaseHeartbeatTimer) {
+    clearInterval(ttsLeaseHeartbeatTimer)
+    ttsLeaseHeartbeatTimer = null
+  }
+  ttsQueueWaiting.value = false
+}
+
+const startTtsLeaseHeartbeat = () => {
+  if (ttsLeaseHeartbeatTimer) clearInterval(ttsLeaseHeartbeatTimer)
+  ttsLeaseHeartbeatTimer = setInterval(() => {
+    if (ttsConfig.engine !== 'zhiwen_cloud' || isCompleted.value) return
+    heartbeatTtsLease(sessionId || sessionData.value?.id).then((res) => {
+      const d = res?.data || res || {}
+      if (d && typeof d.loadPercent === 'number') {
+        ttsLoadState.loadPercent = d.loadPercent
+        ttsLoadState.activeSessions = Number(d.activeSessions || 0)
+      }
+    }).catch(() => {})
+  }, 30000)
+}
+
+const openOverloadModal = (payload, pendingText = '') => {
+  if (payload && typeof payload === 'object') {
+    ttsLoadState.loadPercent = Number(payload.loadPercent ?? ttsLoadState.loadPercent ?? 90)
+    ttsLoadState.activeSessions = Number(payload.activeSessions ?? ttsLoadState.activeSessions ?? 0)
+    ttsLoadState.maxSessions = Number(payload.maxSessions ?? ttsLoadState.maxSessions ?? 20)
+    ttsLoadState.thresholdPercent = Number(payload.thresholdPercent ?? 90)
+    ttsLoadState.queuePosition = Number(payload.queuePosition ?? ttsLoadState.queuePosition ?? 1)
+    ttsLoadState.estimatedWaitSec = Number(payload.estimatedWaitSec ?? 12)
+    if (payload.localPackSizeBytes) ttsLoadState.localPackSizeBytes = Number(payload.localPackSizeBytes)
+  }
+  pendingSpeechAfterModal = pendingText || currentSpeechText.value || ''
+  ttsOverloadError.value = ''
+  refreshLocalPackState()
+  ttsOverloadModalVisible.value = true
+}
+
+const handleChooseWaitCloudTts = async () => {
+  ttsQueueWaiting.value = true
+  ttsOverloadError.value = ''
+  const sid = sessionId || sessionData.value?.id
+  try {
+    const res = await acquireTtsLease(sid, 'wait')
+    const d = res?.data || res || {}
+    Object.assign(ttsLoadState, d)
+    if (d.granted) {
+      ttsQueueWaiting.value = false
+      ttsOverloadModalVisible.value = false
+      ttsConfig.engine = 'zhiwen_cloud'
+      startTtsLeaseHeartbeat()
+      ElMessage.success('已接入智问云端原声考场！')
+      if (pendingSpeechAfterModal) speakQuestionText(pendingSpeechAfterModal)
+      return
+    }
+  } catch (e) {}
+  if (ttsWaitPollTimer) clearInterval(ttsWaitPollTimer)
+  ttsWaitPollTimer = setInterval(async () => {
+    try {
+      const res = await acquireTtsLease(sid, 'wait')
+      const d = res?.data || res || {}
+      Object.assign(ttsLoadState, d)
+      if (d.granted) {
+        stopTtsLeaseTimers()
+        ttsOverloadModalVisible.value = false
+        ttsConfig.engine = 'zhiwen_cloud'
+        startTtsLeaseHeartbeat()
+        ElMessage.success('前面考场已释放名额，已自动切换云端原声！')
+        if (pendingSpeechAfterModal) speakQuestionText(pendingSpeechAfterModal)
+      }
+    } catch (e) {}
+  }, 4000)
+}
+
+const handleCancelWaitCloudTts = () => {
+  stopTtsLeaseTimers()
+  releaseTtsLease(sessionId || sessionData.value?.id).catch(() => {})
+}
+
+const handleStartLocalPackDownload = async () => {
+  ttsOverloadError.value = ''
+  if (localPackState.cached) {
+    try {
+      localPackState.downloading = true
+      localPackState.downloadPercent = 90
+      localPackState.statusText = '正在初始化本地 WebAssembly 语音引擎…'
+      await ensureLocalWasmReady({
+        manifestUrl: ttsLoadState.localPackManifestUrl,
+        onStatus: (s) => { localPackState.statusText = s.message || '正在初始化…' }
+      })
+      localPackState.ready = true
+      ttsConfig.engine = 'local_wasm'
+      localStorage.setItem('interview_tts_config', JSON.stringify(ttsConfig))
+      stopTtsLeaseTimers()
+      releaseTtsLease(sessionId || sessionData.value?.id).catch(() => {})
+      ttsOverloadModalVisible.value = false
+      ElMessage.success('本地离线原声包已就绪，零等待零服务器压力！')
+      if (pendingSpeechAfterModal) speakQuestionText(pendingSpeechAfterModal)
+    } catch (err) {
+      ttsOverloadError.value = err?.message || '初始化本地引擎失败，建议改用基础语音'
+    } finally {
+      localPackState.downloading = false
+    }
+    return
+  }
+
+  localDownloadAbortController = new AbortController()
+  localPackState.downloading = true
+  localPackState.downloadPercent = 0
+  localPackState.statusText = '准备下载本地离线语音包…'
+  try {
+    await downloadLocalPack({
+      manifestUrl: ttsLoadState.localPackManifestUrl,
+      signal: localDownloadAbortController.signal,
+      onProgress: (p) => {
+        localPackState.downloadPercent = p.percent || 0
+        localPackState.statusText = p.text || ''
+      }
+    })
+    await refreshLocalPackState()
+    localPackState.statusText = '正在初始化本地 WebAssembly 引擎…'
+    await ensureLocalWasmReady({
+      manifestUrl: ttsLoadState.localPackManifestUrl,
+      onStatus: (s) => { localPackState.statusText = s.message || '正在初始化…' }
+    })
+    localPackState.ready = true
+    ttsConfig.engine = 'local_wasm'
+    localStorage.setItem('interview_tts_config', JSON.stringify(ttsConfig))
+    stopTtsLeaseTimers()
+    releaseTtsLease(sessionId || sessionData.value?.id).catch(() => {})
+    ttsOverloadModalVisible.value = false
+    ElMessage.success('本地语音包下载并启用成功！以后永久秒开不排队。')
+    if (pendingSpeechAfterModal) speakQuestionText(pendingSpeechAfterModal)
+  } catch (err) {
+    if (err?.name !== 'AbortError') {
+      ttsOverloadError.value = err?.message || '下载失败，请检查网络或改用基础语音'
+    }
+  } finally {
+    localPackState.downloading = false
+    localDownloadAbortController = null
+  }
+}
+
+const handleCancelLocalPackDownload = () => {
+  if (localDownloadAbortController) {
+    try { localDownloadAbortController.abort() } catch (e) {}
+    localDownloadAbortController = null
+  }
+  localPackState.downloading = false
+  localPackState.statusText = ''
+}
+
+const handleClearLocalPack = async () => {
+  await clearLocalPack()
+  await refreshLocalPackState()
+  if (ttsConfig.engine === 'local_wasm') {
+    ttsConfig.engine = 'zhiwen_cloud'
+    localStorage.setItem('interview_tts_config', JSON.stringify(ttsConfig))
+  }
+  ElMessage.success('已清理浏览器本地语音包缓存')
+}
+
+const handleChooseBasicVoice = () => {
+  stopTtsLeaseTimers()
+  handleCancelLocalPackDownload()
+  releaseTtsLease(sessionId || sessionData.value?.id).catch(() => {})
+  ttsConfig.engine = 'browser'
+  localStorage.setItem('interview_tts_config', JSON.stringify(ttsConfig))
+  ttsOverloadModalVisible.value = false
+  ElMessage.info('已切换至浏览器基础自然语音')
+  if (pendingSpeechAfterModal) speakBrowserSpeech(pendingSpeechAfterModal)
+}
+
+const handleTtsEngineChange = (engine) => {
+  if (engine === 'local_wasm') {
+    refreshLocalPackState()
+  } else if (engine === 'zhiwen_cloud') {
+    refreshTtsLoadStatus()
+  } else {
+    stopTtsLeaseTimers()
+    releaseTtsLease(sessionId || sessionData.value?.id).catch(() => {})
+  }
+}
 const testingTts = ref(false)
 const ttsTestResult = ref(null)
 let currentAudioElement = null
@@ -3056,11 +3429,196 @@ const speakWithFishAudio = async (text) => {
   }
 }
 
+const playWavChunksSequentially = async ({ chunks, fetchBlobFn, mySessionId }) => {
+  if (!chunks.length) return
+  let nextPromise = fetchBlobFn(chunks[0])
+  for (let i = 0; i < chunks.length; i++) {
+    if (mySessionId !== ttsSessionId) return
+    const curBlob = await nextPromise
+    if (mySessionId !== ttsSessionId) return
+    if (i + 1 < chunks.length) {
+      nextPromise = fetchBlobFn(chunks[i + 1])
+      nextPromise.catch(() => {})
+    }
+    const audioUrl = URL.createObjectURL(curBlob)
+    try {
+      await new Promise((resolve, reject) => {
+        if (mySessionId !== ttsSessionId) {
+          resolve()
+          return
+        }
+        const audio = new Audio(audioUrl)
+        currentAudioElement = audio
+        audio.onplay = () => {
+          if (mySessionId !== ttsSessionId) {
+            try { audio.pause() } catch (e) {}
+            resolve()
+            return
+          }
+          if (isRecording.value) stopSpeechRecordingOnly(true)
+          isInterviewerSpeaking.value = true
+          audioAutoplayBlocked.value = false
+          startTaffyLipSync()
+          if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
+          ttsHeartbeatInterval = setInterval(() => {
+            if (mySessionId !== ttsSessionId || !isInterviewerSpeaking.value) {
+              clearInterval(ttsHeartbeatInterval)
+              ttsHeartbeatInterval = null
+              return
+            }
+            if (digitalHumanRef.value && typeof digitalHumanRef.value.pulseSyllable === 'function') {
+              digitalHumanRef.value.pulseSyllable()
+            }
+            if (taffy3DRef.value && typeof taffy3DRef.value.pulseSyllable === 'function') {
+              taffy3DRef.value.pulseSyllable()
+            }
+          }, 185)
+        }
+        audio.onended = () => {
+          if (currentAudioElement === audio) currentAudioElement = null
+          resolve()
+        }
+        audio.onpause = () => {
+          if (mySessionId !== ttsSessionId) {
+            if (currentAudioElement === audio) currentAudioElement = null
+            resolve()
+          }
+        }
+        audio.onerror = (ev) => {
+          if (currentAudioElement === audio) currentAudioElement = null
+          reject(new Error('音频解码播放失败'))
+        }
+        audio.play().catch((playErr) => {
+          if (playErr?.name === 'NotAllowedError') {
+            audioAutoplayBlocked.value = true
+          }
+          if (currentAudioElement === audio) currentAudioElement = null
+          reject(playErr)
+        })
+      })
+    } finally {
+      URL.revokeObjectURL(audioUrl)
+    }
+  }
+  if (mySessionId === ttsSessionId) {
+    isInterviewerSpeaking.value = false
+    stopTaffyLipSync()
+    if (ttsHeartbeatInterval) {
+      clearInterval(ttsHeartbeatInterval)
+      ttsHeartbeatInterval = null
+    }
+    autoListenAfterInterviewer()
+  }
+}
+
+const speakWithZhiwenCloud = async (text) => {
+  stopAllTts()
+  const persona = selectedPersonaStyle.value || 'taffy'
+  if (personaToSid(persona) < 0) {
+    speakBrowserSpeech(text)
+    return
+  }
+  const mySessionId = ttsSessionId
+  const sid = sessionId || sessionData.value?.id
+  try {
+    const leaseResp = await acquireTtsLease(sid, 'normal')
+    const lease = leaseResp?.data || leaseResp || {}
+    if (mySessionId !== ttsSessionId) return
+    Object.assign(ttsLoadState, {
+      available: lease.available !== undefined ? Boolean(lease.available) : ttsLoadState.available,
+      activeSessions: Number(lease.activeSessions || 0),
+      maxSessions: Number(lease.maxSessions || 12),
+      loadPercent: Number(lease.loadPercent || 0),
+      thresholdPercent: Number(lease.thresholdPercent || 90),
+      overloaded: Boolean(lease.overloaded),
+      hasLease: Boolean(lease.hasLease),
+      queuePosition: Number(lease.queuePosition || 0),
+      estimatedWaitSec: Number(lease.estimatedWaitSec || 12),
+      localPackSizeBytes: Number(lease.localPackSizeBytes || ttsLoadState.localPackSizeBytes || 0),
+      localPackManifestUrl: lease.localPackManifestUrl || '/tts-models/manifest.json'
+    })
+    if (lease.available === false) {
+      speakBrowserSpeech(text)
+      return
+    }
+    if (lease.granted === false || lease.overloaded) {
+      openOverloadModal(lease, text)
+      return
+    }
+    startTtsLeaseHeartbeat()
+  } catch (e) {
+    // 租约探针异常时静默尝试合成或回退
+  }
+
+  const chunks = splitTextIntoSpeechChunks(text, 48)
+  if (!chunks.length) return
+  currentAudioAbortController = new AbortController()
+  const signal = currentAudioAbortController.signal
+  const speed = Number(currentPersonaMeta.value?.voiceRate || 1.0)
+  try {
+    await playWavChunksSequentially({
+      chunks,
+      mySessionId,
+      fetchBlobFn: async (chunkText) => {
+        const res = await fetchCloudTtsWav({ sessionId: sid, persona, text: chunkText, speed, signal })
+        return res.blob
+      }
+    })
+  } catch (err) {
+    if (mySessionId !== ttsSessionId || err?.name === 'AbortError' || err?.name === 'NotAllowedError') return
+    if (err?.overloaded || err?.status === 429) {
+      openOverloadModal(err.payload || {}, text)
+      return
+    }
+    console.warn('智问云端原声合成失败，自动回退基础语音:', err)
+    isInterviewerSpeaking.value = false
+    speakBrowserSpeech(text)
+  }
+}
+
+const speakWithLocalWasm = async (text) => {
+  stopAllTts()
+  const persona = selectedPersonaStyle.value || 'taffy'
+  const spkSid = personaToSid(persona)
+  if (spkSid < 0) {
+    speakBrowserSpeech(text)
+    return
+  }
+  const mySessionId = ttsSessionId
+  try {
+    await refreshLocalPackState()
+    if (!localPackState.cached) {
+      openOverloadModal(ttsLoadState, text)
+      return
+    }
+    await ensureLocalWasmReady({ manifestUrl: ttsLoadState.localPackManifestUrl })
+    const chunks = splitTextIntoSpeechChunks(text, 38)
+    const speed = Number(currentPersonaMeta.value?.voiceRate || 1.0)
+    await playWavChunksSequentially({
+      chunks,
+      mySessionId,
+      fetchBlobFn: async (chunkText) => {
+        const out = await synthesizeLocalWasm(chunkText, spkSid, speed)
+        return float32ToWavBlob(out.samples, out.sampleRate)
+      }
+    })
+  } catch (err) {
+    if (mySessionId !== ttsSessionId || err?.name === 'NotAllowedError') return
+    console.warn('本地 WASM 语音合成失败，自动回退基础语音:', err)
+    ElMessage.warning('本地语音包合成异常，已自动回退基础自然语音')
+    speakBrowserSpeech(text)
+  }
+}
+
 const speakQuestionText = (text) => {
   const spoken = stripMarkdownForSpeech(text)
   if (!spoken) return
   currentSpeechText.value = spoken
-  if (ttsConfig.engine === 'fish_audio') {
+  if (ttsConfig.engine === 'zhiwen_cloud') {
+    speakWithZhiwenCloud(spoken)
+  } else if (ttsConfig.engine === 'local_wasm') {
+    speakWithLocalWasm(spoken)
+  } else if (ttsConfig.engine === 'fish_audio') {
     speakWithFishAudio(spoken)
   } else {
     speakBrowserSpeech(spoken)
@@ -3437,12 +3995,19 @@ onMounted(async () => {
   const savedTts = localStorage.getItem('interview_tts_config')
   if (savedTts) {
     try {
-      Object.assign(ttsConfig, JSON.parse(savedTts))
+      const parsedTts = JSON.parse(savedTts)
+      // 若旧版默认是 fish_audio 且用户未填入任何 Key，平滑升级为智问云端原声（东雪莲/永雏塔菲）
+      if (parsedTts.engine === 'fish_audio' && !(parsedTts.fishApiKey && parsedTts.fishApiKey.trim())) {
+        parsedTts.engine = 'zhiwen_cloud'
+      }
+      Object.assign(ttsConfig, parsedTts)
     } catch (e) {}
   }
 
   await loadSession()
   initXiaoxiaoVoice()
+  refreshLocalPackState().catch(() => {})
+  refreshTtsLoadStatus().catch(() => {})
   initCandidateMedia()
   startIdleBlinkLoop()
   window.addEventListener('beforeunload', handleBeforeUnload)
@@ -3468,6 +4033,9 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   isRoomUnmounted = true
+  stopTtsLeaseTimers()
+  handleCancelLocalPackDownload()
+  releaseTtsLease(sessionId || sessionData.value?.id).catch(() => {})
   clearAutoTurnTimers()
   stopTaffyLipSync()
   window.removeEventListener('beforeunload', handleBeforeUnload)

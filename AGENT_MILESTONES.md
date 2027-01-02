@@ -14,6 +14,25 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2027-01-02 22:26:00 - AI 模拟面试双角色零 BERT Sherpa-ONNX 极简原声语音包训练、混合精度量化与 90% 并发三层弹性分流全链路交付（东雪莲 `sid=0` + 永雏塔菲 `sid=1`、ECS 实测 RTF 0.63~0.71 / 缓存 5.7ms、单线程浏览器 WASM 离线零压运行）
+
+* **演进主题**：基于开源权重 `KdaiP/BertVITS2pp_finetuned`（CC BY-NC-SA 4.0）与 `myshell-ai/MeloTTS-Chinese` 底座，在 Google Colab Tesla T4 上完成零 BERT 纯 VITS2 双角色（**东雪莲 `sid=0`** / **永雏塔菲 `sid=1`**）混合数据微调与 6 档 x86 CPU 量化实测选型，将 `int8_enc_flow_fp32_dec` 胜出极简模型（`88.56 MB`、打包 `68.86 MiB`）全链路集成至 `zhiwen-embedding`、`zhiwen-customer` 与 `frontends/portal`，实现**云端原声 + 90% 并发三按钮弹性分流弹窗（排队等待 / 下载本地 WASM 语音包 / 回退基础自然语音）**并完成 ECS 线上与公网实测验收（严格遵循 Rule 1–8）。
+* **核心成果**：
+  1. **零 BERT 双角色 MeloTTS 微调与混合精度量化选型（`scripts/tts_kaggle/`）**：
+     - 构建 `hybrid` 数据管线（每角色 `750` 条 BertVITS2pp 蒸馏语料 + `350` 条 `XzJosh/audiodataset` 真实人声锚点 = `2,200` 条 44.1kHz WAV），对齐 `csukuangfj/vits-melo-tts-zh_en` 112 音素表与 `lexicon.txt`（增补 90+ 计算机/大厂面试英文术语），零 BERT（`bert=0, ja_bert=0`）训练 4,500 步 / 17 轮（`val_mel_l1` 由 `1.7855` 收敛至最佳 **`1.5817` @ Step 4000**）；
+     - 在 Linux x86 2 线程 CPU 上实测 6 种量化方案，定位全量 Conv 量化导致 x86 退化 4.3×（`int8_full` `RTF=4.358`）的瓶颈，采用选择性量化 **`int8_enc_flow_fp32_dec`**（`enc_p` + `flow` + `dp` + `sdp` + `MatMul/Gemm` INT8，`/dec/` 251 节点与 `ConvTranspose` 5 节点保留 FP32），将体积由 `168.87 MB` 压缩近半至 **`88.56 MB`**（tar.gz `68.86 MiB`，孤立峰值 RSS **`337.3 MB`**），推理速度较全量 INT8 提升 ~4.3×；产物统一由 ECS `/tts-models/` 托管（已加 `.gitignore` 严禁模型大文件入库）。
+  2. **零新增容器云端 TTS 底座与 90% 并发租约闸门（`zhiwen-embedding` + `zhiwen-customer`）**：
+     - 复用 `zhiwen-embedding:8000` 安装同版本 **`sherpa-onnx==2.0.4`**，以只读 bind mount 共享门户 `/tts-models`（零重复占盘），新增 `/tts` 与 `/tts/health`：支持懒加载、300 MB 磁盘 LRU 音频缓存、12s 公平并发锁与 300s 空闲自动卸载回收内存（`mem_limit` 调优至 `768m`）；
+     - `zhiwen-customer` 新增 `SherpaTtsClient`（Redis ZSet 活跃租约池 `cs:tts:active_leases` + 候场队列 `cs:tts:wait_queue` + 内存兜底 + `Semaphore` 并发保护，按 ECS 实测标定 `maxActiveSessions=12`、`overloadThresholdPercent=90`）与 `InterviewTtsController`（`/interview/tts/{health,status,lease/acquire,lease/heartbeat,lease/release,synthesize}`，单用户 45 次/分限流），并在 `CustomerL1HttpCacheConfig` 显式绕过 L1 缓存。
+  3. **三层弹性分流前端与单线程浏览器 WASM 离线引擎（`frontends/portal` + `nginx.conf`）**：
+     - 集成 `sherpa-onnx-wasm v2.0.4` 单线程运行时（补丁跳过默认 `.data` 预加载、修复 Emscripten `FS_createPath`/`FS_createDataFile` 挂载），编写 `sherpa-tts.worker.js` 与 `localWasmTts.js`（Browser Cache API 持久化 + `ReadableStream` 实时 MB/百分比进度 + 无需 COOP/COEP 跨源隔离头，完整兼容现有 3D/Live2D/音视频流）；
+     - 新增 `TtsOverloadModal.vue` 并升级 `room.vue` 语音设置为 4 模式（默认 `zhiwen_cloud` 智问云端原声 / `local_wasm` 本地离线原声 / `browser` 基础自然语音 / `fish_audio` 自定义，自动平滑迁移空 Key 旧用户），支持分句预取无缝衔接播放、90ms 瞬断防哑巴与 `NotAllowedError` 自动播放保护；`nginx.conf` 放行 CSP `'wasm-unsafe-eval'`、配置 `manifest.json` `no-cache` 与 `/tts-models/` `Accept-Ranges: bytes` + `gzip off`。
+  4. **ECS 线上与公网/WASM 定向验收全绿**：
+     - **ECS 2 vCPU 实测**：冷加载 + 首句合成 `10.71s`（含 ~7.5s 首次加载，净推理 `3226ms / 5108ms`，**`RTF = 0.63`**）；热态合成 **永雏塔菲 `sid=1`** `3916ms / 5817ms`（**`RTF = 0.67`**）、**东雪莲 `sid=0`** `3502ms / 4934ms`（**`RTF = 0.71`**），双角色 44.1kHz PCM16 波形完整（峰值 `14375 / 16626`）；同句复用命中磁盘缓存仅 **`5.7 ms`**（`X-TTS-Cache: HIT`）；
+     - **内存与空闲回收实测**：`zhiwen-embedding` 热态峰值 **`465.3 MiB / 768 MiB`**，300s 无请求后实测触发自动卸载日志并回落至 **`376.2 MiB / 768 MiB`**（`loaded: false`）；
+     - **网关与过载闸门实测**：鉴权链路通过 Gateway 合成双音色返回合法 `RIFF` WAV，模拟 `11/12` 活跃会话准确返回 `loadPercent=92, overloaded=true, granted=false`（验收后 Redis 键清零）；
+     - **前端与 WASM 实测**：Node 模拟 Worker 环境端到端跑通 `sherpa-tts.worker.js` 双角色真实模型离线推理（`numSpeakers=2, sampleRate=44100`，`sid=0/1` 均产出有效波形 `ALL_WASM_WORKER_TESTS_PASSED`）；线上 `http://47.121.28.132:18081` 与公网 `https://zhiwenedu.online/tts-models/manifest.json` 均 `HTTP 200`、`model.onnx` `Range` `206 Partial Content`、面试大厅与页面 **0 控制台报错、0 HTTP 4xx/5xx**。
+
 ### 2027-01-02 21:00:00 - 全栈硬编码与举例式编程全面根治上线（92 文件 + 5 新增组件/SQL、`V49` 统一分类与主考官表驱动、词边界技术匹配、交易/评估/推荐去伪造、7 微服务 + 双 AI + 双端串行零报错上线）
 
 * **演进主题**：依据全栈 4 路只读代码审计报告（[`hardcoding_and_example_driven_audit.md`](file:///C:/Users/%E6%9D%8E%E5%8D%8E/.gemini/antigravity/brain/3c207259-581c-4406-bd42-5c99b83a7ed9/hardcoding_and_example_driven_audit.md)），完成覆盖交易/认证/文件/系统/客服面试/教育推荐/智能体/单体架构/Python 引擎/三套前端及 Nginx/Nacos/Compose 的全量去硬编码与举例式编程根治，完成 JDK 17 21 模块打包、双前端重建、定向单测（`zhiwen-customer` 32/32、`zhiwen-education` 5/5），并严格按序零中断部署至 ECS 生产集群（遵循 Rule 1–8）。

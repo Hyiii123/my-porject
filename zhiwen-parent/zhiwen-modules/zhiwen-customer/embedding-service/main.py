@@ -1,15 +1,21 @@
 import base64
 import gc
+import hashlib
+import io
 import os
 import threading
 import time
-from typing import List
+import wave
+from pathlib import Path
+from typing import List, Optional
 
+import numpy as np
 import requests
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel
 
-app = FastAPI(title="Zhiwen Knowledge Embedding, Semantic Search & RapidOCR Service")
+app = FastAPI(title="Zhiwen Knowledge Embedding, Semantic Search, RapidOCR & Sherpa-ONNX TTS Service")
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "zhiwen_knowledge")
@@ -28,33 +34,64 @@ _ocr_engine = None
 _ocr_last_used = 0.0
 _ocr_lock = threading.Lock()
 
+# Sherpa-ONNX 2-speaker TTS (sid=0 东雪莲, sid=1 永雏塔菲) — lazy-loaded, disk-cached, idle-unloaded
+TTS_ENABLED = os.getenv("TTS_ENABLED", "false").strip().lower() in ("1", "true", "yes")
+TTS_MODEL_DIR = Path(os.getenv("TTS_MODEL_DIR", "/app/tts-models"))
+TTS_MODEL_FILE = os.getenv("TTS_MODEL_FILE", "model.onnx")
+TTS_CACHE_DIR = Path(os.getenv("TTS_CACHE_DIR", "/app/tts-cache"))
+TTS_CACHE_MAX_BYTES = max(50, int(os.getenv("TTS_CACHE_MAX_MB", "300") or "300")) * 1024 * 1024
+TTS_NUM_THREADS = max(1, min(4, int(os.getenv("TTS_NUM_THREADS", "2") or "2")))
+TTS_IDLE_UNLOAD_SECONDS = max(0, int(os.getenv("TTS_IDLE_UNLOAD_SECONDS", "600") or "600"))
+TTS_MAX_TEXT_LEN = max(40, int(os.getenv("TTS_MAX_TEXT_LEN", "360") or "360"))
+TTS_NOISE_SCALE = float(os.getenv("TTS_NOISE_SCALE", "0.6") or "0.6")
+TTS_NOISE_SCALE_W = float(os.getenv("TTS_NOISE_SCALE_W", "0.8") or "0.8")
+
+_tts_engine = None
+_tts_last_used = 0.0
+_tts_lock = threading.Lock()
+_tts_cache_lock = threading.Lock()
+_tts_model_sig = ""
+
 
 def _ocr_idle_reaper():
-    global _ocr_engine
+    global _ocr_engine, _tts_engine
     while True:
         time.sleep(30)
+        now = time.time()
         if _ocr_engine is not None and OCR_IDLE_UNLOAD_SECONDS > 0:
-            if time.time() - _ocr_last_used >= OCR_IDLE_UNLOAD_SECONDS:
+            if now - _ocr_last_used >= OCR_IDLE_UNLOAD_SECONDS:
                 with _ocr_lock:
                     if _ocr_engine is not None and time.time() - _ocr_last_used >= OCR_IDLE_UNLOAD_SECONDS:
                         _ocr_engine = None
                         gc.collect()
                         print("RapidOCR idle timeout reached; unloaded engine to reclaim memory.")
+        if _tts_engine is not None and TTS_IDLE_UNLOAD_SECONDS > 0:
+            if now - _tts_last_used >= TTS_IDLE_UNLOAD_SECONDS:
+                if _tts_lock.acquire(blocking=False):
+                    try:
+                        if _tts_engine is not None and time.time() - _tts_last_used >= TTS_IDLE_UNLOAD_SECONDS:
+                            _tts_engine = None
+                            gc.collect()
+                            print("Sherpa-ONNX TTS idle timeout reached; unloaded engine to reclaim memory.")
+                    finally:
+                        _tts_lock.release()
 
 
 @app.on_event("startup")
 def load_model():
     global model
-    if OCR_IDLE_UNLOAD_SECONDS > 0:
-        threading.Thread(target=_ocr_idle_reaper, daemon=True, name="ocr-idle-reaper").start()
+    if OCR_IDLE_UNLOAD_SECONDS > 0 or TTS_IDLE_UNLOAD_SECONDS > 0:
+        threading.Thread(target=_ocr_idle_reaper, daemon=True, name="idle-reaper").start()
+    if TTS_ENABLED:
+        TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     if OCR_ONLY_MODE:
-        print("Started in OCR_ONLY_MODE (2C2G lightweight). Skipping FastEmbed BGE model; RapidOCR will lazy-load on demand.")
+        print("Started in OCR_ONLY_MODE (2C2G lightweight). Skipping FastEmbed BGE model; RapidOCR/TTS will lazy-load on demand.")
         return
     from fastembed import TextEmbedding
 
     print(f"Loading {EMBEDDING_MODEL_NAME} model from {CACHE_DIR}...")
     model = TextEmbedding(model_name=EMBEDDING_MODEL_NAME, cache_dir=CACHE_DIR)
-    print("Embedding model loaded successfully! RapidOCR will lazy-load on first /ocr call.")
+    print("Embedding model loaded successfully! RapidOCR/TTS will lazy-load on demand.")
 
 
 def get_ocr_engine():
@@ -184,6 +221,7 @@ def _run_ocr_bytes(img_bytes: bytes):
 
 @app.get("/health")
 def health():
+    model_path = TTS_MODEL_DIR / TTS_MODEL_FILE
     return {
         "status": "ok",
         "mode": "ocr-only" if OCR_ONLY_MODE else "embedding+ocr",
@@ -191,7 +229,204 @@ def health():
         "embeddingLoaded": model is not None,
         "ocr": "RapidAI/RapidOCR (PP-OCRv4 mobile)",
         "ocrLoaded": _ocr_engine is not None,
+        "ttsEnabled": TTS_ENABLED,
+        "ttsLoaded": _tts_engine is not None,
+        "ttsModelExists": model_path.is_file(),
     }
+
+
+def _tts_model_paths():
+    model_path = TTS_MODEL_DIR / TTS_MODEL_FILE
+    lexicon_path = TTS_MODEL_DIR / "lexicon.txt"
+    tokens_path = TTS_MODEL_DIR / "tokens.txt"
+    fst_names = ["date.fst", "number.fst", "phone.fst", "new_heteronym.fst"]
+    fsts = [str(TTS_MODEL_DIR / n) for n in fst_names if (TTS_MODEL_DIR / n).is_file()]
+    return model_path, lexicon_path, tokens_path, fsts
+
+
+def _get_tts_engine():
+    global _tts_engine, _tts_last_used, _tts_model_sig
+    if not TTS_ENABLED:
+        raise HTTPException(status_code=503, detail="TTS service is disabled")
+    model_path, lexicon_path, tokens_path, fsts = _tts_model_paths()
+    if not (model_path.is_file() and lexicon_path.is_file() and tokens_path.is_file()):
+        raise HTTPException(status_code=503, detail=f"TTS model files missing in {TTS_MODEL_DIR}")
+    _tts_last_used = time.time()
+    if _tts_engine is not None:
+        return _tts_engine
+    import sherpa_onnx
+
+    st = model_path.stat()
+    _tts_model_sig = f"{model_path.name}:{st.st_size}:{int(st.st_mtime)}"
+    cfg = sherpa_onnx.OfflineTtsConfig(
+        model=sherpa_onnx.OfflineTtsModelConfig(
+            vits=sherpa_onnx.OfflineTtsVitsModelConfig(
+                model=str(model_path),
+                lexicon=str(lexicon_path),
+                tokens=str(tokens_path),
+                noise_scale=TTS_NOISE_SCALE,
+                noise_scale_w=TTS_NOISE_SCALE_W,
+                length_scale=1.0,
+            ),
+            num_threads=TTS_NUM_THREADS,
+            debug=False,
+            provider="cpu",
+        ),
+        rule_fsts=",".join(fsts),
+        max_num_sentences=1,
+    )
+    _tts_engine = sherpa_onnx.OfflineTts(cfg)
+    _tts_last_used = time.time()
+    print(f"Sherpa-ONNX TTS loaded: {model_path.name}, speakers={_tts_engine.num_speakers}, sr={_tts_engine.sample_rate}")
+    return _tts_engine
+
+
+def _pcm16_wav_bytes(samples, sample_rate: int) -> tuple[bytes, int]:
+    arr = np.asarray(samples, dtype=np.float32)
+    if arr.size == 0:
+        raise ValueError("Empty synthesized audio")
+    arr = np.clip(arr, -1.0, 1.0)
+    pcm = (arr * 32767.0).astype(np.int16)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(int(sample_rate))
+        wf.writeframes(pcm.tobytes())
+    dur_ms = int(round(arr.size * 1000.0 / float(sample_rate)))
+    return buf.getvalue(), dur_ms
+
+
+def _prune_tts_cache_if_needed():
+    if not TTS_CACHE_DIR.is_dir():
+        return
+    files = []
+    total = 0
+    for p in TTS_CACHE_DIR.glob("*.wav"):
+        try:
+            st = p.stat()
+            files.append((st.st_mtime, st.st_size, p))
+            total += st.st_size
+        except OSError:
+            pass
+    if total <= TTS_CACHE_MAX_BYTES:
+        return
+    files.sort(key=lambda x: x[0])
+    target = int(TTS_CACHE_MAX_BYTES * 0.8)
+    for _, sz, p in files:
+        if total <= target:
+            break
+        try:
+            p.unlink()
+            total -= sz
+        except OSError:
+            pass
+
+
+def _tts_cache_path(sid: int, speed: float, text: str) -> Path:
+    model_path = TTS_MODEL_DIR / TTS_MODEL_FILE
+    sig = _tts_model_sig
+    if not sig and model_path.is_file():
+        st = model_path.stat()
+        sig = f"{model_path.name}:{st.st_size}:{int(st.st_mtime)}"
+    key = hashlib.sha256(f"{sig}|{sid}|{speed:.2f}|{text}".encode("utf-8")).hexdigest()
+    return TTS_CACHE_DIR / f"{key}.wav"
+
+
+class TtsRequest(BaseModel):
+    text: str
+    sid: int = 0
+    speed: float = 1.0
+
+
+@app.get("/tts/health")
+def tts_health():
+    model_path, lexicon_path, tokens_path, fsts = _tts_model_paths()
+    cache_files = len(list(TTS_CACHE_DIR.glob("*.wav"))) if TTS_CACHE_DIR.is_dir() else 0
+    return {
+        "status": "ok" if (TTS_ENABLED and model_path.is_file()) else "disabled",
+        "enabled": TTS_ENABLED,
+        "loaded": _tts_engine is not None,
+        "modelFile": TTS_MODEL_FILE,
+        "modelExists": model_path.is_file() and lexicon_path.is_file() and tokens_path.is_file(),
+        "fstCount": len(fsts),
+        "numSpeakers": int(_tts_engine.num_speakers) if _tts_engine is not None else 2,
+        "sampleRate": int(_tts_engine.sample_rate) if _tts_engine is not None else 44100,
+        "numThreads": TTS_NUM_THREADS,
+        "cacheFiles": cache_files,
+        "busy": _tts_lock.locked(),
+    }
+
+
+@app.post("/tts")
+def tts_synthesize(req: TtsRequest):
+    global _tts_last_used
+    if not TTS_ENABLED:
+        raise HTTPException(status_code=503, detail="TTS service is disabled")
+    clean_text = " ".join((req.text or "").replace("\r", " ").replace("\n", " ").split()).strip()
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="text is empty")
+    if len(clean_text) > TTS_MAX_TEXT_LEN:
+        clean_text = clean_text[:TTS_MAX_TEXT_LEN]
+    sid = max(0, min(1, int(req.sid)))
+    speed = max(0.8, min(1.3, float(req.speed or 1.0)))
+
+    # 1. Disk cache hit -> 0 CPU, instant response
+    TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file = _tts_cache_path(sid, speed, clean_text)
+    if cache_file.is_file() and cache_file.stat().st_size > 44:
+        try:
+            data = cache_file.read_bytes()
+            os.utime(cache_file, None)
+            dur_ms = int(round((len(data) - 44) * 1000.0 / (44100.0 * 2.0)))
+            return Response(
+                content=data,
+                media_type="audio/wav",
+                headers={
+                    "X-TTS-Cache": "HIT",
+                    "X-TTS-Infer-Ms": "0",
+                    "X-TTS-Duration-Ms": str(max(0, dur_ms)),
+                },
+            )
+        except OSError:
+            pass
+
+    # 2. Fair lock acquisition (prevents 2 vCPU thrashing under bursts)
+    if not _tts_lock.acquire(timeout=12.0):
+        raise HTTPException(status_code=429, detail="TTS engine is busy, please retry or use local voice pack")
+    try:
+        engine = _get_tts_engine()
+        t0 = time.time()
+        audio = engine.generate(clean_text, sid=sid, speed=speed)
+        infer_ms = int((time.time() - t0) * 1000)
+        wav_bytes, dur_ms = _pcm16_wav_bytes(audio.samples, audio.sample_rate)
+        _tts_last_used = time.time()
+    except HTTPException:
+        raise
+    except Exception as ex:
+        raise HTTPException(status_code=500, detail=f"Sherpa-ONNX TTS failed: {ex}")
+    finally:
+        _tts_lock.release()
+
+    # 3. Atomic cache save
+    try:
+        with _tts_cache_lock:
+            tmp_file = cache_file.with_suffix(".tmp")
+            tmp_file.write_bytes(wav_bytes)
+            tmp_file.replace(cache_file)
+            _prune_tts_cache_if_needed()
+    except OSError:
+        pass
+
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={
+            "X-TTS-Cache": "MISS",
+            "X-TTS-Infer-Ms": str(infer_ms),
+            "X-TTS-Duration-Ms": str(dur_ms),
+        },
+    )
 
 
 class EmbedRequest(BaseModel):
