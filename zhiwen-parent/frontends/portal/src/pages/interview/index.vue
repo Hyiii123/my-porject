@@ -126,7 +126,7 @@
                     </span>
                     <div class="persona-title-col">
                       <span class="persona-name">{{ item.name }}</span>
-                      <span class="persona-sub-ident">{{ item.is3DModel ? item.shortName + ' · 3D数字人' : (item.isPhotorealistic ? item.shortName + ' · 2.5D数字人' : '二次元实时口型') }}</span>
+                      <span class="persona-sub-ident">{{ item.isLive2D ? item.shortName + ' · Live2D数字人' : (item.is3DModel ? item.shortName + ' · 3D数字人' : (item.isPhotorealistic ? item.shortName + ' · 2.5D数字人' : '二次元实时口型')) }}</span>
                     </div>
                   </div>
                   <span class="persona-role">{{ item.role }}</span>
@@ -243,7 +243,7 @@
     <el-dialog
       v-model="deviceDialogVisible"
       title="考前音视频设备检定"
-      width="640px"
+      width="min(640px, calc(100vw - 32px))"
       class="device-check-dialog"
       :close-on-click-modal="false"
       :before-close="handleCloseDeviceDialog"

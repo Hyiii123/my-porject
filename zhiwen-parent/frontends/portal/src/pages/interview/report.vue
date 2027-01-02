@@ -292,7 +292,7 @@
               <div v-if="turn.standardReference" class="row standard-ref-row">
                 <span class="label ref-label">标杆思路</span>
                 <div class="text standard-ref-content">
-                  <pre>{{ turn.standardReference }}</pre>
+                  <pre>{{ formatStandardReference(turn.standardReference) }}</pre>
                 </div>
               </div>
             </div>
@@ -401,7 +401,12 @@ const handleDeleteRecording = async (rec) => {
   } catch (e) {}
 }
 
-const reportPersonaMeta = computed(() => getPersonaByValue(sessionData.value?.interviewerStyle || 'taffy'))
+const reportPersonaMeta = computed(() => {
+  const switchedStyle = typeof sessionStorage !== 'undefined' && sessionId
+    ? sessionStorage.getItem(`interview_active_persona_${sessionId}`)
+    : ''
+  return getPersonaByValue(switchedStyle || sessionData.value?.interviewerStyle || 'taffy')
+})
 const isTaffyReportPersona = computed(() => reportPersonaMeta.value.value === 'taffy')
 const reportPersonaAvatar = computed(() => {
   if (isTaffyReportPersona.value) {
@@ -542,12 +547,12 @@ const radarScores = computed(() => {
   } catch (e) {
     raw = {}
   }
-  // BUG-36: 容错映射大模型可能输出的替代字段名，防止雷达图失真显示为 0 或 NaN
+  // BUG-36: 容错映射大模型可能输出的替代字段名；数值条与标签忠实展示后端 0~100 真值（多边形顶点下限仍由 radarDataCoords 兜底以防塌陷）
   const getVal = (...keys) => {
     for (const k of keys) {
       if (raw[k] !== undefined && raw[k] !== null) {
         const num = Number(raw[k])
-        if (!isNaN(num)) return Math.max(10, Math.min(100, Math.round(num)))
+        if (!isNaN(num)) return Math.max(0, Math.min(100, Math.round(num)))
       }
     }
     return 75
@@ -567,6 +572,21 @@ const formattedSpeechRefactoring = computed(() => {
   const text = reportData.value?.speechRefactoring || ''
   return text.replace(/\\n/g, '\n')
 })
+
+// 清洗标杆思路中题库来源的 HTML 实体转义与原始 Markdown 代码围栏（纯文本渲染在 <pre> 中，零 XSS 风险）
+const formatStandardReference = (raw) => {
+  if (!raw) return ''
+  return String(raw)
+    .replace(/\\n/g, '\n')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/```[a-zA-Z0-9_-]*\n?/g, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .trim()
+}
 
 // 计算 SVG 顶点
 const centerX = 200

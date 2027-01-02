@@ -249,12 +249,12 @@
                   重说
                 </button>
                 <button
-                  v-if="speechErrorHint"
                   type="button"
-                  class="caption-mini-btn warn"
+                  class="caption-mini-btn"
+                  :class="{ warn: Boolean(speechErrorHint) }"
                   @click="editDialogVisible = true"
                 >
-                  语音受限·手动补充
+                  {{ speechErrorHint ? '语音受限·文字作答' : '文字作答' }}
                 </button>
               </div>
             </div>
@@ -782,9 +782,9 @@
       </template>
     </el-dialog>
 
-    <!-- 语音受限时的轻量兜底补充弹窗（默认不显示，保持面对面零表单体验） -->
-    <el-dialog v-model="editDialogVisible" title="补充口述内容" width="480px" append-to-body>
-      <el-input v-model="currentAnswer" type="textarea" :rows="4" resize="none" placeholder="若语音转写网络受限，可在此补充你的口述要点并提交给考官..." />
+    <!-- 文字作答 / 语音受限补充弹窗（始终可点击，保证静音或无麦克风环境下顺畅答题） -->
+    <el-dialog v-model="editDialogVisible" title="文字作答 / 补充口述内容" width="min(520px, calc(100vw - 32px))" append-to-body class="studio-dialog">
+      <el-input v-model="currentAnswer" type="textarea" :rows="5" resize="none" placeholder="若不方便开口或语音转写受限，可直接在此输入你的回答要点并交给考官..." />
       <template #footer>
         <el-button @click="editDialogVisible = false">关闭</el-button>
         <el-button type="primary" :loading="submittingAnswer" @click="editDialogVisible = false; handleSubmitAnswer()">
@@ -1842,10 +1842,16 @@ const toggleFullScreen = () => {
 }
 
 const personaList = INTERVIEW_PERSONAS
+const personaSessionKey = () => `interview_active_persona_${sessionId || sessionData.value?.id || 'current'}`
+let hasManuallySwitchedPersona = false
 
 const handleSwitchPersona = (style) => {
+  hasManuallySwitchedPersona = true
   selectedPersonaStyle.value = style
   sessionData.value.interviewerStyle = style
+  try {
+    sessionStorage.setItem(personaSessionKey(), style)
+  } catch (e) {}
   const meta = getPersonaByValue(style)
   if (taffyChatMessages.value.length <= 1) {
     taffyChatMessages.value = [{ role: 'taffy', content: meta.chatGreeting }]
@@ -2061,17 +2067,21 @@ const fetchSocraticHint = async (cmd) => {
   hintLevel.value = lvl
   hintLoading.value = true
   try {
+    // 仅在白板编码模式传递代码，面对面语音模式传候选人当前口述内容，避免默认 Java 模板污染自我介绍/八股启发
+    const contextInput = answerMode.value === 'code'
+      ? (liveCode.value || '').trim()
+      : (currentAnswer.value || '').trim()
     const res = await getInterviewHint({
       sessionId: sessionId || sessionData.value?.id,
       turnId: currentTurn.value?.id,
       hintLevel: lvl,
-      currentCode: (liveCode.value && liveCode.value.trim()) ? liveCode.value : (currentAnswer.value || '')
+      currentCode: contextInput
     })
     if (!res || (res.code !== undefined && res.code !== 200)) {
       throw new Error(res?.msg || '获取启发提示失败')
     }
     const payload = res.data || res
-    currentHintText.value = payload.hint || payload.content || '考官建议：先分析题目边界用例，推演核心数据结构（如哈希表/双指针）。'
+    currentHintText.value = payload.hint || payload.content || '考官建议：先明确核心结论，再结合自身项目案例与量化结果分点展开。'
     ElMessage.success(`已获取考官 Level ${lvl} 启发提示`)
     taffyMood.value = 'active'
     setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3500)
@@ -2079,16 +2089,55 @@ const fetchSocraticHint = async (cmd) => {
   } catch (err) {
     console.warn('获取启发提示异常，降级显示内置启发:', err)
     ElMessage.warning(err.message || '启发提示暂未连通，已展示本地思路参考')
-    if (lvl === 1) {
-      currentHintText.value = '【思路选型启发】：考虑时空平衡，若要求 O(n) 时间，可权衡是否能用空间换时间（例如 HashMap 缓存中间状态）。'
+    if (currentStage.value === 1) {
+      currentHintText.value = lvl === 1
+        ? '【自我介绍结构启发】：建议按「核心技术栈 + 1~2 个代表项目（背景/职责/量化结果）+ 与目标岗位的匹配优势」控制在 2 分钟内讲清。'
+        : lvl === 2
+          ? '【亮点聚焦启发】：尽量避免罗列名词，重点讲清你在最复杂模块中的技术取舍、排查手段和可验证的线上指标提升。'
+          : '【高阶表达启发】：结尾可自然抛出一个最拿手的架构难点，引导考官顺着你的优势区展开深挖。'
+    } else if (lvl === 1) {
+      currentHintText.value = '【思路选型启发】：先直接给出核心结论与底层机制，再结合典型业务场景说明为什么选它而不是替代方案。'
     } else if (lvl === 2) {
-      currentHintText.value = '【边界防御提示】：注意防御空指针、越界下标以及极大/极小整数溢出情形。'
+      currentHintText.value = '【边界防御提示】：补充高并发、空值/越界、故障降级或一致性边界条件下的防护与取舍思路。'
     } else {
-      currentHintText.value = '【高阶调优启发】：推演是否能原地修改指针实现 O(1) 额外空间复杂度？'
+      currentHintText.value = '【高阶调优启发】：从时间/空间复杂度、锁粒度、缓存一致性或线上可观测指标三个维度进一步深化。'
     }
   } finally {
     hintLoading.value = false
   }
+}
+
+const checkLocalCodeSyntax = (code, lang) => {
+  const issues = []
+  const stack = []
+  const pairs = { ')': '(', '}': '{', ']': '[' }
+  let inSingle = false
+  let inDouble = false
+  let escaped = false
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i]
+    if (escaped) { escaped = false; continue }
+    if (ch === '\\') { escaped = true; continue }
+    if (!inDouble && ch === "'") { inSingle = !inSingle; continue }
+    if (!inSingle && ch === '"') { inDouble = !inDouble; continue }
+    if (inSingle || inDouble) continue
+    if (ch === '(' || ch === '{' || ch === '[') stack.push(ch)
+    else if (ch === ')' || ch === '}' || ch === ']') {
+      if (stack.pop() !== pairs[ch]) {
+        issues.push(`括号不匹配：多余或错位的 '${ch}'`)
+        break
+      }
+    }
+  }
+  if (inSingle || inDouble) issues.push('存在未闭合的字符串引号')
+  if (stack.length > 0) issues.push(`存在未闭合的括号：'${stack[stack.length - 1]}'`)
+  if (lang === 'java' && !/\bclass\b/.test(code)) {
+    issues.push('Java 代码中未检测到 class 声明')
+  }
+  if (lang === 'python' && !/\bdef\b|\bclass\b|print\s*\(/.test(code)) {
+    issues.push('Python 代码中建议包含函数或主逻辑定义')
+  }
+  return issues
 }
 
 const testRunSandbox = async () => {
@@ -2107,16 +2156,53 @@ const testRunSandbox = async () => {
     if (!res || (res.code !== undefined && res.code !== 200)) {
       throw new Error(res?.msg || '静态模拟接口返回异常')
     }
-    liveSandboxResult.value = res.data || res
-    ElMessage.success('静态语法模拟检查完成')
-    const st = res.data?.status || res.status
+    const payload = res.data || res
+    const st = payload?.status || res.status
+    const stderrText = String(payload?.stderr || '')
+
+    if (st === 'SECURITY_VIOLATION' && stderrText.includes('沙箱已禁用')) {
+      // 生产环境为保障容器安全默认关闭服务端执行沙箱，自动降级为本地静态语法结构预检并诚实告知用户
+      const syntaxIssues = checkLocalCodeSyntax(liveCode.value, liveCodeLang.value)
+      if (syntaxIssues.length === 0) {
+        liveSandboxResult.value = {
+          status: 'SUCCESS',
+          stdout: '【本地静态预检通过】括号配对、引号闭合与主结构完整。\n提示：生产容器执行沙箱处于安全只读模式，点击右侧「提交代码评测」可由 AI 考官完成完整复杂度与边界用例审计。',
+          stderr: '',
+          executionTimeMs: 4
+        }
+        ElMessage.info('本地静态预检通过（线上执行沙箱为安全只读模式，请点击「提交代码评测」获取完整 AI 审计）')
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 3000)
+        speakQuestionText(isTaffy
+          ? '代码结构静态预检通过啦！点右侧提交代码评测，让本考官帮你做深度复杂度和边界审查喵~'
+          : '基础语法结构预检已通过，请点击提交代码评测，我将为你做完整的复杂度与边界审计。')
+      } else {
+        liveSandboxResult.value = {
+          status: 'COMPILE_ERROR',
+          stdout: '',
+          stderr: '【本地静态预检发现问题】\n- ' + syntaxIssues.join('\n- '),
+          executionTimeMs: 4
+        }
+        ElMessage.warning('静态预检发现语法结构问题，请修正后再提交')
+        taffyMood.value = 'active'
+        setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
+        speakQuestionText(isTaffy
+          ? '静态预检发现一点语法括号或结构问题，先修一下再提交哦喵~'
+          : '基础语法结构预检发现问题，请排查括号或声明后再提交评测。')
+      }
+      return
+    }
+
+    liveSandboxResult.value = payload
     if (st === 'SUCCESS' || st === 'AC') {
+      ElMessage.success('静态语法模拟检查通过')
       taffyMood.value = 'cheer'
       setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 3500)
       speakQuestionText(isTaffy
         ? '好耶！静态语法模拟检查通过，逻辑很清晰喵~！'
         : '静态语法模拟检查已通过，可以提交代码进入深度评测。')
     } else {
+      ElMessage.warning(`代码试跑未通过（${st || 'CHECK_FAILED'}），请查看输出排查`)
       taffyMood.value = 'active'
       setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
       speakQuestionText(isTaffy
@@ -3220,7 +3306,19 @@ const loadSession = async () => {
     const data = res?.data || res || {}
     sessionData.value = data
 
-    selectedPersonaStyle.value = sessionData.value.interviewerStyle || 'taffy'
+    // 若用户在当前场次已手动切换主考官，刷新轮次数据时严禁覆盖回开场默认考官
+    let persistedStyle = ''
+    try {
+      persistedStyle = sessionStorage.getItem(personaSessionKey()) || ''
+    } catch (e) {}
+    if (hasManuallySwitchedPersona) {
+      sessionData.value.interviewerStyle = selectedPersonaStyle.value
+    } else if (persistedStyle) {
+      selectedPersonaStyle.value = persistedStyle
+      sessionData.value.interviewerStyle = persistedStyle
+    } else {
+      selectedPersonaStyle.value = sessionData.value.interviewerStyle || 'taffy'
+    }
     const loadedMeta = getPersonaByValue(selectedPersonaStyle.value)
     const isLoadedTaffy = selectedPersonaStyle.value === 'taffy'
 
@@ -3628,9 +3726,32 @@ onBeforeUnmount(() => {
   border-color: #B99254;
 }
 
-/* 开启手撕白板时：主舞台收纳至左侧，右侧展开代码白板 */
+/* 开启手撕白板时：主舞台收纳至左侧，右侧展开代码白板，精简次要徽标防止挤压换行 */
 .meeting-stage.coding-split .video-stage-main {
-  flex: 0 0 360px;
+  flex: 0 0 380px;
+}
+
+.meeting-stage.coding-split .office-scene-pill,
+.meeting-stage.coding-split .tile-reconnect-btn {
+  display: none;
+}
+
+.meeting-stage.coding-split .tile-overlay-top {
+  top: 12px;
+  left: 12px;
+  right: 12px;
+}
+
+.meeting-stage.coding-split .tile-persona-pill {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.meeting-stage.coding-split .pip-ident {
+  white-space: nowrap;
 }
 
 /* 视窗顶栏浮层 */

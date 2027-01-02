@@ -14,9 +14,24 @@ export const submitInterviewCode = (data) =>
 export const runInterviewSandbox = (data) =>
   request({ url: '/cs/courses/sandbox/run', method: 'post', data, timeout: 15000 })
 
-// 获取考官苏格拉底式启发提示（分级渐进引导，不直接剧透代码）
-export const getInterviewHint = (params) =>
-  request({ url: '/customer/interview/hint', method: 'get', params, timeout: 20000 })
+// 获取考官苏格拉底式启发提示（分级渐进引导，不直接剧透代码；严格按 RFC 3986 编码查询参数，防止 []/{} 触发 Tomcat 400）
+export const getInterviewHint = (params = {}) => {
+  const qs = []
+  if (params.sessionId !== undefined && params.sessionId !== null) {
+    qs.push(`sessionId=${encodeURIComponent(String(params.sessionId))}`)
+  }
+  if (params.turnId !== undefined && params.turnId !== null) {
+    qs.push(`turnId=${encodeURIComponent(String(params.turnId))}`)
+  }
+  if (params.hintLevel !== undefined && params.hintLevel !== null) {
+    qs.push(`hintLevel=${encodeURIComponent(String(params.hintLevel))}`)
+  }
+  if (params.currentCode && String(params.currentCode).trim()) {
+    const trimmed = String(params.currentCode).trim().slice(0, 1200)
+    qs.push(`currentCode=${encodeURIComponent(trimmed)}`)
+  }
+  return request({ url: `/customer/interview/hint?${qs.join('&')}`, method: 'get', timeout: 25000 })
+}
 
 // 考场右侧 AI 考官（塔菲）自由对谈（走后端大模型安全代理）
 export const chatWithTaffy = (data) =>

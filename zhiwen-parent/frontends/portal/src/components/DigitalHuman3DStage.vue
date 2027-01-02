@@ -649,8 +649,8 @@ onBeforeUnmount(() => {
 
 .dh3d-hint-chip {
   position: absolute;
-  bottom: 14px;
-  right: 14px;
+  top: 66px;
+  right: 18px;
   z-index: 4;
   display: inline-flex;
   align-items: center;
