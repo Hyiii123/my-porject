@@ -15,6 +15,8 @@ COMPOSE_PROJECT="zhiwen"
 RECORDED_PUBLIC_IP="47.121.28.132"
 LOCK_FILE="/var/lock/zhiwen-manage.lock"
 STATE_FILE="/var/lock/zhiwen-manage.state"
+PROGRESS_LOG="/var/lock/zhiwen-manage.progress"
+LOCK_HELD=0
 
 # 正序启动清单（基础设施 -> 中枢 -> 业务）
 ALL_MANAGED_SERVICES=(
@@ -57,19 +59,39 @@ else
 fi
 
 log_info() {
-    echo -e "${CYAN}[INFO] $(date '+%Y-%m-%d %H:%M:%S')${NC} $1"
+    local ts
+    ts="$(date '+%Y-%m-%d %H:%M:%S')"
+    echo -e "${CYAN}[INFO] ${ts}${NC} $1"
+    if [ "$LOCK_HELD" -eq 1 ]; then
+        printf '[INFO] %s %s\n' "$ts" "$1" >> "$PROGRESS_LOG" 2>/dev/null || true
+    fi
 }
 
 log_success() {
-    echo -e "${GREEN}[SUCCESS] $(date '+%Y-%m-%d %H:%M:%S')${NC} $1"
+    local ts
+    ts="$(date '+%Y-%m-%d %H:%M:%S')"
+    echo -e "${GREEN}[SUCCESS] ${ts}${NC} $1"
+    if [ "$LOCK_HELD" -eq 1 ]; then
+        printf '[SUCCESS] %s %s\n' "$ts" "$1" >> "$PROGRESS_LOG" 2>/dev/null || true
+    fi
 }
 
 log_warn() {
-    echo -e "${YELLOW}[WARN] $(date '+%Y-%m-%d %H:%M:%S')${NC} $1"
+    local ts
+    ts="$(date '+%Y-%m-%d %H:%M:%S')"
+    echo -e "${YELLOW}[WARN] ${ts}${NC} $1"
+    if [ "$LOCK_HELD" -eq 1 ]; then
+        printf '[WARN] %s %s\n' "$ts" "$1" >> "$PROGRESS_LOG" 2>/dev/null || true
+    fi
 }
 
 log_err() {
-    echo -e "${RED}[ERROR] $(date '+%Y-%m-%d %H:%M:%S')${NC} $1"
+    local ts
+    ts="$(date '+%Y-%m-%d %H:%M:%S')"
+    echo -e "${RED}[ERROR] ${ts}${NC} $1"
+    if [ "$LOCK_HELD" -eq 1 ]; then
+        printf '[ERROR] %s %s\n' "$ts" "$1" >> "$PROGRESS_LOG" 2>/dev/null || true
+    fi
 }
 
 get_load1() {
@@ -78,22 +100,105 @@ get_load1() {
 
 # 获取并发互斥锁（仅对 start/stop/restart 加锁，不阻塞 status/health/logs）
 release_lock() {
+    LOCK_HELD=0
     rm -f "$STATE_FILE" 2>/dev/null || true
     flock -u 9 2>/dev/null || true
     exec 9>&- 2>/dev/null || true
 }
 
+# 当开机自启 (boot-start) 或另一路全量启动正在执行时，无缝接入实时进度并等待其完成，避免误报退出码 2
+follow_ongoing_start() {
+    local holder="$1"
+    log_info "检测到后台启动任务正在执行${holder:+ ($holder)}，已自动接入实时进度（无需重复触发，完成后将自动汇总体检）..."
+    echo ""
+
+    local shown_lines=0
+    local elapsed=0
+    local last_hb=0
+    local max_wait=900
+
+    while [ $elapsed -lt $max_wait ]; do
+        local printed=0
+        if [ -f "$PROGRESS_LOG" ]; then
+            local total_lines
+            total_lines=$(wc -l < "$PROGRESS_LOG" 2>/dev/null || echo 0)
+            if [ "$total_lines" -lt "$shown_lines" ]; then
+                shown_lines=0
+            fi
+            if [ "$total_lines" -gt "$shown_lines" ]; then
+                sed -n "$((shown_lines + 1)),${total_lines}p" "$PROGRESS_LOG" 2>/dev/null || true
+                shown_lines=$total_lines
+                printed=1
+                last_hb=$elapsed
+            fi
+        fi
+
+        if flock -n 9; then
+            if [ -f "$PROGRESS_LOG" ]; then
+                local final_lines
+                final_lines=$(wc -l < "$PROGRESS_LOG" 2>/dev/null || echo 0)
+                if [ "$final_lines" -gt "$shown_lines" ]; then
+                    sed -n "$((shown_lines + 1)),${final_lines}p" "$PROGRESS_LOG" 2>/dev/null || true
+                fi
+            fi
+            flock -u 9 2>/dev/null || true
+            exec 9>&- 2>/dev/null || true
+
+            echo ""
+            log_success "后台启动任务已完成，正在汇总最终健康体检与访问入口..."
+            health_check
+            local hc_rc=$?
+            status_project
+            if [ "$hc_rc" -eq 0 ]; then
+                log_success "全套智问学伴微服务集群已全部健康就绪！"
+                return 0
+            else
+                log_err "后台启动已完成但存在未就绪项 (health_rc=${hc_rc})，请查看上方 FAIL 项与容器日志。"
+                return 1
+            fi
+        fi
+
+        if [ "$printed" -eq 0 ] && [ $((elapsed - last_hb)) -ge 20 ]; then
+            local ready_now=0
+            if is_nacos_up; then
+                for core in "${CORE_NACOS_SERVICES[@]}"; do
+                    is_nacos_service_healthy "$core" && ready_now=$((ready_now + 1))
+                done
+                log_info "后台启动进行中 | Nacos=UP | 已就绪 [${ready_now}/${#CORE_NACOS_SERVICES[@]}] | 负载=$(get_load1) | 已等待 ${elapsed}s"
+            else
+                log_info "后台启动进行中 | 等待基础设施/Nacos就绪 | 负载=$(get_load1) | 已等待 ${elapsed}s"
+            fi
+            last_hb=$elapsed
+        fi
+
+        sleep 2
+        elapsed=$((elapsed + 2))
+    done
+
+    log_err "等待后台启动任务超时 (${max_wait}s)，请执行 status / health / logs 排查。"
+    return 1
+}
+
 acquire_lock() {
     local action_desc="$1"
+    local allow_follow="${2:-0}"
     mkdir -p /var/lock 2>/dev/null || true
     exec 9>"$LOCK_FILE"
     if ! flock -n 9; then
         local holder=""
         [ -f "$STATE_FILE" ] && holder=$(cat "$STATE_FILE" 2>/dev/null || true)
-        log_warn "检测到另一个启停任务正在执行${holder:+ ($holder)}，为保护 2 vCPU 与云盘 IOPS 已阻止并发冲突。"
+        local holder_action=""
+        holder_action=$(echo "$holder" | sed -n 's/.*action=\([^ ]*\).*/\1/p')
+        if [ "$allow_follow" -eq 1 ] && { [ "$holder_action" = "boot-start" ] || [ "$holder_action" = "start-all" ] || [ "$holder_action" = "restart-all" ]; }; then
+            follow_ongoing_start "$holder"
+            exit $?
+        fi
+        log_warn "检测到另一个冲突的运维任务正在执行${holder:+ ($holder)}，为保护 2 vCPU 与云盘 IOPS 已阻止并发冲突。"
         log_info "请稍候片刻，或执行 status / health / logs 查看实时进度。"
         exit 2
     fi
+    LOCK_HELD=1
+    : > "$PROGRESS_LOG" 2>/dev/null || true
     echo "pid=$$ action=${action_desc} started=$(date '+%Y-%m-%d %H:%M:%S')" > "$STATE_FILE"
     trap 'release_lock' EXIT
 }
@@ -532,6 +637,11 @@ start_all_locked() {
         fi
     fi
 
+    # [防雷群硬门禁 1] 提前至 Tier 1 之前：Nacos 未就绪时立刻暂停所有随宿主机重启并发拉起的未就绪 JVM，避免前 30s 拖垮 MySQL 与 Nacos
+    if ! is_nacos_up; then
+        stop_unready_java_services "Nacos 尚未就绪"
+    fi
+
     # [Tier 1/6] 数据基础设施
     log_info "[Tier 1/6] 启动基础数据中间件 (MySQL, Redis, Qdrant)..."
     docker network inspect zhiwen-net >/dev/null 2>&1 || docker network create zhiwen-net
@@ -541,11 +651,6 @@ start_all_locked() {
     wait_container_healthy "zhiwen-mysql" 90 || return 1
     wait_container_healthy "zhiwen-redis" 45 || return 1
     wait_http_probe "Qdrant" "http://127.0.0.1:16333/collections" 30 || log_warn "Qdrant 仍在初始化，继续后续启动"
-
-    # [防雷群硬门禁 1] Nacos 未就绪前，必须先暂停任何正在空转/重启的 Java 微服务，防止 2 vCPU 饿死 Nacos
-    if ! is_nacos_up; then
-        stop_unready_java_services "Nacos 尚未就绪"
-    fi
 
     # [Tier 2/6] 独占启动 Nacos 注册配置中心（不被 RocketMQ Broker 与业务 JVM 抢占 CPU）
     log_info "[Tier 2/6] 启动 Nacos 注册与配置中心 (独占冷启门禁)..."
@@ -643,7 +748,12 @@ start_project() {
         return
     fi
 
-    acquire_lock "$([ $boot_mode -eq 1 ] && echo 'boot-start' || echo 'start-all')"
+    if [ $boot_mode -eq 1 ]; then
+        acquire_lock "boot-start" 0
+    else
+        # 交互式 start 遇到开机自启或另一路全量启动时自动接入实时进度，避免误报退出码 2
+        acquire_lock "start-all" 1
+    fi
     start_all_locked || exit 1
 }
 
@@ -875,9 +985,9 @@ status_project() {
     echo -e "  学生端 (HTTP)     : ${YELLOW}http://${pub_ip}:18081${NC}"
     echo -e "  学生端 (HTTPS/H2) : ${YELLOW}https://${pub_ip}:18443${NC}"
     echo -e "  业务管理端 (HTTP) : ${YELLOW}http://${pub_ip}:18082${NC}"
-    echo -e "  API 网关统一入口  : ${CYAN}http://${pub_ip}:8080${NC}"
     echo ""
     echo -e "${BOLD}【ECS 仅内网监听端口 (安全隔离 127.0.0.1，需 SSH 端口转发访问)】${NC}"
+    echo -e "  API 网关统一入口  : http://127.0.0.1:8080"
     echo -e "  Nacos 控制台      : http://127.0.0.1:8848/nacos"
     echo -e "  推荐算法引擎      : http://127.0.0.1:15000/api/recommend/health"
     echo -e "  向量与 OCR 引擎   : http://127.0.0.1:18000/health"

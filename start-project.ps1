@@ -178,7 +178,7 @@ if ($selectedTransport -eq "ssh") {
 if ($remoteExit -ne 0) {
     Write-Host ""
     if ($remoteExit -eq 2) {
-        Write-Host "[WARN] ECS 端已有另一个启停任务正在执行（退出码 2），请稍候后查看状态。" -ForegroundColor Yellow
+        Write-Host "[WARN] ECS 端正在执行冲突的运维任务（如停机或单服务变更，退出码 2），请稍候再试。" -ForegroundColor Yellow
     } else {
         Write-Host "[ERROR] 远程执行遇到错误，退出码: $remoteExit" -ForegroundColor Red
     }
