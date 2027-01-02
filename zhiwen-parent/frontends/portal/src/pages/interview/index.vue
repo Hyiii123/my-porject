@@ -427,10 +427,10 @@
           <div class="check-item ok voice-check-item">
             <span class="chk-dot"></span>
             <span class="chk-text">
-              考官音色：{{ isXiaoxiaoAvailable ? '微软晓晓自然语音已装载' : '系统中文自然语音已装载' }}
+              考官音色：{{ lobbyVoiceCheckLabel }}
             </span>
             <el-button size="small" link type="primary" class="preview-btn" @click="previewXiaoxiaoInLobby">
-              试听问候
+              {{ lobbyPreviewState === 'loading' ? '合成中…' : (lobbyPreviewState === 'playing' ? '停止试听' : '试听问候') }}
             </el-button>
           </div>
         </div>
@@ -504,7 +504,9 @@ import {
   deleteKnowledgeBank
 } from '@/api/interview.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
-import { INTERVIEW_PERSONAS, getPersonaAvatar } from '@/utils/interviewPersonas.js'
+import { INTERVIEW_PERSONAS, getPersonaAvatar, getPersonaByValue } from '@/utils/interviewPersonas.js'
+import { createPersonaVoicePlayer } from '@/utils/interviewTtsPlayer.js'
+import { personaToSid } from '@/utils/localWasmTts.js'
 import {
   acquireCandidateMedia,
   attachStreamToVideo,
@@ -1053,9 +1055,23 @@ const handleStartInterview = async () => {
   }
 }
 
-// ==================== 考前音色检定 (微软晓晓) ====================
+// ==================== 考前音色检定（优先接入双角色原声语音包，平滑回退自然语音） ====================
 const isXiaoxiaoAvailable = ref(false)
-let cachedLobbyVoice = null
+const lobbyPreviewState = ref('idle')
+const lobbyVoicePlayer = createPersonaVoicePlayer({
+  onStateChange: (next) => {
+    lobbyPreviewState.value = next
+  }
+})
+
+const selectedLobbyPersona = computed(() => getPersonaByValue(form.interviewerStyle || 'taffy'))
+const lobbyVoiceCheckLabel = computed(() => {
+  const meta = selectedLobbyPersona.value
+  if (personaToSid(meta.value) >= 0) {
+    return `${meta.shortName || meta.name}原声语音包已装载`
+  }
+  return isXiaoxiaoAvailable.value ? '微软自然中文语音已装载' : '系统中文自然语音已装载'
+})
 
 const initLobbyVoiceCheck = () => {
   if (!('speechSynthesis' in window)) return
@@ -1068,36 +1084,28 @@ const initLobbyVoiceCheck = () => {
     ) || voices.find(v =>
       v.name.includes('Xiaoxiao') || v.name.includes('晓晓')
     )
-    if (xiaoxiao) {
-      isXiaoxiaoAvailable.value = true
-      cachedLobbyVoice = xiaoxiao
-    } else {
-      const fallback = voices.find(v =>
-        (v.name.includes('Natural') || v.name.includes('Online')) && (v.lang.includes('zh') || v.lang.includes('CN'))
-      ) || voices.find(v => v.lang === 'zh-CN' || v.lang === 'zh_CN' || (v.lang && v.lang.startsWith('zh')))
-      cachedLobbyVoice = fallback || null
-      isXiaoxiaoAvailable.value = false
-    }
+    isXiaoxiaoAvailable.value = Boolean(xiaoxiao)
   }
   checkVoices()
   window.speechSynthesis.onvoiceschanged = checkVoices
 }
 
 const previewXiaoxiaoInLobby = () => {
-  if (!('speechSynthesis' in window)) {
-    ElMessage.warning('当前浏览器不支持语音合成')
+  if (lobbyVoicePlayer.isActive()) {
+    lobbyVoicePlayer.stop()
     return
   }
-  window.speechSynthesis.cancel()
-  const u = new SpeechSynthesisUtterance('同学你好，欢迎来到全真AI模拟面试考场。我是主考官晓晓，很高兴为你主持今天的评测，祝你发挥顺利！')
-  u.lang = 'zh-CN'
-  if (cachedLobbyVoice) {
-    u.voice = cachedLobbyVoice
-  }
-  u.rate = 1.02
-  u.pitch = 1.05
-  window.speechSynthesis.speak(u)
-  ElMessage.success('正在播放晓晓考官开场问候试听...')
+  const meta = selectedLobbyPersona.value
+  const greeting = meta.value === 'taffy'
+    ? '你好呀！欢迎来到全真AI模拟面试考场，我是今天的主考官永雏塔菲喵，祝你发挥顺利！'
+    : `同学你好，欢迎来到全真AI模拟面试考场。我是主考官${meta.shortName || meta.name}，很高兴为你主持今天的评测，祝你发挥顺利！`
+  lobbyVoicePlayer.play({
+    text: greeting,
+    persona: meta.value || 'taffy',
+    voiceRate: meta.voiceRate || 1.0,
+    voicePitch: meta.voicePitch || 1.0,
+    voiceProfile: meta.voiceProfile || 'female-warm'
+  })
 }
 
 onMounted(() => {
@@ -1119,9 +1127,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel()
-  }
+  lobbyVoicePlayer.stop()
   if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
     navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange)
   }

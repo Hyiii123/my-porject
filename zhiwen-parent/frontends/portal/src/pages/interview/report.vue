@@ -92,8 +92,8 @@
               <span class="name">{{ reportPersonaMeta.shortName }} · 终局诊断寄语</span>
               <span class="role-pill">{{ reportPersonaMeta.role }}</span>
             </div>
-            <button type="button" class="voice-btn" :class="{ playing: isPlayingTaffyVoice }" @click="toggleTaffyReportVoice">
-              <span>{{ isPlayingTaffyVoice ? '暂停朗读' : '朗读寄语' }}</span>
+            <button type="button" class="voice-btn" :class="{ playing: isPlayingTaffyVoice || isLoadingTaffyVoice }" @click="toggleTaffyReportVoice">
+              <span>{{ isLoadingTaffyVoice ? '合成原声中…' : (isPlayingTaffyVoice ? '暂停朗读' : '朗读寄语') }}</span>
             </button>
           </div>
           <div class="taffy-quote">“{{ taffyQuoteText }}”</div>
@@ -317,6 +317,7 @@ import {
   exportReportHtml
 } from '@/utils/interviewReportExport.js'
 import { getPersonaByValue } from '@/utils/interviewPersonas.js'
+import { createPersonaVoicePlayer } from '@/utils/interviewTtsPlayer.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -327,6 +328,13 @@ const sessionData = ref({})
 const reportData = ref(null)
 const activeTurns = ref([1])
 const isPlayingTaffyVoice = ref(false)
+const isLoadingTaffyVoice = ref(false)
+const reportVoicePlayer = createPersonaVoicePlayer({
+  onStateChange: (next) => {
+    isLoadingTaffyVoice.value = next === 'loading'
+    isPlayingTaffyVoice.value = next === 'playing'
+  }
+})
 const savedRecordings = ref([])
 const audioUrlMap = reactive({})
 const loadingAudioId = ref('')
@@ -410,7 +418,7 @@ const reportPersonaMeta = computed(() => {
 const isTaffyReportPersona = computed(() => reportPersonaMeta.value.value === 'taffy')
 const reportPersonaAvatar = computed(() => {
   if (isTaffyReportPersona.value) {
-    return (sessionData.value?.score ?? 0) >= 80 ? '/avatar/taffy/v3/taffy_cheer.webp?v=5' : '/avatar/taffy/v3/taffy_active.webp?v=5'
+    return '/avatar/taffy/v3/taffy_portrait.webp?v=6'
   }
   return reportPersonaMeta.value.avatar
 })
@@ -436,44 +444,19 @@ const taffyQuoteText = computed(() => {
 })
 
 const toggleTaffyReportVoice = () => {
-  if (!('speechSynthesis' in window)) {
-    ElMessage.info(taffyQuoteText.value)
+  if (reportVoicePlayer.isActive()) {
+    reportVoicePlayer.stop()
     return
   }
-
-  if (isPlayingTaffyVoice.value) {
-    window.speechSynthesis.cancel()
-    isPlayingTaffyVoice.value = false
-    return
-  }
-
-  window.speechSynthesis.cancel()
-  const utterance = new SpeechSynthesisUtterance(taffyQuoteText.value)
-  utterance.lang = 'zh-CN'
-  utterance.rate = reportPersonaMeta.value.voiceRate || 1.02
-  utterance.pitch = reportPersonaMeta.value.voicePitch || 1.0
-
-  const voices = window.speechSynthesis.getVoices()
-  const zhVoices = voices.filter(v => v.lang && v.lang.includes('zh'))
-  const profile = reportPersonaMeta.value.voiceProfile || 'female-warm'
-  const pickedVoice = profile.startsWith('male')
-    ? (zhVoices.find(v => v.name.includes('Yunyang') || v.name.includes('Yunxi') || v.name.includes('Yunjian') || v.name.includes('Kangkang')) || zhVoices[0])
-    : (zhVoices.find(v => v.name.includes('Xiaoxiao') || v.name.includes('Xiaoyi') || v.name.includes('Natural')) || zhVoices[0])
-  if (pickedVoice) utterance.voice = pickedVoice
-
-  utterance.onstart = () => {
-    isPlayingTaffyVoice.value = true
-  }
-
-  utterance.onend = () => {
-    isPlayingTaffyVoice.value = false
-  }
-
-  utterance.onerror = () => {
-    isPlayingTaffyVoice.value = false
-  }
-
-  window.speechSynthesis.speak(utterance)
+  const meta = reportPersonaMeta.value
+  reportVoicePlayer.play({
+    text: taffyQuoteText.value,
+    persona: meta.value || 'taffy',
+    sessionId: sessionId || sessionData.value?.id || null,
+    voiceRate: meta.voiceRate || 1.0,
+    voicePitch: meta.voicePitch || 1.0,
+    voiceProfile: meta.voiceProfile || 'female-warm'
+  })
 }
 
 const getStageTagType = (stage) => {
@@ -752,9 +735,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  if ('speechSynthesis' in window) {
-    window.speechSynthesis.cancel()
-  }
+  reportVoicePlayer.stop()
   Object.values(audioUrlMap).forEach(url => {
     try { URL.revokeObjectURL(url) } catch (e) {}
   })

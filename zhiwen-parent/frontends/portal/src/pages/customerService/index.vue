@@ -1882,9 +1882,10 @@ onBeforeUnmount(() => {
 }
 
 .service-layout {
+  --cs-panel-height: clamp(760px, calc(100vh - 170px), 840px);
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr) 280px;
-  align-items: start;
+  align-items: stretch;
   gap: 16px;
   transition: all 0.3s ease;
 }
@@ -1895,6 +1896,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1200px) {
   .service-layout {
+    --cs-panel-height: 700px;
     grid-template-columns: 240px minmax(0, 1fr);
   }
   .service-layout.history-collapsed {
@@ -1902,11 +1904,20 @@ onBeforeUnmount(() => {
   }
   .service-sidebar {
     grid-column: 1 / -1;
+    height: auto;
+  }
+  .faq-card {
+    flex: initial;
   }
 }
 
 /* 1. 左侧长方形框架可折叠菜单栏 */
 .history-sidebar {
+  display: flex;
+  flex-direction: column;
+  height: var(--cs-panel-height);
+  min-height: 0;
+  box-sizing: border-box;
   background: #FCFCFA;
   border: 1px solid #E4E2DC;
   border-radius: 14px;
@@ -1918,7 +1929,9 @@ onBeforeUnmount(() => {
 .history-sidebar-inner {
   display: flex;
   flex-direction: column;
-  height: 690px;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
   padding: 16px;
 }
 
@@ -2009,6 +2022,7 @@ onBeforeUnmount(() => {
 
 .session-list-wrap {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -2131,7 +2145,9 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 690px;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
   padding: 14px 6px;
   gap: 14px;
 
@@ -2438,6 +2454,8 @@ onBeforeUnmount(() => {
 .service-sidebar {
   display: flex;
   flex-direction: column;
+  height: var(--cs-panel-height);
+  min-height: 0;
   gap: 16px;
 }
 
@@ -2451,6 +2469,7 @@ onBeforeUnmount(() => {
 
 .service-intro-card {
   position: relative;
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: 54px 1fr 8px;
   align-items: center;
@@ -2573,9 +2592,30 @@ onBeforeUnmount(() => {
   border-color: #B8CCCE;
 }
 
-.faq-list {
+.faq-card {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.faq-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.faq-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.faq-list::-webkit-scrollbar-thumb {
+  background: #CEC9BE;
+  border-radius: 4px;
 }
 
 .faq-item {
@@ -2625,6 +2665,7 @@ onBeforeUnmount(() => {
 }
 
 .help-card {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -2654,7 +2695,9 @@ onBeforeUnmount(() => {
 .chat-panel {
   display: flex;
   flex-direction: column;
-  min-height: 720px;
+  height: var(--cs-panel-height);
+  min-height: 0;
+  box-sizing: border-box;
   overflow: hidden;
   background: #FCFCFA;
   border: 1px solid #E4E2DC;
@@ -2724,9 +2767,8 @@ onBeforeUnmount(() => {
 }
 
 .chat-messages {
-  flex: 1;
-  min-height: 365px;
-  max-height: 470px;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   padding: 20px 24px 12px;
   background: #F4F3EF;
@@ -3354,9 +3396,30 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 
+  .history-sidebar {
+    height: auto;
+  }
+
+  .history-sidebar-inner,
+  .history-sidebar-collapsed-inner {
+    height: auto;
+    max-height: 360px;
+  }
+
+  .chat-panel {
+    height: auto;
+    min-height: 650px;
+  }
+
+  .chat-messages {
+    min-height: 340px;
+    max-height: 460px;
+  }
+
   .service-sidebar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: auto;
   }
 
   .help-card {
