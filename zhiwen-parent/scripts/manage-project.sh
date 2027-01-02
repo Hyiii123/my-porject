@@ -541,6 +541,16 @@ stop_unready_java_services() {
     fi
 }
 
+# 刷新双端前端 Nginx 上游缓存（防网关容器重启换 IP 后 Nginx 仍指向旧 IP 导致 502）
+reload_frontend_nginx() {
+    local ui
+    for ui in zhiwen-portal-ui zhiwen-business-admin-ui; do
+        if [ "$(container_status "$ui")" = "running" ]; then
+            docker exec "$ui" nginx -s reload >/dev/null 2>&1 || true
+        fi
+    done
+}
+
 # 启动后等待单个服务真正就绪（针对不同类型服务选择真实探针）
 wait_single_service_ready() {
     local svc="$1"
@@ -685,6 +695,7 @@ start_all_locked() {
     local failed_batches=0
     start_java_batch "[Tier 4/6 - 第1批] 启动认证与系统核心" 180 auth system || failed_batches=$((failed_batches + 1))
     start_java_batch "[Tier 4/6 - 第2批] 启动统一网关与文件服务" 180 gateway file || failed_batches=$((failed_batches + 1))
+    reload_frontend_nginx
     start_java_batch "[Tier 5/6 - 第3批] 启动 AI 客服与消息中枢" 180 customer mq || failed_batches=$((failed_batches + 1))
     start_java_batch "[Tier 6/6 - 第4批] 启动交易中心与教育智能体" 210 trade education || failed_batches=$((failed_batches + 1))
 
@@ -744,6 +755,7 @@ start_project() {
         log_info "正在启动单个服务: ${svc} (容器: ${container})..."
         ensure_service_started "$svc" || exit 1
         wait_single_service_ready "$svc" || exit 1
+        [ "$svc" = "gateway" ] && reload_frontend_nginx
         log_success "单个服务 ${svc} 启动并就绪完成。"
         return
     fi
@@ -801,6 +813,7 @@ restart_project() {
         log_info "正在重启单个服务: ${svc} (容器: ${container})..."
         restart_service_safe "$svc" || exit 1
         wait_single_service_ready "$svc" || exit 1
+        [ "$svc" = "gateway" ] && reload_frontend_nginx
         log_success "服务 ${svc} 重启并就绪成功。"
         return
     fi
@@ -936,6 +949,8 @@ health_check() {
     fi
     check_http "网关路由 -> 教育智能体" "http://127.0.0.1:8080/cs/courses/recommendations/evals/metrics" "200" "" '"code"[[:space:]]*:[[:space:]]*(500|401|403|404)'
     check_http "网关路由 -> 公开问答 FAQ" "http://127.0.0.1:8080/customer/faq/public" "200" '"code"[[:space:]]*:[[:space:]]*200'
+    check_http "门户 Nginx -> 网关端到端" "http://127.0.0.1:18081/customer/faq/public" "200" '"code"[[:space:]]*:[[:space:]]*200'
+    check_http "管理 Nginx -> 网关端到端" "http://127.0.0.1:18082/customer/faq/public" "200" '"code"[[:space:]]*:[[:space:]]*200'
 
     if [ "$fail_count" -eq 0 ]; then
         echo -e "  体检结论: ${GREEN}${BOLD}ALL PASS (0 项异常)${NC}"
