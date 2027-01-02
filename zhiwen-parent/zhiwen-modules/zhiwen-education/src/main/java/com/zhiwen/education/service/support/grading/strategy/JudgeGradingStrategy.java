@@ -23,7 +23,7 @@ public class JudgeGradingStrategy implements QuestionGradingStrategy {
     public boolean supports(String questionType) {
         if (!StringUtils.hasText(questionType)) return false;
         String lower = questionType.trim().toLowerCase();
-        return TYPE.equals(lower) || "判断".equals(lower) || "3".equals(lower);
+        return TYPE.equals(lower) || "判断".equals(lower) || "3".equals(lower) || "4".equals(lower);
     }
 
     @Override

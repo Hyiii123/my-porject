@@ -64,10 +64,16 @@ public class TradeGrowthController extends BaseController {
         return success(rows.isEmpty() ? Map.of("active", false, "planCode", "free", "planName", "基础自学版") : Map.of("active", true, "detail", rows.get(0)));
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private org.springframework.core.env.Environment environment;
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.demo-mode:${ZW_TRADE_DEMO_ENABLED:false}}")
+    private boolean tradeDemoMode;
 
-    /** 订阅开通（严禁 free 白嫖 10 年 VIP，生产环境禁零支付直通） */
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.default-commission-rate:70}")
+    private BigDecimal defaultCommissionRate;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.export-limit:2000}")
+    private int exportLimit;
+
+    /** 订阅开通（显式特性开关 ZW_TRADE_DEMO_ENABLED 控制演示直通，默认关闭，严禁依赖 Profile 名称） */
     @RequiresLogin
     @PostMapping("/membership/subscribe")
     public AjaxResult subscribe(@RequestBody Map<String, Object> body) {
@@ -76,9 +82,8 @@ public class TradeGrowthController extends BaseController {
         if (!StringUtils.hasText(code) || "free".equalsIgnoreCase(code.trim())) {
             throw new ServiceException("请选择有效的付费会员套餐");
         }
-        if (environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod", "production"))
-                && !SecurityUtils.isAdmin(userId)) {
-            throw new ServiceException("生产环境请通过正式支付订单完成会员开通");
+        if (!tradeDemoMode && !SecurityUtils.isAdmin(userId)) {
+            throw new ServiceException("当前环境已关闭零支付演示订阅，请通过正式支付订单完成会员开通");
         }
         List<Map<String, Object>> pRows = jdbcTemplate.queryForList(
                 "SELECT code, name, price_amount, duration_days FROM tr_membership_plan WHERE code = ? AND status = 1 AND price_amount > 0", code.trim());
@@ -179,8 +184,24 @@ public class TradeGrowthController extends BaseController {
     @RequiresPermissions("trade:order:edit")
     @PostMapping("/admin/settlements")
     public AjaxResult createSettlement(@RequestBody Map<String, Object> body) {
+        Object teacherIdRaw = body.get("teacherId");
+        long teacherId;
+        try {
+            teacherId = teacherIdRaw == null ? 0L : Long.parseLong(String.valueOf(teacherIdRaw).trim());
+        } catch (NumberFormatException ex) {
+            teacherId = 0L;
+        }
+        if (teacherId <= 0L) {
+            throw new ServiceException("请先选择要结算的讲师");
+        }
+        String periodMonth = str(body, "periodMonth");
+        if (!StringUtils.hasText(periodMonth)) {
+            periodMonth = java.time.YearMonth.now().toString();
+        }
         BigDecimal gross = new BigDecimal(String.valueOf(body.getOrDefault("grossAmount", 0)));
-        BigDecimal rate = new BigDecimal(String.valueOf(body.getOrDefault("commissionRate", 70)));
+        BigDecimal rate = body.get("commissionRate") != null && StringUtils.hasText(String.valueOf(body.get("commissionRate")))
+                ? new BigDecimal(String.valueOf(body.get("commissionRate")))
+                : (defaultCommissionRate != null ? defaultCommissionRate : BigDecimal.valueOf(70));
         if (gross.compareTo(BigDecimal.ZERO) < 0 || rate.compareTo(BigDecimal.ZERO) < 0 || rate.compareTo(BigDecimal.valueOf(100)) > 0) {
             throw new ServiceException("结算金额须非负且分成比例须在 0~100 之间");
         }
@@ -191,8 +212,8 @@ public class TradeGrowthController extends BaseController {
                         + "gross_amount=IF(status=1, gross_amount, VALUES(gross_amount)), "
                         + "commission_rate=IF(status=1, commission_rate, VALUES(commission_rate)), "
                         + "net_amount=IF(status=1, net_amount, VALUES(net_amount))",
-                Long.valueOf(String.valueOf(body.getOrDefault("teacherId", 1))),
-                str(body, "teacherName"), str(body, "periodMonth"), gross, rate, net, str(body, "remark"));
+                teacherId,
+                str(body, "teacherName"), periodMonth, gross, rate, net, str(body, "remark"));
         return AjaxResult.success("分润账单已生成");
     }
 
@@ -242,9 +263,10 @@ public class TradeGrowthController extends BaseController {
         Integer couponsUsed = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM mkt_user_coupon WHERE status = 1", Integer.class);
         Integer invoicesPending = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tr_invoice_apply WHERE status = 0", Integer.class);
         Integer vipActive = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tr_user_membership WHERE status = 1 AND expire_at > NOW()", Integer.class);
-        Integer payingUsers = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT user_id) FROM tr_order WHERE del_flag = 0 AND order_status IN (1, 4)", Integer.class);
+        Integer payingUsers = jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT user_id) FROM tr_order WHERE del_flag = 0 AND order_status IN (1, 2) AND payment_status = 1", Integer.class);
         Integer repeatUsers = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM (SELECT user_id FROM tr_order WHERE del_flag = 0 AND order_status IN (1, 4) GROUP BY user_id HAVING COUNT(*) >= 2) t", Integer.class);
+                "SELECT COUNT(*) FROM (SELECT user_id FROM tr_order WHERE del_flag = 0 AND order_status IN (1, 2) AND payment_status = 1 GROUP BY user_id HAVING COUNT(*) >= 2) t", Integer.class);
 
         List<Map<String, Object>> topCourses = jdbcTemplate.queryForList(
                 "SELECT course_name AS courseName, COUNT(*) AS orders, SUM(payable_amount) AS gmv "
@@ -267,8 +289,10 @@ public class TradeGrowthController extends BaseController {
     @RequiresPermissions("trade:order:list")
     @GetMapping("/admin/export/orders")
     public ResponseEntity<byte[]> exportOrders() {
+        int safeLimit = Math.max(1, Math.min(exportLimit > 0 ? exportLimit : 2000, 10000));
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT order_no, user_id, total_amount, discount_amount, paid_amount, order_status, DATE_FORMAT(create_time, '%Y-%m-%d %H:%i:%s') AS create_time FROM tr_order WHERE del_flag = 0 ORDER BY id DESC LIMIT 2000");
+                "SELECT order_no, user_id, total_amount, discount_amount, paid_amount, order_status, DATE_FORMAT(create_time, '%Y-%m-%d %H:%i:%s') AS create_time FROM tr_order WHERE del_flag = 0 ORDER BY id DESC LIMIT ?",
+                safeLimit);
         return CsvExportUtils.exportMapRows(
                 "orders-bi.csv",
                 "订单号,用户ID,原价(元),优惠(元),实付(元),状态码,创建时间",

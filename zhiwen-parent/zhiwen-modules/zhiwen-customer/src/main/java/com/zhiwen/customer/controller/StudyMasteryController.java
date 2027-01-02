@@ -49,23 +49,25 @@ public class StudyMasteryController extends BaseController {
 
     private static final Set<String> VALID_TYPES = Set.of("question", "experience");
     private static final Set<String> VALID_STATUSES = Set.of("mastered", "familiar", "unfamiliar");
-    private static final int[] EBBINGHAUS_DAYS = {1, 2, 4, 7, 15, 30};
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final StudyMasteryMapper masteryMapper;
     private final StudyMasteryLogMapper logMapper;
     private final CustomerKnowledgeMapper knowledgeMapper;
     private final InterviewExperienceMapper experienceMapper;
+    private final com.zhiwen.customer.service.support.EbbinghausRetentionService retentionService;
 
     public StudyMasteryController(
             StudyMasteryMapper masteryMapper,
             StudyMasteryLogMapper logMapper,
             CustomerKnowledgeMapper knowledgeMapper,
-            InterviewExperienceMapper experienceMapper) {
+            InterviewExperienceMapper experienceMapper,
+            com.zhiwen.customer.service.support.EbbinghausRetentionService retentionService) {
         this.masteryMapper = masteryMapper;
         this.logMapper = logMapper;
         this.knowledgeMapper = knowledgeMapper;
         this.experienceMapper = experienceMapper;
+        this.retentionService = retentionService;
     }
 
     @Data
@@ -116,22 +118,7 @@ public class StudyMasteryController extends BaseController {
                 throw new ServiceException("面试经验不存在");
             }
             resolvedTitle = safeTrim(exp.getTitle(), 250);
-            String dirKey = exp.getDirection() != null ? exp.getDirection().toLowerCase() : "";
-            String dirLabel = switch (dirKey) {
-                case "csharp" -> "C#";
-                case "frontend" -> "前端";
-                case "cpp" -> "C++";
-                case "go" -> "Go";
-                case "ai" -> "AI/算法";
-                case "qa" -> "测开";
-                case "embedded" -> "嵌入式";
-                case "data" -> "大数据";
-                case "ops" -> "运维/安全";
-                case "mobile" -> "移动端";
-                case "product" -> "产品/运营";
-                case "java" -> "Java";
-                default -> StringUtils.hasText(exp.getDirection()) ? exp.getDirection() : "综合";
-            };
+            String dirLabel = com.zhiwen.customer.service.support.TechTaxonomyService.directionLabel(exp.getDirection());
             String cat = dirLabel + (StringUtils.hasText(exp.getSubTrack()) ? " · " + exp.getSubTrack() : "");
             if (StringUtils.hasText(exp.getCompany()) && !"未标注公司".equals(exp.getCompany())) {
                 cat = exp.getCompany() + " · " + cat;
@@ -386,15 +373,15 @@ public class StudyMasteryController extends BaseController {
                 })
                 .collect(Collectors.toList());
 
-        // 经典艾宾浩斯 0~30 天理论保持率曲线点位
+        // 经典艾宾浩斯 0~30 天理论保持率曲线点位（复用统一 EbbinghausRetentionService）
         int[] sampleDays = {0, 1, 2, 4, 7, 10, 15, 21, 30};
         List<Map<String, Object>> curveNodes = new ArrayList<>();
         for (int d : sampleDays) {
             Map<String, Object> node = new LinkedHashMap<>();
             node.put("day", d);
-            node.put("unfamiliar", round1(100.0 * Math.exp(-d / 1.0)));
-            node.put("familiar", round1(100.0 * Math.exp(-d / 4.2)));
-            node.put("mastered", round1(100.0 * Math.exp(-d / 16.0)));
+            node.put("unfamiliar", retentionService.theoreticalRetentionPct("unfamiliar", d));
+            node.put("familiar", retentionService.theoreticalRetentionPct("familiar", d));
+            node.put("mastered", retentionService.theoreticalRetentionPct("mastered", d));
             curveNodes.add(node);
         }
 
@@ -430,7 +417,7 @@ public class StudyMasteryController extends BaseController {
         result.put("questionCount", qCount);
         result.put("experienceCount", expCount);
         result.put("avgRetentionPct", avgRetention);
-        result.put("checkpoints", EBBINGHAUS_DAYS);
+        result.put("checkpoints", retentionService.getCheckpoints());
         result.put("curveNodes", curveNodes);
         result.put("plottedPoints", plottedPoints);
         result.put("dueList", dueList);
@@ -443,38 +430,17 @@ public class StudyMasteryController extends BaseController {
         long minutes = Math.max(0L, Duration.between(last, now).toMinutes());
         double elapsedDays = minutes / 1440.0;
         int count = Math.max(1, row.getMarkCount() != null ? row.getMarkCount() : 1);
-        double stability = computeStabilityDays(row.getStatus(), count);
-        double retention = Math.max(1.0, Math.min(100.0, 100.0 * Math.exp(-elapsedDays / stability)));
-        boolean due = (row.getNextReviewAt() != null && !row.getNextReviewAt().isAfter(now))
-                || "unfamiliar".equals(row.getStatus()) && elapsedDays >= 0.5
-                || retention < 60.0;
+        double stability = retentionService.computeStabilityDays(row.getStatus(), count);
+        double retention = retentionService.computeRetentionPct(row.getStatus(), count, last, now);
+        boolean due = retentionService.isDueForReview(row.getStatus(), elapsedDays, retention, row.getNextReviewAt(), now);
         row.setElapsedDays(round2(elapsedDays));
         row.setStabilityDays(round1(stability));
-        row.setRetentionPct(round1(retention));
+        row.setRetentionPct(retention);
         row.setDueForReview(due);
     }
 
-    private double computeStabilityDays(String status, int markCount) {
-        int boostSteps = Math.min(Math.max(0, markCount - 1), 6);
-        if ("mastered".equals(status)) {
-            return 16.0 * Math.pow(1.4, boostSteps);
-        }
-        if ("familiar".equals(status)) {
-            return 4.2 * Math.pow(1.35, boostSteps);
-        }
-        return 1.0 * Math.pow(1.25, Math.min(boostSteps, 4));
-    }
-
     private LocalDateTime computeNextReviewTime(LocalDateTime now, String status, int markCount) {
-        int idx;
-        if ("unfamiliar".equals(status)) {
-            idx = 0; // 1 天内复盘
-        } else if ("familiar".equals(status)) {
-            idx = Math.min(3, 1 + Math.max(0, markCount - 1)); // 2 / 4 / 7 天
-        } else {
-            idx = Math.min(EBBINGHAUS_DAYS.length - 1, 3 + Math.max(0, markCount - 1)); // 7 / 15 / 30 天
-        }
-        return now.plusDays(EBBINGHAUS_DAYS[idx]);
+        return retentionService.computeNextReviewTime(now, status, markCount);
     }
 
     private Long currentUserId() {

@@ -17,7 +17,7 @@ services:
       TZ: Asia/Shanghai
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
-      FLYWAY_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      FLYWAY_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       MAVEN_OPTS: "-Xms128m -Xmx512m -Dfile.encoding=UTF-8"
     volumes:
       - .:/workspace:ro

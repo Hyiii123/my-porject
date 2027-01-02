@@ -72,7 +72,11 @@ public class FileTypeUtils
      */
     public static String getFileExtendName(byte[] photoByte)
     {
-        String strFileExtendName = "JPG";
+        if (photoByte == null || photoByte.length < 10)
+        {
+            return "";
+        }
+        String strFileExtendName = "";
         if ((photoByte[0] == 71) && (photoByte[1] == 73) && (photoByte[2] == 70) && (photoByte[3] == 56)
                 && ((photoByte[4] == 55) || (photoByte[4] == 57)) && (photoByte[5] == 97))
         {
@@ -89,6 +93,11 @@ public class FileTypeUtils
         else if ((photoByte[1] == 80) && (photoByte[2] == 78) && (photoByte[3] == 71))
         {
             strFileExtendName = "PNG";
+        }
+        else if (photoByte.length >= 12 && photoByte[0] == 'R' && photoByte[1] == 'I' && photoByte[2] == 'F' && photoByte[3] == 'F'
+                && photoByte[8] == 'W' && photoByte[9] == 'E' && photoByte[10] == 'B' && photoByte[11] == 'P')
+        {
+            strFileExtendName = "WEBP";
         }
         return strFileExtendName;
     }

@@ -221,7 +221,7 @@ public class ThirdPartyAiClient {
     }
 
     private String resolveSafeBaseUrl() {
-        String baseUrl = StringUtils.hasText(properties.getBaseUrl()) ? properties.getBaseUrl() : "https://ai-pixel.online";
+        String baseUrl = StringUtils.hasText(properties.getBaseUrl()) ? properties.getBaseUrl() : "https://api.ai-pixel.online";
         baseUrl = baseUrl.trim().replaceAll("/v1/?$", "");
         try {
             String host = URI.create(baseUrl).getHost();
@@ -241,7 +241,7 @@ public class ThirdPartyAiClient {
         if (StringUtils.hasText(properties.getModel())) {
             candidates.add(properties.getModel().trim());
         }
-        for (String fallbackModel : List.of("gpt-5.6-luna", "deepseek-v3", "qwen-turbo")) {
+        for (String fallbackModel : List.of("gpt-6.2-sol", "deepseek-v3", "qwen-turbo")) {
             if (!candidates.contains(fallbackModel)) {
                 candidates.add(fallbackModel);
             }

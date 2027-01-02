@@ -14,6 +14,25 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2027-01-02 21:00:00 - 全栈硬编码与举例式编程全面根治上线（92 文件 + 5 新增组件/SQL、`V49` 统一分类与主考官表驱动、词边界技术匹配、交易/评估/推荐去伪造、7 微服务 + 双 AI + 双端串行零报错上线）
+
+* **演进主题**：依据全栈 4 路只读代码审计报告（[`hardcoding_and_example_driven_audit.md`](file:///C:/Users/%E6%9D%8E%E5%8D%8E/.gemini/antigravity/brain/3c207259-581c-4406-bd42-5c99b83a7ed9/hardcoding_and_example_driven_audit.md)），完成覆盖交易/认证/文件/系统/客服面试/教育推荐/智能体/单体架构/Python 引擎/三套前端及 Nginx/Nacos/Compose 的全量去硬编码与举例式编程根治，完成 JDK 17 21 模块打包、双前端重建、定向单测（`zhiwen-customer` 32/32、`zhiwen-education` 5/5），并严格按序零中断部署至 ECS 生产集群（遵循 Rule 1–8）。
+* **核心成果**：
+  1. **单一真相源表驱动与核心算法纠偏（`V49` + `zhiwen-customer` + `zhiwen-education`）**：
+     - 新增幂等迁移 `V49__unified_taxonomy_and_interview_personas.sql`（`cs_interviewer_persona` 5 行含 `gentle_hr=东雪莲` / 隐藏 `standard=周衡`；`cs_knowledge_category_meta` 映射全部 45 个活跃分类与 `is_tech_bank`），新增公开只读接口 `/customer/taxonomy/{personas,directions,skills,categories}`（同步 Nacos 网关白名单）及共享支撑服务 `EbbinghausRetentionService`、`TechTaxonomyService`；
+     - 在 `TechTaxonomyService`、`DisciplineDomainRules` 与 `IntentDispatcherNode` 中对短纯 ASCII 关键词（`java`/`go`/`ai`/`rag`/`llm`/`react`/`web` 等）启用严格词边界匹配，彻底消除 `"java"` 误命中 `"javascript"`、`"go"` 误命中 `"django/mongodb"`、`"react"` 误命中 `"reactive"`；
+     - 移除 `EduRecommendServiceImpl`、`CompositeMultiAgentGraphEngine`、`RagasEvaluationEngine`、`KnowledgeTracingService`、`AgentEvaluationService`、`InterviewEvaluator` 与 `AdaptiveRemediationTool` 中的冷启动虚构技能/分数/书单/跨用户 `userId=1` 污染与伪造 `PASS`；修复 `JudgeGradingStrategy`/`BlankGradingStrategy` `"4"` 冲突及 `InterviewEvaluator` 真实课程检索推荐。
+  2. **交易资金、认证安全与基础编排去默认密钥（`zhiwen-trade`/`auth`/`system`/`file`/`monolith`/Compose/Nacos/Nginx）**：
+     - 新增 `TradeOrderStatus` 统一 DB(`0..4`) / 旧版(`1..6`) 状态映射；`PercentageDiscountStrategy` 移除 `>10`/`>1` 单位猜测（严格校验 `0..10` 折，对齐实库 `mkt_coupon`）；`TradeGrowthController` 与支付策略统一由 `ZW_TRADE_DEMO_ENABLED`（默认 `false`）管控演示/VIP 通道并修复 `biOverview` 误将取消单计入付费用户；`TradeOrderServiceImpl` 移除 `courseId 1..10` 假价格与 `990` 硬编码秒杀价；
+     - `TokenController` 支持 `@qq.com`/`@vip.qq.com`/`@foxmail.com` 可配置域名、`QQMailService` 清除个人邮箱特判、`LegacyZhiwenUserController` 废除 `"123456"` 默认密码（改为 `SecureRandom` 临时密码）、`ResourcesConfig`/`MonolithWebConfig`/`MonolithGatewayFilter` 收紧 CORS 与白名单并修复 `MonolithInProcessRocketMQTemplate` 16 级延迟与 `userId=1` 伪造上下文；
+     - 移除全部 Compose、Nacos 与运维脚本中的 `ZwLocalRoot@2026` / `ZhiwenMonitor@2026` 明文回退；统一 `CustomerAiProperties`、`AiRecommendProperties`、`ThirdPartyAiClient`、`SpringAiConfiguration` 与 `docker-compose.hot.yml` 默认端点/模型为 `https://api.ai-pixel.online` / `gpt-6.2-sol`（修正 `ZW_PIXEL_API_BASE_URL` 误追加 `/v1` 问题）；`frontends/nginx.conf` 与 `nginx.monolith.conf` 补全 `(prod-api/|dev-api/)?` 登录限流与安全封锁；`FileMediaService` 扩展流媒体 MIME、`FileTypeUtils` 增加空值/长度防越界与 WebP 魔数。
+  3. **Python AI 引擎与三套前端去假数据及错配修复**：
+     - `recommend-service` 移除 `BUG-49` `C_680892` 补丁并在源头剔除前端错配亲和 ID，支持热注册 `register_course` 与动态池映射（清除 `% 270`），消除 `82+16.5*val` 人工抬分；`embedding-service/main.py` 与 `Dockerfile` 全量环境变量化（核验容器显式配置 `FASTEMBED_CACHE_PATH=/root/.cache/fastembed` 避免重下模型）；
+     - `@zhiwen/shared` 统一订单状态常量与 `QQ_EMAIL_REGEX`；`portal` 修复 `customerService` `amount > 1000` 金额换算 bug 与状态映射冲突、`interviewExp` 非 Java/C# 方向硬编码、`report.vue` 虚构雷达基线、`room.vue` 离线假会话与硬编码会议号；`business-admin` 修复 `EditorImage.vue`（移除 `httpbin.org`）、`commerce-bi`（移除 `teacherId=1`/`2026-12`）、`order` 筛选计数与首页真实订单动态流；`zhiwen-ui` 清除 `admin/admin123` 默认填充、Cookie 存密、硬编码 RSA 密钥对、死链 `:5173/:5174` 与假 5 服务拓扑。
+  4. **ECS 串行零中断部署与定向验收全绿**：
+     - 同步 `V49`（5 人设 / 45 分类）、发布 4 份 Nacos 配置（验证 `ZwLocalRoot` 残留为 `0`、`taxonomy` 白名单生效）、离线打包并逐个滚动 `zhiwen-embedding`、`zhiwen-recommend` 与 7 个 Java 微服务（`auth → system → file → trade → mq → education → customer`）及两套前端（保留既有静态资产并重载 Nginx）；
+     - `manage-project.sh health` 全项 **`ALL PASS (0 项异常)`**、Nacos **8/8 健康**、9 个重启容器近 15 分钟错误日志 **`0`** 行；公网 `https://zhiwenedu.online/`、`https://admin.zhiwenedu.online/`、`https://zhiwenedu.online/customer/taxonomy/personas` 均 **`200`**（`gentle_hr=东雪莲`），未登录演示支付/VIP 订阅均返回 **`401`**，非法邮箱域名准确拦截，双端线上静态资源零 `httpbin.org` / `952-841-306` / `admin123` / `follow-redirects` 残留。
+
 ### 2027-01-02 17:28:00 - AI 模拟面试双主考官形象全面升级交付：永雏塔菲 3D 高精半身胸像（Blender 5 形态键实时嘴动）+ 东雪莲 Live2D 分层网格与物理引擎（替代苏婉清）+ 语音瞬断口型保护
 
 * **演进主题**：基于 Blender 5.3.1 资产精修管线与自研 WebGL 分层网格变形物理引擎，完成模拟面试模块两大核心主考官形象升级并部署至 ECS 生产门户（`http://47.121.28.132:18081`）：① **永雏塔菲（`taffy`）**升级为 2M 高精底模重制的 3D 上半身胸像（`taffy_3d.glb?v=4`）并实现 60 FPS 真实嘴型驱动；② 原 **苏婉清（`gentle_hr`）**全面更名并重构为 **东雪莲（Live2D）**，完整拆分为 18 层独立透明图层并接入九轴透视形变、眼球追踪、自动眨眼、A/I/U/E/O 实时元音口型与双马尾/呆毛二阶弹簧物理；③ 根治无语音包/静音浏览器环境下 TTS 约 90ms 瞬断触发 `onend` 导致“说话嘴不动”的线上隐患（严格遵循 Rule 1/2/3/4/5/6/7/8）。

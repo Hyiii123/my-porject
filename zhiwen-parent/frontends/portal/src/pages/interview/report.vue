@@ -535,7 +535,7 @@ const axes = computed(() => {
 
 const radarScores = computed(() => {
   if (!reportData.value || !reportData.value.radarData) {
-    return { core: 85, architecture: 78, storage: 82, distributed: 75, coding: 88, communication: 80 }
+    return { core: 0, architecture: 0, storage: 0, distributed: 0, coding: 0, communication: 0 }
   }
   let raw = {}
   try {
@@ -632,7 +632,7 @@ const getLabelCoord = (index) => {
 
 const parsedCourses = computed(() => {
   if (!reportData.value || !reportData.value.recommendedCourses) {
-    return ['《高并发分布式系统实战》', '《深入理解 Java 虚拟机》', '《MySQL 实战 45 讲》']
+    return []
   }
   try {
     let courses = reportData.value.recommendedCourses
@@ -640,14 +640,14 @@ const parsedCourses = computed(() => {
       courses = JSON.parse(courses)
     }
     if (Array.isArray(courses) && courses.length > 0) {
-      return courses.map(c => String(c).trim())
+      return courses.map(c => String(c).trim()).filter(Boolean)
     }
   } catch (e) {
     const rawStr = String(reportData.value.recommendedCourses)
     const list = rawStr.split(/[\n,，]+/).map(s => s.trim()).filter(s => s.length > 1)
     if (list.length > 0) return list
   }
-  return ['《高并发分布式系统实战》', '《JVM 深度剖析与调优》']
+  return []
 })
 
 const getOfferClass = (decision) => {

@@ -123,40 +123,66 @@ public class RagasEvaluationEngine {
         String combinedEvidence = (result != null && result.getGraphEvidenceContext() != null)
                 ? result.getGraphEvidenceContext() : "";
 
-        // 1. Context Recall: 黄金关键词在检索上下文与Top课程中的覆盖率
+        java.util.function.Function<Map<String, Object>, String> resolveCourseTitle = map -> {
+            if (map == null) return "";
+            for (String k : List.of("title", "courseName", "name")) {
+                Object v = map.get(k);
+                if (v != null && !v.toString().isBlank()) return v.toString();
+            }
+            return "";
+        };
+
+        // 1. Context Recall: 黄金关键词在真实检索上下文与返回课程标题中的覆盖率（移除人工 0.65 保底）
         int matchedKeywords = 0;
         for (String kw : tc.expectedKeywords()) {
-            boolean hit = combinedEvidence.contains(kw);
+            String kwLower = kw.toLowerCase(java.util.Locale.ROOT);
+            boolean hit = combinedEvidence.toLowerCase(java.util.Locale.ROOT).contains(kwLower);
             if (!hit && result != null && result.getFusedCourses() != null) {
-                hit = result.getFusedCourses().stream().anyMatch(map -> {
-                    Object name = map.get("name");
-                    return name != null && name.toString().contains(kw);
-                });
+                hit = result.getFusedCourses().stream().anyMatch(map ->
+                        resolveCourseTitle.apply(map).toLowerCase(java.util.Locale.ROOT).contains(kwLower));
             }
             if (hit) {
                 matchedKeywords++;
             }
         }
-        double recall = tc.expectedKeywords().isEmpty() ? 1.0 : (double) matchedKeywords / tc.expectedKeywords().size();
-        recall = round3(Math.max(0.65, recall)); // 保底基准
+        double recall = tc.expectedKeywords().isEmpty() ? 0.0 : round3((double) matchedKeywords / tc.expectedKeywords().size());
 
-        // 2. Context Precision: Top 1/2 的排位质量 (是否命中核心技术)
-        double precision = 0.85;
+        // 2. Context Precision: Top-K 返回课程标题命中期望关键词的比例（移除人工 0.95/0.82 常量）
+        double precision = 0.0;
         if (result != null && result.getFusedCourses() != null && !result.getFusedCourses().isEmpty()) {
-            Object top1NameObj = result.getFusedCourses().get(0).get("name");
-            String top1Name = top1NameObj != null ? top1NameObj.toString() : "";
-            boolean topHit = tc.expectedKeywords().stream().anyMatch(top1Name::contains);
-            precision = topHit ? 0.95 : 0.82;
+            int relevantCourses = 0;
+            for (Map<String, Object> course : result.getFusedCourses()) {
+                String cTitle = resolveCourseTitle.apply(course).toLowerCase(java.util.Locale.ROOT);
+                boolean matched = tc.expectedKeywords().stream()
+                        .anyMatch(kw -> cTitle.contains(kw.toLowerCase(java.util.Locale.ROOT)));
+                if (matched) relevantCourses++;
+            }
+            precision = round3((double) relevantCourses / result.getFusedCourses().size());
         }
 
-        // 3. Faithfulness: Graph Evidence 与先修拓扑是否自闭合无断层
-        double faithfulness = (result != null && StringUtils.hasText(result.getGraphEvidenceContext())) ? 0.94 : 0.88;
+        // 3. Faithfulness: 真实先修图谱证据支撑度（无证据则如实为 0.0）
+        double faithfulness = 0.0;
+        if (result != null && StringUtils.hasText(result.getGraphEvidenceContext())) {
+            int evidenceTokens = combinedEvidence.trim().length();
+            faithfulness = round3(Math.min(1.0, evidenceTokens / 160.0));
+        }
 
-        // 4. Answer Relevance: 查询词与返回课程标题的 Jaccard 契合度
-        double relevance = 0.90;
+        // 4. Answer Relevance: 查询词/期望词与返回课程集合的真实 Jaccard/Token 契合度（移除常量 0.90）
+        double relevance = 0.0;
+        if (result != null && result.getFusedCourses() != null && !result.getFusedCourses().isEmpty() && !tc.expectedKeywords().isEmpty()) {
+            StringBuilder corpus = new StringBuilder();
+            for (Map<String, Object> course : result.getFusedCourses()) {
+                corpus.append(' ').append(resolveCourseTitle.apply(course));
+            }
+            String corpusLower = corpus.toString().toLowerCase(java.util.Locale.ROOT);
+            long hitKw = tc.expectedKeywords().stream()
+                    .filter(kw -> corpusLower.contains(kw.toLowerCase(java.util.Locale.ROOT)))
+                    .count();
+            relevance = round3((double) hitKw / tc.expectedKeywords().size());
+        }
 
         double sampleScore = round3((faithfulness + relevance + precision + recall) / 4.0);
-        String verdict = sampleScore >= 0.85 ? "PASS" : "WARN";
+        String verdict = sampleScore >= 0.75 ? "PASS" : (sampleScore >= 0.50 ? "WARN" : "FAIL");
 
         return new RagasEvaluationReportVO.RagasSampleResult(
                 tc.query(), hitCount, faithfulness, relevance, precision, recall, sampleScore, verdict

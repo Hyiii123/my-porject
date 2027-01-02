@@ -316,11 +316,7 @@ const todoItems = reactive([
 ])
 
 const activityStream = reactive([
-  { time: '刚刚', title: '学员完成课时推进', desc: '学员【张同学】完成了《Vue3 企业级实战》第 3 节代码学习与测评' },
-  { time: '2分钟前', title: '订单支付成功', desc: '订单【202609300146...】微信支付成功，已自动加入学员课表' },
-  { time: '12分钟前', title: '教师更新视频媒资', desc: '周老师上传了新课时《React 18 全家桶架构设计》高清媒资视频' },
-  { time: '25分钟前', title: '客服模型索引增量同步', desc: '客服中心自动完成 9,189 条 IT 核心知识点与问答图谱构建' },
-  { time: '40分钟前', title: 'BKT 认知拓扑推演完成', desc: '后台完成全站 5,000 名学员学习掌握度状态更新与考题难度标定' }
+  { time: '实时', title: '等待业务动态数据', desc: '正在从订单与教学中心拉取最新业务记录…' }
 ])
 
 const responseData = response => response?.data ?? response
@@ -509,9 +505,39 @@ const loadOrders = async () => {
   try {
     const data = ensureSuccess(await getOrderPage({ pageNo: 1, pageSize: 5 })) || {}
     const rows = Array.isArray(data.list) ? data.list : (data.rows || [])
-    recentOrders.value = (Array.isArray(rows) ? rows : []).map(normalizeOrder)
+    const normalized = (Array.isArray(rows) ? rows : []).map(normalizeOrder)
+    recentOrders.value = normalized
+    const rawRows = Array.isArray(rows) ? rows : []
+    if (normalized.length) {
+      activityStream.splice(
+        0,
+        activityStream.length,
+        ...normalized.map((order, idx) => {
+          const rawTime = rawRows[idx]?.createTime || rawRows[idx]?.payTime || ''
+          const timeText = typeof rawTime === 'string' && rawTime.length >= 16
+            ? rawTime.slice(5, 16)
+            : '近期'
+          return {
+            time: timeText,
+            title: `${getStatusText(order.status, order)} · ${order.userName}`,
+            desc: `${order.courseName}（¥${Number(order.amount || 0).toFixed(2)}，订单 ${order.id}）`
+          }
+        })
+      )
+    } else {
+      activityStream.splice(0, activityStream.length, {
+        time: '实时',
+        title: '暂无近期业务动态',
+        desc: '当前尚未拉取到新的课程订单记录。'
+      })
+    }
   } catch (e) {
     recentOrders.value = []
+    activityStream.splice(0, activityStream.length, {
+      time: '实时',
+      title: '业务动态暂不可用',
+      desc: '拉取最近订单动态失败，请稍后刷新重试。'
+    })
   }
 }
 

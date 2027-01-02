@@ -115,11 +115,7 @@ class CourseMappingAdapter:
                 return s
 
             if s in self.forward_map:
-                b_name = (self.forward_map[s].get("business_name") or "").lower()
-                mapped_id = self.forward_map[s].get("dataset_id")
-                # BUG-49: 纠偏：若业务名称包含前端开发（Vue/React/TypeScript/前端），严禁对齐到桌面 VC++ MFC Windows 编程
-                if any(w in b_name for w in ["vue", "react", "typescript", "前端", "javascript"]) and mapped_id == "C_680892":
-                    return DOMAIN_ANCHORS.get("vue3", "C_680745")
+                # BUG-49 已在 build_semantic_alignment.py 源头剔除错配亲和 ID，直接采用对齐结果
                 if mapped_id and mapped_id in self.course_to_idx:
                     return mapped_id
 
@@ -133,20 +129,44 @@ class CourseMappingAdapter:
         except (ValueError, TypeError):
             return self.dataset_courses[abs(sum(ord(c) for c in str(raw_id))) % self.num_courses]
 
+    def register_course(self, doc_id: str, meta: Dict[str, Any]) -> None:
+        """热同步新增/更新平台课程至正向索引与反向簇，防止新课程 ID 丢失。"""
+        bus_id = meta.get("businessId")
+        if bus_id is None:
+            return
+        b_str = str(bus_id)
+        if doc_id not in self.course_to_idx:
+            self.course_to_idx[doc_id] = len(self.dataset_courses)
+            self.dataset_courses.append(doc_id)
+            self.num_courses = len(self.dataset_courses)
+        self.forward_map[b_str] = {
+            "dataset_id": doc_id,
+            "business_name": meta.get("name", ""),
+            "score": 1.0,
+        }
+        cluster = self.backward_clusters.setdefault(doc_id, [])
+        if not any(str(c.get("business_id")) == b_str for c in cluster):
+            cluster.append({"business_id": int(bus_id) if b_str.isdigit() else bus_id, "score": 1.0})
+
     def to_business_id(
         self,
         dataset_id: str,
         candidate_offset: int = 0,
         exclude_ids: Optional[Set[int]] = None,
     ) -> int:
-        """从语义对齐反向簇中，挑选该学科方向下最契合且未被排除的业务课程 ID"""
+        """从语义对齐反向簇中，挑选该学科方向下最契合且未被排除的业务课程 ID（动态池大小，移除硬编码 % 270）"""
         exclude_ids = exclude_ids or set()
         cluster = self.backward_clusters.get(dataset_id, [])
         if cluster:
             pool = [c for c in cluster if int(c["business_id"]) not in exclude_ids] or cluster
             return int(pool[candidate_offset % len(pool)]["business_id"])
 
-        return ((self.course_to_idx.get(dataset_id, 0) * 6 + candidate_offset) % 270) + 1
+        all_known = sorted({int(k) for k in self.forward_map.keys() if str(k).isdigit()})
+        if all_known:
+            pool = [cid for cid in all_known if cid not in exclude_ids] or all_known
+            idx = (self.course_to_idx.get(dataset_id, 0) + candidate_offset) % len(pool)
+            return pool[idx]
+        return 0
 
     def get_alignment_info(self, business_id: Any) -> Optional[Dict[str, Any]]:
         """获取指定业务课程的语义对齐元数据"""

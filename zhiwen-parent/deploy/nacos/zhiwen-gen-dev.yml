@@ -3,7 +3,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${ZW_MYSQL_HOST:127.0.0.1}:${ZW_MYSQL_PORT:13306}/zhiwen_system?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true
     username: ${ZW_MYSQL_USERNAME:root}
-    password: ${ZW_MYSQL_PASSWORD:ZwLocalRoot@2026}
+    password: ${ZW_MYSQL_PASSWORD:}
     hikari:
       minimum-idle: 1
       maximum-pool-size: 5

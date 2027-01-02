@@ -170,7 +170,7 @@
             <div class="card-h3-title">
               <span>📊 知识点掌握度画像 (BKT)</span>
             </div>
-            <div class="card-p-desc">基于动态贝叶斯追踪算法，做题结果实时后验修正</div>
+            <div class="card-p-desc">基于动态贝叶斯追踪算法，做题结果实时后验修正（以下为能力演示样例，登录后查看个人实时曲线）</div>
 
             <!-- 总体态势摘要行 (结构化三格网格，杜绝任何换行错位) -->
             <div class="bkt-summary-grid">
@@ -234,7 +234,7 @@
             <div class="card-h3-title">
               <span>📅 艾宾浩斯复习提醒</span>
             </div>
-            <div class="card-p-desc">根据遗忘曲线动态推演，精准阻断记忆遗忘点</div>
+            <div class="card-p-desc">根据遗忘曲线动态推演，精准阻断记忆遗忘点（以下为复习策略样例）</div>
 
             <!-- 今日待复习清单 -->
             <div class="review-plan-box">
@@ -274,8 +274,8 @@
             </div>
 
             <div class="review-bottom-action">
-              <span>评检验收: RAGAS 0.811</span>
-              <span class="quick-quiz-btn" @click="$router.push('/personal/main/myExam')">开始错题速练 (5题) ➔</span>
+              <span>前往查看真实艾宾浩斯曲线</span>
+              <span class="quick-quiz-btn" @click="$router.push('/personal/main/myMastery')">进入我的复习曲线 ➔</span>
             </div>
           </div>
         </div>
@@ -286,8 +286,8 @@
     <div class="home-wrap home-notice">
       <div class="home-notice-bar">
         <div class="home-notice-chip">📢 平台公告</div>
-        <div class="txt">2026 年度高校人工智能与全栈开发协同培养计划已全面启动，欢迎体验多智能体导学推演！</div>
-        <div class="date">2026.09.21</div>
+        <div class="txt">{{ new Date().getFullYear() }} 年度高校人工智能与全栈开发协同培养计划已全面启动，欢迎体验多智能体导学推演！</div>
+        <div class="date">{{ new Date().getFullYear() }}</div>
         <div class="more" @click="$router.push('/classList/index')">
           <span>选课中心</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from pathlib import Path
 from typing import Any, Dict, List
@@ -19,9 +20,12 @@ class DragModelHolder:
 
     def __init__(self, data_root: Path | None = None):
         if data_root is None:
-            # Default to data/MOOCCubeX/processed relative to project root
-            base_dir = Path(__file__).resolve().parent.parent
-            data_root = base_dir / "data" / "MOOCCubeX" / "processed"
+            env_root = os.getenv("MOOC_DATA_ROOT", "").strip()
+            if env_root:
+                data_root = Path(env_root)
+            else:
+                base_dir = Path(__file__).resolve().parent.parent
+                data_root = base_dir / "data" / "MOOCCubeX" / "processed"
 
         started = time.perf_counter()
         logger.info("Initializing DRAG-KP4SR Knowledge Graph & Hybrid Retriever from %s...", data_root)
@@ -31,7 +35,7 @@ class DragModelHolder:
             self.data_source = "MOOCCubeX-Official"
         else:
             logger.warning("Processed MOOCCubeX directory not found at %s. Falling back to synthetic dataset.", data_root)
-            self.dataset = make_synthetic_dataset(users=100, courses=50, concepts=500, edges=1200)
+            self.dataset = make_synthetic_dataset(seed=2027, users=100, courses=50)
             self.data_source = "Synthetic-Fallback"
 
         self.adapter = CourseMappingAdapter(sorted(self.dataset.course_meta.keys()))
@@ -250,10 +254,10 @@ class DragModelHolder:
             align_info = self.adapter.get_alignment_info(bus_id)
             align_confidence = align_info.get("score", 0.85) if align_info else 0.85
 
-            # Score normalized to 82.0 ~ 98.5 combining DRAG frontier + EASE closed-form
+            # Real normalized score from DRAG frontier + EASE closed-form (avoid artificial 80~99 inflation)
             fused_val = fused_scores.get(doc_id, float(evidence.score))
-            norm_score = round(82.0 + float(fused_val) * 16.5, 1)
-            norm_score = max(80.0, min(99.0, norm_score))
+            clamped = max(0.0, min(1.0, float(fused_val)))
+            norm_score = round(clamped * 100.0, 1)
 
             tag = "知识前沿突破" if offset < 3 else ("EASE多目标优选" if offset < 7 else "图谱综合推荐")
 

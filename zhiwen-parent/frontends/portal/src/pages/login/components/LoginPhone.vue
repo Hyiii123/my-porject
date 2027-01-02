@@ -88,7 +88,8 @@ const fromData = reactive({
   rememberMe: false
 });
 
-// 校验规则
+// 校验规则（支持 @qq.com / @vip.qq.com / @foxmail.com，与注册页和后端对齐）
+const QQ_EMAIL_PATTERN = /^[a-zA-Z0-9._%+-]+@(qq|vip\.qq|foxmail)\.com$/i;
 const rules = reactive({
   email: [
     { required: true, message: "请输入QQ邮箱", trigger: "blur" },
@@ -96,8 +97,8 @@ const rules = reactive({
       validator: (rule, value, callback) => {
         if (!value) {
           callback(new Error("请输入QQ邮箱"));
-        } else if (!/^[a-zA-Z0-9_-]+@qq\.com$/i.test(value.trim()) && !/^[a-zA-Z0-9_-]+@foxmail\.com$/i.test(value.trim())) {
-          callback(new Error("请输入正确的QQ邮箱（如 123456@qq.com）"));
+        } else if (!QQ_EMAIL_PATTERN.test(value.trim())) {
+          callback(new Error("请输入正确的QQ邮箱（支持 @qq.com / @vip.qq.com / @foxmail.com）"));
         } else {
           callback();
         }
@@ -119,8 +120,8 @@ const sendCode = async () => {
     ElMessage.warning('请先输入QQ邮箱');
     return;
   }
-  if (!/^[a-zA-Z0-9_-]+@qq\.com$/i.test(email) && !/^[a-zA-Z0-9_-]+@foxmail\.com$/i.test(email)) {
-    ElMessage.warning('请输入正确的QQ邮箱（如 123456@qq.com）');
+  if (!QQ_EMAIL_PATTERN.test(email)) {
+    ElMessage.warning('请输入正确的QQ邮箱（支持 @qq.com / @vip.qq.com / @foxmail.com）');
     return;
   }
 

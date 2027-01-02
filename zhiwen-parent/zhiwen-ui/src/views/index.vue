@@ -270,35 +270,56 @@ const serviceList = ref([
     name: 'zhiwen-gateway (统一微服务网关)',
     desc: '全局鉴权路由、流量控制、白名单过滤、跨域处理',
     port: 'Port: 8080',
-    status: '运行中',
+    status: '在线集群',
     statusType: 'success'
   },
   {
     name: 'zhiwen-auth (统一认证中心)',
-    desc: '用户身份签权、Token 签发与自动续期、密码加密',
+    desc: '用户身份鉴权、Token 签发与吊销、邮箱验证码',
     port: 'Port: 9200',
-    status: '运行中',
+    status: '在线集群',
     statusType: 'success'
   },
   {
-    name: 'zhiwen-modules-system (系统基础服务)',
+    name: 'zhiwen-system (系统基础服务)',
     desc: '用户管理、角色权限、菜单字典、系统参数与日志审计',
     port: 'Port: 9201',
-    status: '运行中',
+    status: '在线集群',
     statusType: 'success'
   },
   {
-    name: 'zhiwen-modules-course (在线教育业务服务)',
-    desc: '课程、章节目录、媒资视频、教师学员、题库做题、订单退款',
-    port: 'Port: 9202',
-    status: '运行中',
+    name: 'zhiwen-education (在线教育与多智能体)',
+    desc: '课程、目录、学习进度、考试、问答与多智能体导学',
+    port: 'Port: 9210',
+    status: '在线集群',
     statusType: 'success'
   },
   {
-    name: 'zhiwen-modules-qa (智能问答与客服中心)',
-    desc: '学员问答、第三方 Pixel AI 连通接入、客服知识库与会话',
-    port: 'Port: 9203',
-    status: '运行中',
+    name: 'zhiwen-trade (交易与营销中心)',
+    desc: '购物车、订单、优惠券、支付退款与商业化 BI',
+    port: 'Port: 9211',
+    status: '在线集群',
+    statusType: 'success'
+  },
+  {
+    name: 'zhiwen-customer (AI 客服与全真面试)',
+    desc: '智能客服、题库面经、模拟面试、面试宝典与 OJ',
+    port: 'Port: 9206',
+    status: '在线集群',
+    statusType: 'success'
+  },
+  {
+    name: 'zhiwen-file (文件与媒资服务)',
+    desc: '对象存储、受控签名流媒体与上传校验',
+    port: 'Port: 9300',
+    status: '在线集群',
+    statusType: 'success'
+  },
+  {
+    name: 'zhiwen-mq (消息中枢服务)',
+    desc: 'RocketMQ 交易超时关单、异步履约与完课积分',
+    port: 'Port: 9215',
+    status: '在线集群',
     statusType: 'success'
   }
 ])
@@ -308,13 +329,13 @@ function goRoute(path) {
 }
 
 function goBusinessAdmin() {
-  const host = window.location.hostname || 'localhost'
-  window.open(`http://${host}:5174/`, '_blank')
+  const url = import.meta.env.VITE_BUSINESS_ADMIN_URL || `${window.location.protocol}//${window.location.hostname}:18082/`
+  window.open(url, '_blank')
 }
 
 function goPortal() {
-  const host = window.location.hostname || 'localhost'
-  window.open(`http://${host}:5173/`, '_blank')
+  const url = import.meta.env.VITE_PORTAL_URL || `${window.location.protocol}//${window.location.hostname}:18081/`
+  window.open(url, '_blank')
 }
 </script>
 

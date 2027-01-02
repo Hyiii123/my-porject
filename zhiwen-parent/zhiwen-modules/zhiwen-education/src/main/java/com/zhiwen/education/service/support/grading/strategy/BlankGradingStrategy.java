@@ -24,11 +24,11 @@ public class BlankGradingStrategy implements QuestionGradingStrategy {
 
     @Override
     public boolean supports(String questionType) {
-        // 作为兜底策略，支持 fill, blank, essay, 4, 5，或者未识别题型
+        // 作为兜底策略，支持 fill, blank, essay, 5，或者未识别题型（题型 "4" 严格归属 JudgeGradingStrategy 判断题）
         if (!StringUtils.hasText(questionType)) return true;
         String lower = questionType.trim().toLowerCase();
         return TYPE.equals(lower) || "fill".equals(lower) || "essay".equals(lower)
-                || "4".equals(lower) || "5".equals(lower) || "填空".equals(lower) || "简答".equals(lower);
+                || "5".equals(lower) || "填空".equals(lower) || "简答".equals(lower);
     }
 
     @Override

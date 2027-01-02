@@ -1293,37 +1293,40 @@ public class InterviewQuestionEngine {
         if (!StringUtils.hasText(job)) {
             return JobTrack.BACKEND_JAVA;
         }
-        String s = job.toLowerCase();
-        if (s.contains("大模型") || s.contains("llm") || s.contains("rag") || s.contains("agent") || s.contains("nlp") || s.contains("算法") || s.contains("视觉") || s.contains("cv") || s.contains("深度学习") || s.contains("推荐系统")) {
+        // 使用 TechTaxonomyService 词边界匹配，防止 go 误中 mongodb/django/google、java 误中 javascript
+        if (TechTaxonomyService.containsAnyTerm(job, "大模型", "llm", "rag", "agent", "nlp", "算法", "视觉", "cv", "深度学习", "推荐系统", "机器学习", "ai")) {
             return JobTrack.AI_LLM;
         }
-        if (s.contains("大数据") || s.contains("spark") || s.contains("hadoop") || s.contains("flink") || s.contains("数据仓库") || s.contains("湖仓一体")) {
+        if (TechTaxonomyService.containsAnyTerm(job, "大数据", "spark", "hadoop", "flink", "hive", "数据仓库", "湖仓一体", "doris", "clickhouse")) {
             return JobTrack.BIG_DATA;
         }
-        if (s.contains("mysql") || s.contains("dba") || s.contains("数据库") || s.contains("分布式存储") || s.contains("消息中间件") || s.contains("rocketmq")) {
+        if (TechTaxonomyService.containsAnyTerm(job, "mysql", "dba", "数据库", "分布式存储", "消息中间件", "rocketmq", "kafka", "postgresql")) {
             return JobTrack.DATABASE_STORAGE;
         }
-        if (s.contains("kubernetes") || s.contains("k8s") || s.contains("云原生") || s.contains("devops") || s.contains("sre") || s.contains("稳定性")) {
+        if (TechTaxonomyService.containsAnyTerm(job, "kubernetes", "k8s", "云原生", "devops", "sre", "稳定性", "运维")) {
             return JobTrack.CLOUD_NATIVE_SRE;
         }
-        if (s.contains("前端") || s.contains("vue") || s.contains("react") || s.contains("全栈") || s.contains("ios") || s.contains("android")) {
+        if (TechTaxonomyService.containsAnyTerm(job, "前端", "vue", "vue3", "react", "typescript", "javascript", "ios", "android", "flutter", "harmonyos", "鸿蒙", "客户端")) {
             return JobTrack.FRONTEND_MOBILE;
         }
-        if (s.contains("测试") || s.contains("sdet") || s.contains("压测") || s.contains("安全") || s.contains("渗透")) {
+        if (TechTaxonomyService.containsAnyTerm(job, "测试", "sdet", "压测", "安全", "渗透", "qa")) {
             return JobTrack.QA_SECURITY;
         }
-        if (s.contains("go") || s.contains("c++") || s.contains("rust") || s.contains("python") || s.contains("底层系统")) {
+        if (TechTaxonomyService.containsAnyTerm(job, "go", "golang", "c++", "cpp", "rust", "python", "底层系统", "嵌入式")) {
             return JobTrack.SYSTEMS_HIGH_PERF;
         }
         return JobTrack.BACKEND_JAVA;
     }
 
     public String getStylePersona(String style) {
+        if ("taffy".equalsIgnoreCase(style)) {
+            return "【永雏塔菲 · AI互动主考官】风格，萌系机智、自然亲切，但技术追问严谨不放水";
+        }
         if ("bytedance_tech".equalsIgnoreCase(style)) {
             return "【字节跳动二面技术专家】风格，极其务实、追求极致工程效率与细节边界，强调手撕算法、并发模型与数据结构底层细节";
         }
         if ("gentle_hr".equalsIgnoreCase(style)) {
-            return "【资深大厂HRBP】风格，考察自驱力、商业意识、高压沟通协作与冲突化解，深挖过往项目的技术决策与成长复盘";
+            return "【东雪莲 · 资深大厂HRBP】风格，考察自驱力、商业意识、高压沟通协作与冲突化解，深挖过往项目的技术决策与成长复盘";
         }
         if ("standard".equalsIgnoreCase(style)) {
             return "【大厂技术评审委员会】风格，客观标准、全面考察计算机基础、设计模式与架构权衡";
@@ -1349,17 +1352,37 @@ public class InterviewQuestionEngine {
     }
 
     String resolveXiaolinCategory(Long sessionId, JobTrack track, int fundamentalIndex, String resumeSummary) {
-        String lowerResume = StringUtils.hasText(resumeSummary) ? resumeSummary.toLowerCase() : "";
-        boolean isCpp = lowerResume.contains("c++") || track == JobTrack.SYSTEMS_HIGH_PERF;
-        boolean isGo = lowerResume.contains("go") || lowerResume.contains("golang");
-        boolean isQa = track == JobTrack.QA_SECURITY || lowerResume.contains("测试");
+        // 使用词边界匹配，避免 mongodb/django/google 误触发 Go 分支，并补齐前端/AI/大数据/数据库/云原生分类映射
+        boolean isCpp = TechTaxonomyService.containsAnyTerm(resumeSummary, "c++", "cpp", "嵌入式");
+        boolean isGo = TechTaxonomyService.containsAnyTerm(resumeSummary, "go", "golang");
+        boolean isQa = track == JobTrack.QA_SECURITY || TechTaxonomyService.containsAnyTerm(resumeSummary, "测试", "sdet", "qa");
 
         List<String> categories;
-        if (isCpp) {
+        if (track == JobTrack.FRONTEND_MOBILE) {
+            categories = new ArrayList<>(List.of(
+                    "前端与全栈工程", "计算机网络与协议", "数据结构与算法", "信息安全与认证",
+                    "架构与设计模式", "软件工程与架构规范", "操作系统与Linux运维", "Redis与高性能缓存"));
+        } else if (track == JobTrack.AI_LLM) {
+            categories = new ArrayList<>(List.of(
+                    "AI大模型与智能工程", "人工智能与大模型", "Python与数据科学", "数据结构与算法",
+                    "分布式与微服务架构", "Redis与高性能缓存", "Linux操作系统与运维", "架构与设计模式"));
+        } else if (track == JobTrack.BIG_DATA) {
+            categories = new ArrayList<>(List.of(
+                    "大数据与实时计算", "MySQL数据库原理", "消息队列与中间件", "分布式与微服务架构",
+                    "数据结构与算法", "Linux操作系统与运维", "Redis与高性能缓存", "高可用与系统架构设计"));
+        } else if (track == JobTrack.DATABASE_STORAGE) {
+            categories = new ArrayList<>(List.of(
+                    "MySQL数据库原理", "MySQL与数据存储", "Redis与高性能缓存", "Redis高并发与缓存",
+                    "消息队列与中间件", "操作系统与Linux运维", "分布式与微服务架构", "高可用与系统架构设计"));
+        } else if (track == JobTrack.CLOUD_NATIVE_SRE) {
+            categories = new ArrayList<>(List.of(
+                    "云原生与K8s", "云原生与Linux运维", "Linux操作系统与运维", "计算机网络与协议",
+                    "信息安全与认证", "分布式与微服务架构", "高可用与系统架构设计", "消息队列与中间件"));
+        } else if (isCpp || (track == JobTrack.SYSTEMS_HIGH_PERF && !isGo)) {
             categories = new ArrayList<>(List.of(
                     "计算机网络与协议", "Linux操作系统与运维", "C++底层高性能", "数据结构与算法",
                     "MySQL与数据存储", "Redis与高性能缓存", "架构与设计模式", "软件工程与架构规范",
-                    "消息队列与中间件", "JVM虚拟机与调优"));
+                    "消息队列与中间件", "操作系统与Linux运维"));
         } else if (isGo) {
             categories = new ArrayList<>(List.of(
                     "计算机网络与协议", "Linux操作系统与运维", "Go语言与微服务", "云原生与K8s",
@@ -1368,7 +1391,7 @@ public class InterviewQuestionEngine {
         } else if (isQa) {
             categories = new ArrayList<>(List.of(
                     "自动化测试与质量", "计算机网络与协议", "Linux操作系统与运维", "MySQL与数据存储",
-                    "Redis与高性能缓存", "Java核心与并发", "软件工程与架构规范", "消息队列与中间件",
+                    "Redis与高性能缓存", "信息安全与认证", "软件工程与架构规范", "消息队列与中间件",
                     "数据结构与算法", "架构与设计模式"));
         } else {
             categories = new ArrayList<>(List.of(

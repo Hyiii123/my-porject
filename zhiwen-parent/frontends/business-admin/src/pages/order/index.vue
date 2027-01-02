@@ -338,14 +338,14 @@ const statusChips = computed(() => {
   const counts = { pending: 0, completed: 0, refunded: 0, closed: 0 }
   allOrdersList.value.forEach(item => {
     const s = String(item.status)
-    if (s === '1' || s === '4' || s === 'paid' || s === 'completed' || s === '5') counts.completed++
-    else if (s === '0' || s === 'pending') counts.pending++
-    else if (s === '6' || s === '3' || s === 'refunded' || s === '2') counts.refunded++
-    else if (s === 'closed' || s === '4') counts.closed++
+    if (s === '4' || s === '5' || s === 'paid' || s === 'completed') counts.completed++
+    else if (s === '1' || s === '0' || s === 'pending') counts.pending++
+    else if (s === '6' || s === '2' || s === 'refunded') counts.refunded++
+    else if (s === '3' || s === 'closed') counts.closed++
   })
   return [
     { label: '全部订单', value: '', count: total },
-    { label: '已完成', value: 4, count: counts.completed || total },
+    { label: '已完成', value: 4, count: counts.completed },
     { label: '待支付', value: 1, count: counts.pending },
     { label: '已退款', value: 6, count: counts.refunded }
   ]

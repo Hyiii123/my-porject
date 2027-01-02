@@ -197,6 +197,7 @@ security:
       - /ls/notes/*
       - /ls/replies/page
       - /customer/faq/public
+      - /customer/taxonomy/**
       - /customer/question-bank/**
       - /customer/interview-experience/**
       - /customer/oj/problems

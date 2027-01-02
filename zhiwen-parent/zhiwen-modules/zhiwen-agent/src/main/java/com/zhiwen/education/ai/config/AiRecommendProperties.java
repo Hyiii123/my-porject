@@ -20,11 +20,11 @@ public class AiRecommendProperties {
     /** 第三方大模型 API Key (从配置中心、环境变量或安全缓存动态加载，严禁明文硬编码) */
     private String apiKey;
 
-    /** 模型名称 (始终默认采用 gpt-5.6-luna) */
-    private String model = "gpt-5.6-luna";
+    /** 模型名称 (默认对齐全站配置 gpt-6.2-sol，可通过 AI_MODEL / ZW_PIXEL_API_MODEL 覆盖) */
+    private String model = "gpt-6.2-sol";
 
-    /** 模型请求基地址 (支持中转站端点与官方兼容端点) */
-    private String baseUrl = "https://ai-pixel.online";
+    /** 模型请求基地址 (默认对齐全站配置 https://api.ai-pixel.online，可通过 AI_BASE_URL / ZW_PIXEL_API_BASE_URL 覆盖) */
+    private String baseUrl = "https://api.ai-pixel.online";
 
     /** 创造性采样参数 (0.0 ~ 1.0) */
     private double temperature = 0.7;
@@ -61,8 +61,7 @@ public class AiRecommendProperties {
         if (StringUtils.hasText(env)) return env.trim();
         env = System.getenv("ZW_PIXEL_API_BASE_URL");
         if (StringUtils.hasText(env)) {
-            String b = env.trim();
-            return b.endsWith("/v1") ? b : (b.endsWith("/") ? b + "v1" : b + "/v1");
+            return env.trim().replaceAll("/v1/?$", "").replaceAll("/+$", "");
         }
         return baseUrl;
     }

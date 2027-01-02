@@ -320,11 +320,10 @@ public class MultiAgentRecommendOrchestrator {
         if (redisService != null) {
             try {
                 String uKey = (userId != null ? userId.toString() : "guest");
-                redisService.deleteObject(CACHE_RECOMMEND_PREFIX + uKey + ":6");
-                redisService.deleteObject(CACHE_RECOMMEND_PREFIX + uKey + ":4");
-                redisService.deleteObject(CACHE_RECOMMEND_PREFIX + uKey + ":10");
-                redisService.deleteObject(CACHE_RECOMMEND_PREFIX + uKey + ":14");
-                redisService.deleteObject(CACHE_RECOMMEND_PREFIX + uKey + ":20");
+                java.util.Collection<String> keys = redisService.scanKeys(CACHE_RECOMMEND_PREFIX + uKey + ":*", 100);
+                if (keys != null && !keys.isEmpty()) {
+                    redisService.deleteObject(keys);
+                }
                 redisService.deleteObject(CACHE_PATH_PREFIX + uKey);
             } catch (Exception ignored) {}
         }

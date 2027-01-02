@@ -13,9 +13,15 @@ app = FastAPI(title="Zhiwen Knowledge Embedding, Semantic Search & RapidOCR Serv
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
 COLLECTION_NAME = os.getenv("COLLECTION_NAME", "zhiwen_knowledge")
-CACHE_DIR = os.getenv("FASTEMBED_CACHE_PATH", "/root/.cache/fastembed")
+EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "BAAI/bge-small-zh-v1.5")
+CACHE_DIR = os.getenv("FASTEMBED_CACHE_PATH", "/tmp/fastembed")
 OCR_ONLY_MODE = os.getenv("OCR_ONLY_MODE", "false").strip().lower() in ("1", "true", "yes")
 OCR_IDLE_UNLOAD_SECONDS = max(0, int(os.getenv("OCR_IDLE_UNLOAD_SECONDS", "0") or "0"))
+OCR_DET_LIMIT_SIDE_LEN = max(320, int(os.getenv("OCR_DET_LIMIT_SIDE_LEN", "960") or "960"))
+OCR_MAX_SIDE_LEN = max(640, int(os.getenv("OCR_MAX_SIDE_LEN", "1280") or "1280"))
+OCR_MAX_IMAGE_MB = max(1, int(os.getenv("OCR_MAX_IMAGE_MB", "15") or "15"))
+OCR_MAX_BATCH_PAGES = max(1, int(os.getenv("OCR_MAX_BATCH_PAGES", "12") or "12"))
+QDRANT_TIMEOUT_SEC = float(os.getenv("QDRANT_TIMEOUT_SEC", "3.0") or "3.0")
 
 model = None
 _ocr_engine = None
@@ -46,8 +52,8 @@ def load_model():
         return
     from fastembed import TextEmbedding
 
-    print(f"Loading BAAI/bge-small-zh-v1.5 model from {CACHE_DIR}...")
-    model = TextEmbedding(model_name="BAAI/bge-small-zh-v1.5", cache_dir=CACHE_DIR)
+    print(f"Loading {EMBEDDING_MODEL_NAME} model from {CACHE_DIR}...")
+    model = TextEmbedding(model_name=EMBEDDING_MODEL_NAME, cache_dir=CACHE_DIR)
     print("Embedding model loaded successfully! RapidOCR will lazy-load on first /ocr call.")
 
 
@@ -87,11 +93,11 @@ def get_ocr_engine():
                 "Det.ocr_version": OCRVersion.PPOCRV4,
                 "Det.model_type": ModelType.MOBILE,
                 "Det.limit_type": "max",
-                "Det.limit_side_len": 960,
+                "Det.limit_side_len": OCR_DET_LIMIT_SIDE_LEN,
                 "Rec.ocr_version": OCRVersion.PPOCRV4,
                 "Rec.model_type": ModelType.MOBILE,
                 "Global.use_cls": False,
-                "Global.max_side_len": 1280,
+                "Global.max_side_len": OCR_MAX_SIDE_LEN,
             }
         )
         _ocr_last_used = time.time()
@@ -111,8 +117,8 @@ def _decode_base64_image(raw_b64: str) -> bytes:
         raise HTTPException(status_code=400, detail="Invalid base64 image payload")
     if not img_bytes:
         raise HTTPException(status_code=400, detail="Decoded image bytes are empty")
-    if len(img_bytes) > 15 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Single image exceeds 15MB limit")
+    if len(img_bytes) > OCR_MAX_IMAGE_MB * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"Single image exceeds {OCR_MAX_IMAGE_MB}MB limit")
     return img_bytes
 
 
@@ -224,8 +230,8 @@ def ocr_single(req: OcrRequest):
 def ocr_batch(req: OcrBatchRequest):
     if not req.imagesBase64:
         return {"engine": "RapidAI/RapidOCR", "text": "", "pages": [], "pageCount": 0, "elapsedMs": 0}
-    if len(req.imagesBase64) > 12:
-        raise HTTPException(status_code=400, detail="Batch OCR supports at most 12 pages per request")
+    if len(req.imagesBase64) > OCR_MAX_BATCH_PAGES:
+        raise HTTPException(status_code=400, detail=f"Batch OCR supports at most {OCR_MAX_BATCH_PAGES} pages per request")
     t0 = time.time()
     pages = []
     texts = []
@@ -278,7 +284,7 @@ def _execute_search(raw_query: str, limit: int):
         resp = requests.post(
             f"{QDRANT_URL}/collections/{COLLECTION_NAME}/points/search",
             json=search_payload,
-            timeout=3.0,
+            timeout=QDRANT_TIMEOUT_SEC,
         )
         if resp.status_code == 200:
             data = resp.json()

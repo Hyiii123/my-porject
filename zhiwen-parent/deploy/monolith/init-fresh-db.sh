@@ -13,15 +13,15 @@ MYSQL_CONTAINER="${MYSQL_CONTAINER:-zhiwen-mono-mysql}"
 if [[ -f "${ENV_FILE}" && -z "${ZW_MYSQL_ROOT_PASSWORD:-}" ]]; then
   ZW_MYSQL_ROOT_PASSWORD="$(grep -E '^ZW_MYSQL_ROOT_PASSWORD=' "${ENV_FILE}" | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '\r' || true)"
 fi
-MYSQL_PWD="${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+MYSQL_PWD="${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set}"
 
 mysql_exec() {
   local db="${1:-}"
   shift || true
   if [[ -n "${db}" ]]; then
-    docker exec -i "${MYSQL_CONTAINER}" mysql -uroot -p"${MYSQL_PWD}" --default-character-set=utf8mb4 "${db}" "$@"
+    docker exec -i -e MYSQL_PWD="${MYSQL_PWD}" "${MYSQL_CONTAINER}" mysql -uroot --default-character-set=utf8mb4 "${db}" "$@"
   else
-    docker exec -i "${MYSQL_CONTAINER}" mysql -uroot -p"${MYSQL_PWD}" --default-character-set=utf8mb4 "$@"
+    docker exec -i -e MYSQL_PWD="${MYSQL_PWD}" "${MYSQL_CONTAINER}" mysql -uroot --default-character-set=utf8mb4 "$@"
   fi
 }
 
@@ -61,22 +61,23 @@ ensure_base_sql "zhiwen_file"      "${ROOT_DIR}/sql/zhiwen-file.sql"
 
 echo "==> [2/4] 按版本号自然顺序遍历执行 sql/migrations/V*.sql..."
 
-# 解析无顶层 USE 语句的增量迁移归属默认库
+# 解析迁移脚本归属默认库：优先读取文件内 USE <db>; 语句，再按历史命名规则兜底
 resolve_target_db() {
   local fname="$1"
+  local fpath="${ROOT_DIR}/sql/migrations/${fname}"
+  if [[ -f "${fpath}" ]]; then
+    local detected
+    detected="$(grep -iE '^[[:space:]]*USE[[:space:]]+`?[a-zA-Z0-9_]+`?[[:space:]]*;' "${fpath}" | head -n 1 | sed -E 's/^[[:space:]]*[Uu][Ss][Ee][[:space:]]+`?([a-zA-Z0-9_]+)`?.*/\1/' || true)"
+    if [[ -n "${detected}" ]]; then
+      echo "${detected}"
+      return
+    fi
+  fi
   case "${fname}" in
-    V33__*|V39__*)
-      echo "zhiwen_education"
-      ;;
-    V40__*)
-      echo "zhiwen_trade"
-      ;;
-    V35__*|V36__*|V37__*|V38__*|V38_1__*|V41__*|V43__*|V44__*|V45__*|V46__*)
-      echo "zhiwen_customer"
-      ;;
-    *)
-      echo "zhiwen_system"
-      ;;
+    V33__*|V39__*) echo "zhiwen_education" ;;
+    V40__*) echo "zhiwen_trade" ;;
+    V35__*|V36__*|V37__*|V38__*|V38_1__*|V41__*|V43__*|V44__*|V45__*|V46__*) echo "zhiwen_customer" ;;
+    *) echo "zhiwen_system" ;;
   esac
 }
 

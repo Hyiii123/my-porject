@@ -20,7 +20,7 @@ export function describeMediaError(err, kind = 'camera') {
       rawName,
       rawMessage,
       title: `当前非安全上下文，无法调用物理${label}`,
-      detail: '浏览器仅允许在 HTTPS 或 localhost 下访问音视频硬件，请通过 https://zhiwenedu.online 访问。',
+      detail: `浏览器仅允许在 HTTPS 或 localhost 下访问音视频硬件，请通过 https://${typeof window !== 'undefined' ? window.location.hostname : 'localhost'} 访问。`,
       needReloadHint: false
     }
   }

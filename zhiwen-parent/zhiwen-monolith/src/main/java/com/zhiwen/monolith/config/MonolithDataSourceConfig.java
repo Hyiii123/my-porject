@@ -45,7 +45,7 @@ public class MonolithDataSourceConfig {
     @Value("${zhiwen.monolith.mysql.username:root}")
     private String mysqlUsername;
 
-    @Value("${zhiwen.monolith.mysql.password:ZwLocalRoot@2026}")
+    @Value("${zhiwen.monolith.mysql.password:}")
     private String mysqlPassword;
 
     @Value("${zhiwen.monolith.mysql.params:useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true}")

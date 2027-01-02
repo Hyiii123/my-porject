@@ -48,7 +48,7 @@
 
     <!-- 底部版权信息 -->
     <div class="login-footer">
-      <p>© 2026 智问学伴 在线教育系统 · 产学研协同教育工程</p>
+      <p>© {{ new Date().getFullYear() }} 智问学伴 在线教育系统 · 产学研协同教育工程</p>
     </div>
   </div>
 </template>

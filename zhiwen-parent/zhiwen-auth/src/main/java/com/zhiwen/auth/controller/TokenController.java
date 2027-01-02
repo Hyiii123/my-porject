@@ -36,7 +36,18 @@ public class TokenController
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TokenController.class);
 
     private static final String EMAIL_CODE_PREFIX = "zhiwen:auth:emailcode:";
-    private static final long EMAIL_CODE_TTL_SECONDS = 300L;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.auth.email-code-ttl-seconds:300}")
+    private long emailCodeTtlSeconds;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.auth.email-allowed-domains:qq.com,vip.qq.com,foxmail.com}")
+    private String emailAllowedDomains;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.auth.code-ip-limit-per-minute:10}")
+    private long codeIpLimitPerMinute;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.auth.code-cooldown-seconds:60}")
+    private long codeCooldownSeconds;
 
     @Autowired
     private TokenService tokenService;
@@ -129,7 +140,7 @@ public class TokenController
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("access_token", token);
         result.put("token", token);
-        result.put("expires_in", 720);
+        result.put("expires_in", com.zhiwen.common.core.constant.CacheConstants.EXPIRATION * 60L);
         return result;
     }
 
@@ -202,34 +213,49 @@ public class TokenController
             {
                 return R.fail("请输入格式正确的邮箱地址");
             }
-            if (!normalizedEmail.toLowerCase().endsWith("@qq.com") && !normalizedEmail.toLowerCase().endsWith("@foxmail.com"))
+            String lowerEmail = normalizedEmail.toLowerCase();
+            boolean domainAllowed = false;
+            String allowedCfg = (emailAllowedDomains == null || emailAllowedDomains.isBlank()) ? "qq.com,vip.qq.com,foxmail.com" : emailAllowedDomains;
+            for (String d : allowedCfg.split(","))
             {
-                return R.fail("当前支持 QQ 邮箱登录与注册，请输入 @qq.com 邮箱");
+                String trimmed = d.trim().toLowerCase();
+                if (!trimmed.isEmpty() && lowerEmail.endsWith("@" + trimmed))
+                {
+                    domainAllowed = true;
+                    break;
+                }
+            }
+            if (!domainAllowed)
+            {
+                return R.fail("当前暂不支持该邮箱域名，请使用 @" + allowedCfg.replace(",", " / @") + " 邮箱");
             }
 
-            // IP 级防轰炸流控（每 IP 每分钟最多 10 次）
+            // IP 级防轰炸流控
+            long ipMax = Math.max(1L, codeIpLimitPerMinute);
+            long cooldown = Math.max(10L, codeCooldownSeconds);
+            long ttl = Math.max(60L, emailCodeTtlSeconds);
             String clientIp = com.zhiwen.common.core.utils.ip.IpUtils.getIpAddr();
             long ipCount = redisService.increment("zhiwen:auth:code:ip:" + clientIp, 60L, TimeUnit.SECONDS);
-            if (ipCount > 10)
+            if (ipCount > ipMax)
             {
                 return R.fail("当前网络请求过于频繁，请稍后再试");
             }
-            // 60秒发送冷却流控，防止短信/邮件接口被恶意轰炸
-            String rateLimitKey = "zhiwen:auth:emailcode:limit:" + normalizedEmail.toLowerCase();
+            // 发送冷却流控，防止短信/邮件接口被恶意轰炸
+            String rateLimitKey = "zhiwen:auth:emailcode:limit:" + lowerEmail;
             if (redisService.getCacheObject(rateLimitKey) != null)
             {
-                return R.fail("验证码发送过于频繁，请等待 60 秒后再试");
+                return R.fail("验证码发送过于频繁，请等待 " + cooldown + " 秒后再试");
             }
 
             // 生成强随机 6 位数字验证码
             int randomNum = new java.security.SecureRandom().nextInt(900000) + 100000;
             String code = String.valueOf(randomNum);
 
-            // 写入 Redis，有效期 5 分钟
-            redisService.setCacheObject(EMAIL_CODE_PREFIX + normalizedEmail.toLowerCase(), code,
-                    EMAIL_CODE_TTL_SECONDS, TimeUnit.SECONDS);
-            // 写入 60 秒防刷流控标记
-            redisService.setCacheObject(rateLimitKey, "1", 60L, TimeUnit.SECONDS);
+            // 写入 Redis，有效期由配置控制
+            redisService.setCacheObject(EMAIL_CODE_PREFIX + lowerEmail, code,
+                    ttl, TimeUnit.SECONDS);
+            // 写入防刷流控标记
+            redisService.setCacheObject(rateLimitKey, "1", cooldown, TimeUnit.SECONDS);
 
             // 调用 QQ 邮箱 SMTP 服务发送邮件
             boolean sent = qqMailService.sendVerificationCode(normalizedEmail, code);
@@ -253,9 +279,11 @@ public class TokenController
                 merged.get("phonenumber"), merged.get("mobile"));
         if (phone != null)
         {
+            long ipMax = Math.max(1L, codeIpLimitPerMinute);
+            long cooldown = Math.max(10L, codeCooldownSeconds);
             String clientIp = com.zhiwen.common.core.utils.ip.IpUtils.getIpAddr();
             long ipCount = redisService.increment("zhiwen:auth:code:ip:" + clientIp, 60L, TimeUnit.SECONDS);
-            if (ipCount > 10)
+            if (ipCount > ipMax)
             {
                 return R.fail("当前网络请求过于频繁，请稍后再试");
             }
@@ -263,9 +291,9 @@ public class TokenController
             String rateLimitPhoneKey = "zhiwen:auth:phonecode:limit:" + phone.trim();
             if (redisService.getCacheObject(rateLimitPhoneKey) != null)
             {
-                return R.fail("验证码发送过于频繁，请等待 60 秒后再试");
+                return R.fail("验证码发送过于频繁，请等待 " + cooldown + " 秒后再试");
             }
-            redisService.setCacheObject(rateLimitPhoneKey, "1", 60L, TimeUnit.SECONDS);
+            redisService.setCacheObject(rateLimitPhoneKey, "1", cooldown, TimeUnit.SECONDS);
         }
         Map<String, String> result = new LinkedHashMap<>();
         result.put("uuid", UUID.randomUUID().toString());

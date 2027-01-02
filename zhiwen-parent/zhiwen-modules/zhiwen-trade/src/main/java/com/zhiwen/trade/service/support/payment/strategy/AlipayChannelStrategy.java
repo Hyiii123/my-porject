@@ -40,6 +40,9 @@ public class AlipayChannelStrategy implements PaymentChannelStrategy {
         return CHANNEL_CODE.equals(lower) || "ali".equals(lower) || "zhifubao".equals(lower);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.demo-mode:${ZW_TRADE_DEMO_ENABLED:false}}")
+    private boolean tradeDemoMode;
+
     @Override
     public Map<String, Object> buildPaymentInfo(TrOrder order, TrPaymentOrder payment) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -50,7 +53,7 @@ public class AlipayChannelStrategy implements PaymentChannelStrategy {
         result.put("qrCode", "https://qr.alipay.com/" + payment.getPaymentNo());
         result.put("channel", CHANNEL_CODE);
         result.put("status", payment.getStatus());
-        result.put("demo", true);
+        result.put("demo", tradeDemoMode);
         return result;
     }
 

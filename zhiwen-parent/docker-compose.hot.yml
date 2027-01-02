@@ -26,10 +26,10 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
-      ZW_PIXEL_API_BASE_URL: "${ZW_PIXEL_API_BASE_URL:-https://ai-pixel.online}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
+      ZW_PIXEL_API_BASE_URL: "${ZW_PIXEL_API_BASE_URL:-https://api.ai-pixel.online}"
       ZW_PIXEL_API_ENDPOINT: "${ZW_PIXEL_API_ENDPOINT:-/v1/chat/completions}"
-      ZW_PIXEL_API_MODEL: "${ZW_PIXEL_API_MODEL:-gpt-5.6-luna}"
+      ZW_PIXEL_API_MODEL: "${ZW_PIXEL_API_MODEL:-gpt-6.2-sol}"
       ZW_AI_SECRET: "${ZW_AI_SECRET:-}"
       SPRING_DEVTOOLS_RESTART_ENABLED: "true"
       SPRING_DEVTOOLS_RESTART_TRIGGER_FILE: reload.trigger

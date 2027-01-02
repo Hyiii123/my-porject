@@ -968,28 +968,37 @@ async function handleActionClearCart(msgId) {
   }
 }
 
-const ORDER_STATUS_MAP = { 0: '待支付', 1: '已支付', 2: '退款中', 3: '已退款', 4: '已取消' }
+const LEGACY_ORDER_STATUS_MAP = { 1: '待支付', 2: '退款中', 3: '已关闭', 4: '已完成', 5: '已报名', 6: '已退款' }
+const DB_ORDER_STATUS_MAP = { 0: '待支付', 1: '已支付', 2: '退款中', 3: '已退款', 4: '已关闭' }
 
 async function handleActionLoadOrders(card, msgId) {
   const key = `${msgId}_load`
   actionLoading.value[key] = true
   try {
     const params = { pageNo: 1, pageSize: 5 }
-    if (card?.filter === 'unpaid') params.status = 0
+    if (card?.filter === 'unpaid') params.status = 1
     const res = await getOrderPages(params)
     const rawList = res?.data?.list || res?.rows || []
     const orders = rawList.slice(0, 5).map((ord) => {
-      const st = Number(ord.status ?? ord.orderStatus ?? 0)
+      const hasLegacyStatus = ord.status !== undefined && ord.status !== null && ord.orderStatus !== undefined
+      const dbStatus = ord.orderStatus !== undefined && ord.orderStatus !== null ? Number(ord.orderStatus) : null
+      const legacyStatus = ord.status !== undefined && ord.status !== null ? Number(ord.status) : null
+      const statusLabel = ord.statusName
+        || (dbStatus !== null && !Number.isNaN(dbStatus) ? DB_ORDER_STATUS_MAP[dbStatus] : null)
+        || (legacyStatus !== null && !Number.isNaN(legacyStatus) ? (hasLegacyStatus ? LEGACY_ORDER_STATUS_MAP[legacyStatus] : LEGACY_ORDER_STATUS_MAP[legacyStatus] || DB_ORDER_STATUS_MAP[legacyStatus]) : null)
+        || '处理中'
+      const isUnpaid = dbStatus !== null ? dbStatus === 0 : legacyStatus === 1
       const firstDetail = Array.isArray(ord.details) && ord.details.length ? ord.details[0] : null
-      const amount = Number(ord.payAmount ?? ord.realAmount ?? ord.payableAmount ?? 0)
+      // 全站后端统一以分 (cents) 返回金额，废除 amount > 1000 误判导致 ¥9.90 显示为 ¥990.00
+      const amountCents = Number(ord.realAmount ?? ord.payableAmount ?? ord.payAmount ?? 0)
       return {
         id: ord.id,
         orderNo: ord.orderNo || String(ord.id).slice(-8),
         title: firstDetail?.name || firstDetail?.courseName || ord.courseName || '课程订单',
-        statusLabel: ORDER_STATUS_MAP[st] || '处理中',
-        amountText: amount > 1000 ? (amount / 100).toFixed(2) : amount.toFixed(2),
-        canPay: st === 0,
-        canCancel: st === 0,
+        statusLabel,
+        amountText: (amountCents / 100).toFixed(2),
+        canPay: isUnpaid,
+        canCancel: isUnpaid,
       }
     })
     liveCardData.value[msgId] = {

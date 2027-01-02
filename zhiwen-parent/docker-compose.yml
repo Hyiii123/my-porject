@@ -14,7 +14,7 @@ services:
       - --long-query-time=0.5
       - --slow-query-log-file=/var/lib/mysql/slow.log
     environment:
-      MYSQL_ROOT_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      MYSQL_ROOT_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       MYSQL_DATABASE: zhiwen_system
       TZ: Asia/Shanghai
     ports:
@@ -180,7 +180,7 @@ services:
       MYSQL_SERVICE_PORT: 3306
       MYSQL_SERVICE_DB_NAME: nacos_config
       MYSQL_SERVICE_USER: root
-      MYSQL_SERVICE_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      MYSQL_SERVICE_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       MYSQL_SERVICE_DB_PARAM: "characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&useJDBCCompliantTimezoneShift=true&useLegacyDatetimeCode=false&serverTimezone=Asia/Shanghai&nullCatalogMeansCurrent=true&allowPublicKeyRetrieval=true"
       JVM_XMS: ${ZW_NACOS_JVM_XMS:-96m}
       JVM_XMX: ${ZW_NACOS_JVM_XMX:-256m}
@@ -464,7 +464,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
       - "127.0.0.1:${ZW_SYSTEM_PORT:-19201}:9201"
@@ -506,7 +506,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       ZW_PIXEL_API_BASE_URL: "${ZW_PIXEL_API_BASE_URL:-https://api.ai-pixel.online}"
       ZW_PIXEL_API_ENDPOINT: "${ZW_PIXEL_API_ENDPOINT:-/v1/chat/completions}"
       ZW_PIXEL_API_MODEL: "${ZW_PIXEL_API_MODEL:-gpt-5.6-luna}"
@@ -556,7 +556,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       ZW_FILE_DOMAIN: "${ZW_FILE_DOMAIN:-/file}"
       JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
@@ -600,7 +600,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       AI_BASE_URL: "${AI_BASE_URL:-https://api.ai-pixel.online}"
       AI_MODEL: "${AI_MODEL:-gpt-5.6-luna}"
       PYTHON_REC_SERVICE_URL: "${PYTHON_REC_SERVICE_URL:-http://zhiwen-recommend:5000/api/recommend/predict}"
@@ -645,7 +645,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
       - "127.0.0.1:${ZW_TRADE_PORT:-19211}:9211"
@@ -721,7 +721,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
       - "127.0.0.1:${ZW_GEN_PORT:-19202}:9202"
@@ -759,7 +759,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       JAVA_OPTS: "${ZW_JAVA_OPTS:--Xms96m -Xmx256m -Xss256k -XX:MaxMetaspaceSize=192m -XX:+UseG1GC -XX:MaxGCPauseMillis=100 -XX:InitiatingHeapOccupancyPercent=45 -XX:G1ReservePercent=10}"
     ports:
       - "127.0.0.1:${ZW_JOB_PORT:-19203}:9203"

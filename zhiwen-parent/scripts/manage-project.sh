@@ -220,9 +220,8 @@ get_public_ip() {
 normalize_service() {
     local name="$1"
     name="${name#zhiwen-}"
-    name="${name#share-}"
     case "$name" in
-        user|users|student|students|teacher|teachers|device|devices)
+        user|users|student|students|teacher|teachers)
             echo "system"
             ;;
         agent|rag|bkt)

@@ -42,11 +42,11 @@ public class MonolithInProcessRocketMQTemplate extends RocketMQTemplate {
     private static final String TOPIC_KNOWLEDGE_SYNC = "CUSTOMER_KNOWLEDGE_SYNC_TOPIC";
 
     /**
-     * 对齐微服务 RocketMQ 自定义延时级别表（level 1..18，单位秒）：
-     * level 1=1s, 2=5s, 14=10m(600s), 15=15m(900s), 16=30m(1800s)。
+     * 对齐微服务 RocketMQ broker.conf 自定义延时级别表（level 1..19，单位秒）：
+     * level 1=1s, 2=5s, 14=10m(600s), 15=15m(900s), 16=20m(1200s), 17=30m(1800s), 18=1h, 19=2h。
      */
     private static final long[] DELAY_LEVEL_SECONDS = {
-            0L, 1L, 5L, 10L, 30L, 60L, 120L, 180L, 240L, 300L, 360L, 420L, 480L, 540L, 600L, 900L, 1800L, 3600L, 7200L
+            0L, 1L, 5L, 10L, 30L, 60L, 120L, 180L, 240L, 300L, 360L, 420L, 480L, 540L, 600L, 900L, 1200L, 1800L, 3600L, 7200L
     };
 
     private final IEduLearningService learningService;
@@ -157,9 +157,28 @@ public class MonolithInProcessRocketMQTemplate extends RocketMQTemplate {
 
     private void handleCourseFulfillment(JSONObject data, boolean enroll) {
         Long userId = data.getLong("userId");
+        Long orderId = data.getLong("orderId");
         JSONArray courses = data.getJSONArray("courseIds");
         if (userId == null || courses == null || courses.isEmpty()) {
             return;
+        }
+        // 反查订单真实状态，防止支付/退款乱序消息重开已退款/已取消课程
+        if (orderId != null) {
+            try {
+                TrOrder order = orderService.findOrder(orderId);
+                if (order != null && order.getOrderStatus() != null) {
+                    if (enroll && (order.getOrderStatus() == 3 || order.getOrderStatus() == 4)) {
+                        log.info("[Monolith-MQ] 订单已退款/关闭，跳过开课履约: orderId={}, status={}", orderId, order.getOrderStatus());
+                        return;
+                    }
+                    if (!enroll && order.getOrderStatus() == 1 && Integer.valueOf(1).equals(order.getPaymentStatus())) {
+                        log.info("[Monolith-MQ] 订单仍为已支付状态，跳过撤课: orderId={}", orderId);
+                        return;
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("[Monolith-MQ] 反查订单状态异常 orderId={}: {}", orderId, ex.getMessage());
+            }
         }
         for (int i = 0; i < courses.size(); i++) {
             Long courseId = courses.getLong(i);
@@ -207,13 +226,8 @@ public class MonolithInProcessRocketMQTemplate extends RocketMQTemplate {
         if (order == null || order.getOrderStatus() == null || order.getOrderStatus() != 0) {
             return;
         }
-        SecurityContextHolder.setUserId("1");
-        try {
-            orderService.cancelOrder(orderId);
-            log.info("[Monolith-MQ] 订单超时自动关单成功: orderId={}", orderId);
-        } finally {
-            SecurityContextHolder.remove();
-        }
+        orderService.cancelOrderInternal(orderId);
+        log.info("[Monolith-MQ] 订单超时自动关单成功: orderId={}", orderId);
     }
 
     private void handleOrderReminder(JSONObject data) {

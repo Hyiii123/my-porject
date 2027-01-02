@@ -963,7 +963,7 @@ public class EducationPortalController extends BaseController {
 
     @GetMapping("/boards/seasons/list")
     public AjaxResult seasons() {
-        return success(List.of(Map.of("id", 0, "name", "2026 学习赛季", "value", 0)));
+        return success(List.of(Map.of("id", 0, "name", java.time.LocalDate.now().getYear() + " 学习赛季", "value", 0)));
     }
 
     private Long firstLong(Map<String, Object> body, String... keys) {

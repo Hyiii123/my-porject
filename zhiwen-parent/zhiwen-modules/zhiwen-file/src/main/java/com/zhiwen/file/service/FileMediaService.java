@@ -34,13 +34,31 @@ public class FileMediaService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
-    @org.springframework.beans.factory.annotation.Value("${file.path:/app/uploadPath}")
+    @org.springframework.beans.factory.annotation.Value("${file.path:/app/uploads}")
     private String localFilePath;
 
     @org.springframework.beans.factory.annotation.Value("${file.prefix:/profile}")
     private String localFilePrefix;
 
-    private static final long SIGNED_URL_TTL_SECONDS = 600L;
+    @org.springframework.beans.factory.annotation.Value("${file.signed-url-ttl-seconds:600}")
+    private long signedUrlTtlSeconds;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.db.education:zhiwen_education}")
+    private String educationSchema;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.db.trade:zhiwen_trade}")
+    private String tradeSchema;
+
+    @org.springframework.beans.factory.annotation.Value("${file.provider:local}")
+    private String fileProvider;
+
+    @org.springframework.beans.factory.annotation.Value("${minio.enabled:false}")
+    private boolean minioEnabled;
+
+    private static String safeSchema(String s, String fallback) {
+        if (s != null && s.matches("[A-Za-z0-9_]+")) return s;
+        return fallback;
+    }
 
     private final Cache<String, Map<String, Object>> mediaPageLocalCache = Caffeine.newBuilder()
             .maximumSize(1000)
@@ -265,15 +283,14 @@ public class FileMediaService {
         Long userId = currentUserId();
         boolean isPrivileged = userId != null && (SecurityUtils.isAdmin(userId)
                 || com.zhiwen.common.security.auth.AuthUtil.hasPermi("file:media:query"));
-        if (checkPurchase && !isPrivileged) {
-            assertPlaybackAuthorized(media, userId);
-        } else if (!checkPurchase && !isPrivileged) {
+        if (!isPrivileged) {
             assertPlaybackAuthorized(media, userId);
         }
         Map<String, Object> data = view(media);
         String rawUrl = media.getFileUrl();
         if (StringUtils.hasText(rawUrl) && isLocalProfileUrl(rawUrl)) {
-            long exp = (System.currentTimeMillis() / 1000L) + SIGNED_URL_TTL_SECONDS;
+            long ttl = signedUrlTtlSeconds > 0 ? signedUrlTtlSeconds : 600L;
+            long exp = (System.currentTimeMillis() / 1000L) + ttl;
             String uid = userId != null ? String.valueOf(userId) : "0";
             String sig = computeMediaSig(media.getId(), uid, exp);
             String signedUrl = "/ms/medias/stream/" + media.getId() + "?uid=" + uid + "&exp=" + exp + "&sig=" + sig;
@@ -291,9 +308,11 @@ public class FileMediaService {
             return;
         }
         Long courseId = media.getCourseId();
+        String eduDb = safeSchema(educationSchema, "zhiwen_education");
+        String tradeDb = safeSchema(tradeSchema, "zhiwen_trade");
         try {
             List<Map<String, Object>> courses = jdbcTemplate.queryForList(
-                    "SELECT is_free, price FROM zhiwen_education.edu_course WHERE id = ? AND del_flag = 0 LIMIT 1",
+                    "SELECT is_free, price FROM " + eduDb + ".edu_course WHERE id = ? AND del_flag = 0 LIMIT 1",
                     courseId);
             if (!courses.isEmpty()) {
                 Map<String, Object> c = courses.get(0);
@@ -305,7 +324,7 @@ public class FileMediaService {
             }
             if (media.getSectionId() != null) {
                 List<Map<String, Object>> cats = jdbcTemplate.queryForList(
-                        "SELECT is_free, trailer FROM zhiwen_education.edu_course_catalog WHERE id = ? AND del_flag = 0 LIMIT 1",
+                        "SELECT is_free, trailer FROM " + eduDb + ".edu_course_catalog WHERE id = ? AND del_flag = 0 LIMIT 1",
                         media.getSectionId());
                 if (!cats.isEmpty()) {
                     Map<String, Object> cat = cats.get(0);
@@ -320,8 +339,8 @@ public class FileMediaService {
                 throw new ServiceException("请先登录并购买该课程后观看正片", 401);
             }
             Integer paidCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM zhiwen_trade.tr_order o "
-                  + "INNER JOIN zhiwen_trade.tr_order_item oi ON oi.order_id = o.id "
+                    "SELECT COUNT(*) FROM " + tradeDb + ".tr_order o "
+                  + "INNER JOIN " + tradeDb + ".tr_order_item oi ON oi.order_id = o.id "
                   + "WHERE o.user_id = ? AND oi.course_id = ? AND o.order_status IN (1, 2) AND o.payment_status = 1 AND o.del_flag = 0",
                     Integer.class, userId, courseId);
             if (paidCount == null || paidCount == 0) {
@@ -391,7 +410,16 @@ public class FileMediaService {
         }
         long length = end - start + 1;
         String ext = extension(target.getFileName().toString());
-        response.setContentType("webm".equalsIgnoreCase(ext) ? "video/webm" : "mp3".equalsIgnoreCase(ext) ? "audio/mpeg" : "video/mp4");
+        String contentType = switch (ext.toLowerCase(java.util.Locale.ROOT)) {
+            case "webm" -> "video/webm";
+            case "mp3" -> "audio/mpeg";
+            case "wav" -> "audio/wav";
+            case "m4a" -> "audio/mp4";
+            case "ogg" -> "audio/ogg";
+            case "avi" -> "video/x-msvideo";
+            default -> "video/mp4";
+        };
+        response.setContentType(contentType);
         response.setHeader("Accept-Ranges", "bytes");
         response.setHeader("Cache-Control", "private, no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -448,11 +476,12 @@ public class FileMediaService {
     }
 
     public Map<String, Object> uploadCapability() {
+        String provider = minioEnabled ? "minio" : (StringUtils.hasText(fileProvider) ? fileProvider : "local");
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("provider", "local");
+        result.put("provider", provider);
         result.put("uploadUrl", "/file/upload");
         result.put("expiresIn", 3600);
-        result.put("message", "当前环境使用文件服务本地存储，无需第三方云媒资签名");
+        result.put("message", minioEnabled ? "当前环境已启用 MinIO 对象存储" : "当前环境使用文件服务本地存储，无需第三方云媒资签名");
         return result;
     }
 

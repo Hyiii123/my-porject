@@ -12,10 +12,14 @@
 import defaultCover from '@/assets/images/courses/default-cover.svg?url'
 
 const getCover = (item) => {
+  const raw = item?.coverUrl || item?.courseCoverUrl || item?.cover
+  if (raw && !String(raw).includes('/src/assets/')) {
+    return raw
+  }
   if (item && item.courseId && item.courseId > 0) {
     return `/courses/course_${item.courseId}.png`
   }
-  return item?.coverUrl || item?.courseCoverUrl || item?.cover || defaultCover
+  return defaultCover
 }
 
 const handleImgError = (e, item) => {

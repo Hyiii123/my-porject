@@ -40,6 +40,9 @@ public class WechatPayChannelStrategy implements PaymentChannelStrategy {
         return CHANNEL_CODE.equals(lower) || "wxpay".equals(lower) || "weixin".equals(lower);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.demo-mode:${ZW_TRADE_DEMO_ENABLED:false}}")
+    private boolean tradeDemoMode;
+
     @Override
     public Map<String, Object> buildPaymentInfo(TrOrder order, TrPaymentOrder payment) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -50,7 +53,7 @@ public class WechatPayChannelStrategy implements PaymentChannelStrategy {
         result.put("codeUrl", "weixin://wxpay/bizpayurl?pr=" + payment.getPaymentNo());
         result.put("channel", CHANNEL_CODE);
         result.put("status", payment.getStatus());
-        result.put("demo", true);
+        result.put("demo", tradeDemoMode);
         return result;
     }
 

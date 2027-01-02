@@ -401,7 +401,7 @@ public class PortalGrowthController extends BaseController {
     }
 
     private String generateCertNo() {
-        StringBuilder sb = new StringBuilder("ZW-2026-");
+        StringBuilder sb = new StringBuilder("ZW-" + java.time.LocalDate.now().getYear() + "-");
         for (int i = 0; i < 8; i++) sb.append(CERT_CHARS.charAt(RANDOM.nextInt(CERT_CHARS.length())));
         return sb.toString();
     }

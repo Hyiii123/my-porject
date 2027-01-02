@@ -407,18 +407,10 @@ public class InterviewController extends BaseController {
         interviewListLocalCache.asMap().keySet().removeIf(k -> k != null && k.startsWith(prefix));
         if (redisService != null) {
             try {
-                java.util.Set<String> toDelete = new java.util.HashSet<>();
-                toDelete.add(prefix + "1:10");
-                toDelete.add(prefix + "1:20");
-                toDelete.add(prefix + "1:50");
-                if (redisService.redisTemplate != null) {
-                    @SuppressWarnings("unchecked")
-                    java.util.Set<String> matched = redisService.redisTemplate.keys(prefix + "*");
-                    if (matched != null) {
-                        toDelete.addAll(matched);
-                    }
+                java.util.Collection<String> matched = redisService.scanKeys(prefix + "*", 200);
+                if (matched != null && !matched.isEmpty()) {
+                    redisService.deleteObject(matched);
                 }
-                redisService.deleteObject(toDelete);
             } catch (Exception ignored) {}
         }
     }

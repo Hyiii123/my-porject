@@ -69,7 +69,7 @@
 
     <!-- 底部版权信息 -->
     <div class="footer">
-      <p>© 2026 智问学伴在线教育系统 · 业务管理后台 (Enterprise Edition)</p>
+      <p>© {{ new Date().getFullYear() }} 智问学伴在线教育系统 · 业务管理后台 (Enterprise Edition)</p>
     </div>
   </div>
 </template>

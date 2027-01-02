@@ -45,6 +45,9 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(TradePaymentServiceImpl.class);
 
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.demo-mode:${ZW_TRADE_DEMO_ENABLED:false}}")
+    private boolean tradeDemoMode;
+
     private final TrOrderMapper orderMapper;
     private final TrOrderItemMapper itemMapper;
     private final TrPaymentOrderMapper paymentMapper;
@@ -188,10 +191,8 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
     @Transactional
     public Map<String, Object> simulatePayment(Long orderId) {
         Long currentUid = requireCurrentUserId();
-        if (environment != null && environment.acceptsProfiles(Profiles.of("prod", "production"))) {
-            if (!SecurityUtils.isAdmin(currentUid)) {
-                throw new ServiceException("生产环境严禁使用模拟支付通道，请使用正式渠道完成支付");
-            }
+        if (!tradeDemoMode && !SecurityUtils.isAdmin(currentUid)) {
+            throw new ServiceException("当前环境已禁用模拟支付通道，请使用正式渠道完成支付");
         }
         TrOrder order = orderService.findOrder(orderId);
         require(Objects.equals(order.getUserId(), currentUid) || SecurityUtils.isAdmin(currentUid), "无权支付该订单");
@@ -564,9 +565,13 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         TrOrder order = orderMapper.selectById(item.getOrderId());
         if (order != null) {
             DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-            result.put("payChannel", order.getPaymentChannel() != null
-                    ? ("wechat".equals(order.getPaymentChannel()) ? "微信支付" : "alipay".equals(order.getPaymentChannel()) ? "支付宝" : order.getPaymentChannel())
-                    : "在线支付");
+            String chCode = order.getPaymentChannel();
+            String chName = "在线支付";
+            if (chCode != null) {
+                com.zhiwen.trade.service.support.payment.PaymentChannelStrategy strategy = paymentStrategyFactory.getStrategy(chCode);
+                chName = strategy != null ? strategy.getChannelName() : chCode;
+            }
+            result.put("payChannel", chName);
             result.put("orderTime", order.getCreateTime() != null ? order.getCreateTime().format(fmt) : "--");
             result.put("paySuccessTime", order.getPaidTime() != null ? order.getPaidTime().format(fmt) : "--");
         } else {
@@ -584,7 +589,7 @@ public class TradePaymentServiceImpl implements ITradePaymentService {
         result.put("userId", item.getUserId());
         result.put("userName", "用户" + defaultValue(item.getUserId(), 0L));
         result.put("courseName", "课程");
-        result.put("courseCover", "/src/assets/images/courses/vue3.svg");
+        result.put("courseCover", "");
         result.put("payAmount", order == null ? moneyText(item.getRefundAmount()) : moneyText(order.getPayableAmount().movePointRight(2)));
         result.put("reason", item.getReason());
         result.put("status", legacyRefundStatusText(item.getStatus()));

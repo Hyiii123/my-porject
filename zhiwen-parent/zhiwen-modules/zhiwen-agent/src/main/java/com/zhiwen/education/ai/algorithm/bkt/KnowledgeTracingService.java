@@ -54,7 +54,9 @@ public class KnowledgeTracingService {
      * 获取指定学员的微知识点掌握度全景画像 (若首次进入则自动初始化标准题库知识点)
      */
     public List<KnowledgePointMasteryVO> getLearnerMasteryProfile(Long userId) {
-        if (userId == null) userId = 1L;
+        if (userId == null || userId <= 0) {
+            return Collections.emptyList();
+        }
         Map<String, KnowledgePointMasteryVO> map = loadUserMap(userId);
         return new ArrayList<>(map.values());
     }
@@ -71,7 +73,9 @@ public class KnowledgeTracingService {
      */
     public KnowledgePointMasteryVO updateSkillObservation(Long userId, String skillId, String skillName,
                                                           boolean correct, BayesianKnowledgeTracingEngine.QuestionType type) {
-        if (userId == null) userId = 1L;
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("userId 不能为空，禁止匿名写入默认用户 1L 画像");
+        }
         if (skillId == null || skillId.isBlank()) skillId = "general_skill";
         Map<String, KnowledgePointMasteryVO> map = loadUserMap(userId);
         KnowledgePointMasteryVO vo = map.get(skillId);
@@ -161,21 +165,7 @@ public class KnowledgeTracingService {
             }
         }
         Map<String, KnowledgePointMasteryVO> local = fallbackStore.computeIfAbsent(userId, k -> new ConcurrentHashMap<>());
-        if (local.isEmpty()) {
-            // 初始化预置知识点先验
-            for (SeedSkill seed : SEED_SKILLS) {
-                double p0 = 0.40 + (Math.abs(seed.id().hashCode() % 35) / 100.0); // 0.40 ~ 0.74 初始离散先验
-                p0 = Math.round(p0 * 100.0) / 100.0;
-                KnowledgePointMasteryVO vo = new KnowledgePointMasteryVO(
-                        seed.id(), seed.name(), seed.category(),
-                        p0, bktEngine.resolveStatus(p0),
-                        System.currentTimeMillis() - (seed.id().hashCode() % 86400000L),
-                        3, (int) Math.round(p0 * 3)
-                );
-                local.put(seed.id(), vo);
-            }
-            saveUserMap(userId, local);
-        }
+        // 冷启动用户保持空画像（禁止按 hashCode() 伪造 8 个 Java 种子技能掌握度与 attemptCount=3）
         return local;
     }
 

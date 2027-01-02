@@ -89,7 +89,7 @@ public final class DisciplineDomainRules {
         String lower = intendedRole.toLowerCase();
         for (RoleMatcher matcher : ROLE_MATCHERS) {
             for (String kw : matcher.keywords()) {
-                if (lower.contains(kw)) {
+                if (containsKeyword(lower, kw)) {
                     return matcher.domain();
                 }
             }
@@ -125,10 +125,54 @@ public final class DisciplineDomainRules {
 
     private static boolean containsAny(String text, Set<String> keywords) {
         for (String kw : keywords) {
-            if (text.contains(kw)) {
+            if (containsKeyword(text, kw)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * 对短纯 ASCII 关键词（如 go/ai/rag/llm/java/react/web 等）执行词边界匹配，
+     * 防止 "java" 误命中 "javascript"、"go" 误命中 "django/mongodb"、"react" 误命中 "reactive"。
+     */
+    private static boolean containsKeyword(String text, String kw) {
+        if (text == null || kw == null || kw.isEmpty()) {
+            return false;
+        }
+        if (kw.length() <= 5 && isPureAsciiAlnum(kw)) {
+            int from = 0;
+            int len = text.length();
+            int kwLen = kw.length();
+            while (from <= len - kwLen) {
+                int idx = text.indexOf(kw, from);
+                if (idx < 0) {
+                    return false;
+                }
+                boolean leftOk = idx == 0 || !isAsciiLetter(text.charAt(idx - 1));
+                int end = idx + kwLen;
+                boolean rightOk = end >= len || !isAsciiLetter(text.charAt(end));
+                if (leftOk && rightOk) {
+                    return true;
+                }
+                from = idx + 1;
+            }
+            return false;
+        }
+        return text.contains(kw);
+    }
+
+    private static boolean isPureAsciiAlnum(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 }

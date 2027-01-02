@@ -74,6 +74,25 @@ public class LegacyZhiwenUserController extends BaseController {
     @Autowired
     private com.zhiwen.common.security.service.TokenService tokenService;
 
+    @Autowired(required = false)
+    private com.zhiwen.system.service.ISysConfigService configService;
+
+    private String resolveInitPasswordOrGenerate() {
+        if (configService != null) {
+            String cfg = configService.selectConfigByKey("sys.user.initPassword");
+            if (StringUtils.isNotEmpty(cfg) && cfg.trim().length() >= 8) {
+                return cfg.trim();
+            }
+        }
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%";
+        java.security.SecureRandom sr = new java.security.SecureRandom();
+        StringBuilder sb = new StringBuilder(12);
+        for (int i = 0; i < 12; i++) {
+            sb.append(chars.charAt(sr.nextInt(chars.length())));
+        }
+        return sb.toString();
+    }
+
     @RequiresLogin
     @GetMapping("/users/me")
     public AjaxResult currentUser() {
@@ -195,8 +214,10 @@ public class LegacyZhiwenUserController extends BaseController {
                 return error("无权创建系统管理员类型用户");
             }
         }
+        String generatedPwd = null;
         if (user.getPassword() == null || user.getPassword().isBlank()) {
-            user.setPassword("123456");
+            generatedPwd = resolveInitPasswordOrGenerate();
+            user.setPassword(generatedPwd);
         }
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         user.setCreateBy(SecurityUtils.getUsername());
@@ -204,6 +225,9 @@ public class LegacyZhiwenUserController extends BaseController {
         if (rows > 0) {
             invalidateUserCaches(user.getUserId());
             syncTeacherProfile(user, body);
+            if (generatedPwd != null) {
+                return AjaxResult.success("用户已创建，初始密码请妥善告知用户（仅本次返回）", Map.of("tempPassword", generatedPwd));
+            }
         }
         return toAjax(rows);
     }
@@ -291,9 +315,11 @@ public class LegacyZhiwenUserController extends BaseController {
         if (user == null) {
             return error("用户不存在");
         }
-        int rows = userService.resetUserPwd(user.getUserName(), SecurityUtils.encryptPassword("123456"));
+        String resetPwd = resolveInitPasswordOrGenerate();
+        int rows = userService.resetUserPwd(user.getUserName(), SecurityUtils.encryptPassword(resetPwd));
         if (rows > 0) {
             tokenService.revokeAllUserTokens(userId);
+            return AjaxResult.success("密码已重置（临时密码仅本次返回）", Map.of("tempPassword", resetPwd));
         }
         return toAjax(rows);
     }

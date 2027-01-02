@@ -71,7 +71,7 @@
 
     <!--  底部  -->
     <div class="el-login-footer">
-      <span>Copyright © 2024 智问学伴在线教育平台 · 基础管理端</span>
+      <span>Copyright © {{ new Date().getFullYear() }} 智问学伴在线教育平台 · 基础管理端</span>
     </div>
   </div>
 </template>
@@ -79,7 +79,6 @@
 <script setup>
 import { getCodeImg } from "@/api/login";
 import Cookies from "js-cookie";
-import { encrypt, decrypt } from "@/utils/jsencrypt";
 import useUserStore from '@/store/modules/user'
 
 const userStore = useUserStore()
@@ -88,8 +87,8 @@ const router = useRouter();
 const { proxy } = getCurrentInstance();
 
 const loginForm = ref({
-  username: "admin",
-  password: "admin123",
+  username: "",
+  password: "",
   rememberMe: false,
   code: "",
   uuid: ""
@@ -117,13 +116,12 @@ function handleLogin() {
   proxy.$refs.loginRef.validate(valid => {
     if (valid) {
       loading.value = true;
-      // 勾选了需要记住密码设置在 cookie 中设置记住用户名和密码
+      // 记住我仅保存用户名（严禁在前端 Cookie 持久化密码或内置私钥）
       if (loginForm.value.rememberMe) {
         Cookies.set("username", loginForm.value.username, { expires: 30 });
-        Cookies.set("password", encrypt(loginForm.value.password), { expires: 30 });
+        Cookies.remove("password");
         Cookies.set("rememberMe", loginForm.value.rememberMe, { expires: 30 });
       } else {
-        // 否则移除
         Cookies.remove("username");
         Cookies.remove("password");
         Cookies.remove("rememberMe");
@@ -161,11 +159,11 @@ function getCode() {
 
 function getCookie() {
   const username = Cookies.get("username");
-  const password = Cookies.get("password");
   const rememberMe = Cookies.get("rememberMe");
+  Cookies.remove("password");
   loginForm.value = {
-    username: username === undefined ? loginForm.value.username : username,
-    password: password === undefined ? loginForm.value.password : decrypt(password),
+    username: username === undefined ? "" : username,
+    password: "",
     rememberMe: rememberMe === undefined ? false : Boolean(rememberMe)
   };
 }

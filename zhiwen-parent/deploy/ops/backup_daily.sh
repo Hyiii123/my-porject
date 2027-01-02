@@ -15,7 +15,7 @@ MYSQL_CTR="${MYSQL_CTR:-zhiwen-mysql}"
 if [[ -z "${ZW_MYSQL_ROOT_PASSWORD:-}" && -f "${ENV_FILE}" ]]; then
   ZW_MYSQL_ROOT_PASSWORD="$(grep -E '^ZW_MYSQL_ROOT_PASSWORD=' "${ENV_FILE}" | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '\r' || true)"
 fi
-MYSQL_ROOT_PWD="${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+MYSQL_ROOT_PWD="${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
 
 QDRANT_URL="${QDRANT_URL:-http://127.0.0.1:16333}"
 DATE_TAG="$(date +%Y%m%d_%H%M%S)"

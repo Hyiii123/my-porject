@@ -46,6 +46,15 @@ import static com.zhiwen.trade.service.support.TradeUtils.*;
 @Primary
 public class TradeOrderServiceImpl implements ITradeOrderService {
 
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.demo-mode:${ZW_TRADE_DEMO_ENABLED:false}}")
+    private boolean tradeDemoMode;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.order-expire-minutes:15}")
+    private int orderExpireMinutes;
+
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.trade.seckill-initial-stock:50}")
+    private int seckillInitialStock;
+
     private static final Logger log = LoggerFactory.getLogger(TradeOrderServiceImpl.class);
 
     /**
@@ -402,8 +411,12 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             directItem.put("courseName", defaultText(snapshot.get("title"), defaultText(snapshot.get("courseName"), "课程 " + directCourseId)));
             directItem.put("teacherName", defaultText(snapshot.get("teacherName"), "讲师团队"));
             directItem.put("cover", defaultText(snapshot.get("cover"), defaultText(snapshot.get("coverUrl"), "")));
-            directItem.put("price", number(snapshot, "price", defaultPriceCents(directCourseId)));
-            directItem.put("originalPrice", number(snapshot, "originalPrice", number(snapshot, "price", defaultPriceCents(directCourseId))));
+            long snapshotPrice = number(snapshot, "price", -1L);
+            if (snapshotPrice < 0) {
+                throw new ServiceException("课程价格信息缺失，暂不可下单");
+            }
+            directItem.put("price", snapshotPrice);
+            directItem.put("originalPrice", number(snapshot, "originalPrice", snapshotPrice));
             cartItems = List.of(directItem);
         }
         result.put("items", cartItems);
@@ -420,6 +433,11 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
 
     @Transactional
     public Map<String, Object> doPlaceOrder(Map<String, ?> body, boolean isInternalSeckill) {
+        return doPlaceOrder(body, isInternalSeckill, null, null);
+    }
+
+    private Map<String, Object> doPlaceOrder(Map<String, ?> body, boolean isInternalSeckill,
+                                             Long verifiedSeckillPriceCents, String verifiedCampaignTitle) {
         // 幂等防重 Token 校验 (防止网络抖动或连击产生重复订单)
         Object orderTokenObj = body == null ? null : body.get("orderToken");
         if (orderTokenObj != null && StringUtils.hasText(String.valueOf(orderTokenObj))) {
@@ -478,13 +496,17 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
                     || (snapshot.containsKey("price") && number(snapshot, "price", -1) == 0);
             long cents;
             String courseName;
-            if (isInternalSeckill) {
-                cents = 990; // 9.90 元限时秒杀特惠
-                courseName = "⚡限时秒杀·智问精品课 #" + courseId;
+            String defaultTitle = defaultText(snapshot.get("title"), defaultText(snapshot.get("courseName"), "课程 " + courseId));
+            if (isInternalSeckill && verifiedSeckillPriceCents != null && verifiedSeckillPriceCents >= 0) {
+                cents = verifiedSeckillPriceCents;
+                courseName = StringUtils.hasText(verifiedCampaignTitle) ? verifiedCampaignTitle : defaultTitle;
             } else {
-                cents = isCourseFree ? 0 : number(snapshot, "price", defaultPriceCents(courseId));
-                courseName = isCourseFree ? defaultText(snapshot.get("title"), defaultText(snapshot.get("courseName"), "免费课程 " + courseId))
-                        : defaultText(snapshot.get("title"), defaultText(snapshot.get("courseName"), "课程 " + courseId));
+                long snapshotCents = number(snapshot, "price", -1L);
+                if (!isCourseFree && snapshotCents < 0) {
+                    throw new ServiceException("课程价格信息缺失，无法创建订单");
+                }
+                cents = isCourseFree ? 0 : snapshotCents;
+                courseName = defaultTitle;
             }
 
             if (hasPurchasedCourse(currentUserId(), courseId)) {
@@ -577,7 +599,8 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             order.setOrderStatus(0);
             order.setPaymentStatus(0);
         }
-        order.setExpireTime(now.plusMinutes(15));
+        int expireMins = orderExpireMinutes > 0 ? orderExpireMinutes : 15;
+        order.setExpireTime(now.plusMinutes(expireMins));
         order.setCreateTime(now);
         order.setUpdateTime(now);
         order.setDelFlag(0);
@@ -668,8 +691,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             return;
         }
         try {
-            boolean isProd = environment != null && environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod", "production"));
-            boolean quickTimeout = !isProd && body != null && bool(body.get("quickTimeout"));
+            boolean quickTimeout = tradeDemoMode && body != null && bool(body.get("quickTimeout"));
             // 关单延时级别：默认15对应自定义15分钟；单元与联调测试传入 quickTimeout=true 时使用级别2 (5秒)
             int cancelDelayLevel = quickTimeout ? 2 : 15;
             // 催付延时级别：默认14对应自定义10分钟（提前5分钟催付）；测试模式传入 quickTimeout=true 时使用级别1 (1秒)
@@ -743,15 +765,25 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
     public Map<String, Object> seckillCourse(Long courseId) {
         require(courseId != null, "秒杀课程编号不能为空");
         Long userId = requireCurrentUserId();
-        // 严禁任意付费课程 ¥9.90 秒杀：必须存在有效且进行中的营销活动白名单
+        // 严禁任意付费课程硬编码 ¥9.90 秒杀：必须存在有效活动并读取活动表真实价格
+        Long seckillPriceCents;
+        String campaignTitle;
         if (jdbcTemplate != null) {
-            Integer activeCampaign = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM tr_group_buy_campaign WHERE course_id = ? AND status = 1 "
-                            + "AND (start_at IS NULL OR start_at <= NOW()) AND (end_at IS NULL OR end_at >= NOW())",
-                    Integer.class, courseId);
-            if (activeCampaign == null || activeCampaign == 0) {
+            List<Map<String, Object>> campaigns = jdbcTemplate.queryForList(
+                    "SELECT title, course_name, group_price_amount FROM tr_group_buy_campaign WHERE course_id = ? AND status = 1 "
+                            + "AND (start_at IS NULL OR start_at <= NOW()) AND (end_at IS NULL OR end_at >= NOW()) ORDER BY id DESC LIMIT 1",
+                    courseId);
+            if (campaigns.isEmpty()) {
                 throw new ServiceException("该课程当前未参与限时秒杀活动");
             }
+            Map<String, Object> camp = campaigns.get(0);
+            Object rawPrice = camp.get("group_price_amount");
+            BigDecimal campPrice = rawPrice instanceof BigDecimal b ? b : (rawPrice != null ? new BigDecimal(String.valueOf(rawPrice)) : null);
+            if (campPrice == null || campPrice.compareTo(BigDecimal.ZERO) < 0) {
+                throw new ServiceException("秒杀活动价格配置无效");
+            }
+            seckillPriceCents = campPrice.movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValue();
+            campaignTitle = defaultText(camp.get("course_name"), defaultText(camp.get("title"), null));
         } else {
             throw new ServiceException("秒杀活动服务未就绪");
         }
@@ -775,7 +807,8 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         }
 
         if (redisService.getCacheObject(stockKey) == null) {
-            redisService.setCacheObjectIfAbsent(stockKey, 50, 24L, TimeUnit.HOURS);
+            int initStock = seckillInitialStock > 0 ? seckillInitialStock : 50;
+            redisService.setCacheObjectIfAbsent(stockKey, initStock, 24L, TimeUnit.HOURS);
         }
         long remaining = redisService.decrement(stockKey);
         if (remaining < 0) {
@@ -787,11 +820,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         try {
             Map<String, Object> direct = new LinkedHashMap<>();
             direct.put("courseId", courseId);
-            direct.put("courseName", "⚡限时秒杀·智问精品课 #" + courseId);
-            direct.put("price", 990);
-            direct.put("originalPrice", defaultPriceCents(courseId));
-
-            return doPlaceOrder(Map.of("items", List.of(direct)), true);
+            return doPlaceOrder(Map.of("items", List.of(direct)), true, seckillPriceCents, campaignTitle);
         } catch (Exception e) {
             redisService.decrement(stockKey, -1);
             redisService.sRemove(userKey, String.valueOf(userId));
@@ -1070,9 +1099,7 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
             row.put("courseId", detail.getCourseId());
             row.put("name", detail.getCourseName());
             row.put("courseName", detail.getCourseName());
-            String coverUrl = (detail.getCourseId() != null && detail.getCourseId() > 0)
-                    ? "/courses/course_" + detail.getCourseId() + ".png"
-                    : detail.getCourseCoverUrl();
+            String coverUrl = StringUtils.hasText(detail.getCourseCoverUrl()) ? detail.getCourseCoverUrl() : "";
             row.put("cover", coverUrl);
             row.put("coverUrl", coverUrl);
             row.put("courseCoverUrl", coverUrl);
@@ -1152,7 +1179,9 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
         row.put("courseCoverUrl", detail.get("courseCoverUrl"));
         row.put("price", detail.get("price") != null ? detail.get("price") : order.get("totalAmount"));
         row.put("realPayAmount", detail.get("realPayAmount") != null ? detail.get("realPayAmount") : order.get("realAmount"));
-        row.put("payType", 1);
+        String payChannel = defaultText(order.get("paymentChannel"), "");
+        int payType = "wechat".equalsIgnoreCase(payChannel) ? 1 : ("alipay".equalsIgnoreCase(payChannel) ? 2 : 0);
+        row.put("payType", payType);
         row.put("status", order.get("status"));
         row.put("statusName", order.get("statusName"));
         row.put("createTime", order.get("createTime"));
@@ -1177,42 +1206,11 @@ public class TradeOrderServiceImpl implements ITradeOrderService {
     }
 
     private int toOldOrderStatus(Integer db) {
-        return db == null ? 1 : switch (db) {
-            case 0 -> 1;
-            case 1 -> 4;
-            case 2 -> 2;
-            case 3 -> 6;
-            case 4 -> 3;
-            default -> 3;
-        };
+        return com.zhiwen.trade.domain.enums.TradeOrderStatus.toLegacyCode(db);
     }
 
     private String oldStatusName(int value) {
-        return switch (value) {
-            case 1 -> "待支付";
-            case 2 -> "退款中";
-            case 3 -> "已关闭";
-            case 4 -> "已完成";
-            case 5 -> "已报名";
-            case 6 -> "已退款";
-            default -> "未知";
-        };
-    }
-
-    private long defaultPriceCents(Long courseId) {
-        return switch (String.valueOf(courseId)) {
-            case "1" -> 19900;
-            case "2" -> 24900;
-            case "3" -> 14900;
-            case "4" -> 29900;
-            case "5" -> 22900;
-            case "6" -> 18900;
-            case "7" -> 26900;
-            case "8" -> 16900;
-            case "9" -> 15900;
-            case "10" -> 34900;
-            default -> 19900;
-        };
+        return com.zhiwen.trade.domain.enums.TradeOrderStatus.legacyLabel(value);
     }
 
     @SuppressWarnings("unchecked")

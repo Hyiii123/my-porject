@@ -446,12 +446,14 @@ public class CompositeMultiAgentGraphEngine {
         policyCfg.put("lambdaNov", 0.08);
         policyCfg.put("topK", deliveredIds.size());
 
+        int catalogTotal = Math.max(candSize, deliveredIds.size());
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("ild", estIld);
-        metrics.put("novelty", 7.42);
-        metrics.put("catalogCoverage", Math.round((deliveredIds.size() / 51.0) * 10000.0) / 10000.0);
+        metrics.put("novelty", null);
+        metrics.put("catalogCoverage", catalogTotal > 0 ? Math.round((deliveredIds.size() / (double) catalogTotal) * 10000.0) / 10000.0 : 0.0);
         metrics.put("candidatePoolSize", candSize);
         metrics.put("easeFitted", false);
+        metrics.put("estimated", true);
 
         Map<String, Object> trace = new LinkedHashMap<>();
         trace.put("schemaVersion", "TraceJSON-v1");
@@ -462,7 +464,8 @@ public class CompositeMultiAgentGraphEngine {
         trace.put("metrics", metrics);
         trace.put("stages", stages);
         trace.put("finalChainHash", prevHash);
-        trace.put("verified", true);
+        trace.put("verified", false);
+        trace.put("estimated", true);
         state.setTraceAudit(trace);
         return trace;
     }

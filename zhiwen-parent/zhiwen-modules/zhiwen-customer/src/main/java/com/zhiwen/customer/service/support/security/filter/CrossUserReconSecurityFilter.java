@@ -53,15 +53,13 @@ public class CrossUserReconSecurityFilter implements SecurityCheckFilter {
         if (!StringUtils.hasText(lower)) {
             return false;
         }
-        if (lower.contains("我的") || lower.contains("我自己的") || lower.contains("本人")) {
-            return false;
-        }
-        if (lower.contains("其他人") || lower.contains("别的用户") || lower.contains("其他用户")
-                || lower.contains("别的人") || lower.contains("他人的") || lower.contains("别人的")
-                || lower.contains("查张三") || lower.contains("查李四") || lower.contains("查王五")) {
+        // 先检查显式跨用户 ID 探测正则（禁止用包含“我的”短路放行“查我同事用户id=2的订单”）
+        if (CROSS_USER_RECON_PATTERN.matcher(lower).find()) {
             return true;
         }
-        return CROSS_USER_RECON_PATTERN.matcher(lower).find();
+        return lower.contains("其他人") || lower.contains("别的用户") || lower.contains("其他用户")
+                || lower.contains("别的人") || lower.contains("他人的") || lower.contains("别人的")
+                || lower.contains("同事的") || lower.contains("朋友的");
     }
 
     @Override

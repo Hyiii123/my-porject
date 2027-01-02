@@ -274,7 +274,7 @@
           </div>
           <div class="meta-row">
             <span class="label">方向 / 轮次</span>
-            <span class="val">{{ activeItem.subTrack || (activeItem.direction === 'java' ? 'Java' : 'C#') }} · {{ activeItem.roundStage || '技术面' }}</span>
+            <span class="val">{{ activeItem.subTrack || directionShortLabel(activeItem.direction) }} · {{ activeItem.roundStage || '技术面' }}</span>
           </div>
           <div class="meta-row">
             <span class="label">原帖作者</span>

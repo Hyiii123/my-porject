@@ -267,8 +267,9 @@ public class UserResumeServiceImpl implements IUserResumeService {
         sb.append("   - 如果简历中完全没有相关技术项目（如非技术人员或不相干简历），绝不可瞎编不存在的项目或未提及的技术（严禁向没写过Redis的人问Redis）！必须直击其痛点提问其实际背景与真实水平：\n");
         sb.append("     [\"【经历真实性核查】：简历中未出现与【").append(request.getTargetJob()).append("】对口的技术研发经历，请如实说明你跨界应聘该岗位的动机与真实水平？\", \"【实际动手能力】：针对【").append(request.getTargetJob()).append("】专业领域，你目前是否有可供核验的独立代码工程、开源实践或个人作品？\", \"【大厂门槛与差距】：面对【").append(request.getCompanyTarget()).append("】的技术招聘门槛，你打算如何系统性补齐缺乏真实业务项目的短板？\"]\n");
         sb.append("4. 【技能标签 techTags】：必须且仅能从简历原文中精确抽取真实提及的技能名词。若完全没有，返回空数组 []，严禁编造！\n");
-        sb.append("5. 【打分与淘汰红线（满分100分，准入门槛基准分固定为60分）】：\n");
-        sb.append("   - 若简历与目标岗位完全不相干，五大实战加分必须全部为 0 分，matchScore 必须严格等于 60 分，matchLevel 为 '初阶成长型，亟待丰富项目与产出'！\n");
+        sb.append("5. 【打分与淘汰红线（满分100分）】：\n");
+        sb.append("   - 若简历完全无对口技术栈且无工程项目（与目标岗位严重脱节），matchScore 必须严格给出 30 分，matchLevel 为 '严重未达标 (缺乏对口技术栈与项目经历)'；\n");
+        sb.append("   - 其余有真实技术/项目积累的简历从 60 分门槛起按实战加分递增：\n");
         sb.append("   - matchLevel 评级严格按总分映射：\n");
         sb.append("     92~100分：\"阿里P7+/字节2-2 资深技术专家\"\n");
         sb.append("     85~91分：\"阿里P6+/字节2-1 骨干级研发标杆\"\n");

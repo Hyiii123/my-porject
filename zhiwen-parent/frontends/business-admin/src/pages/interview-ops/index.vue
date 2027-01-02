@@ -2,8 +2,8 @@
   <div class="ops-page">
     <div class="ops-head">
       <div>
-        <h2>面试题库 · 2026 面经 · 模拟面试运营台</h2>
-        <p>治理 9,920 道技术题库、802 份真实面经、OJ 编程题库与学员薄弱考点教研待办</p>
+        <h2>面试题库 · 真实面经 · 模拟面试运营台</h2>
+        <p>实时治理 {{ overview.techQuestionCount || 0 }} 道技术题库、{{ overview.experienceCount || 0 }} 份真实面经、OJ 编程题库与学员薄弱考点教研待办</p>
       </div>
       <div class="ops-actions">
         <el-button @click="handleCleanEmoticons" :loading="cleaning">一键清洗表情符号</el-button>

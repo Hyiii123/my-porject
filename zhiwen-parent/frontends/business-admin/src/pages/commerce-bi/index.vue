@@ -85,8 +85,9 @@
 
     <el-dialog append-to-body v-model="settleDialog" title="生成讲师分润账单" width="440px">
       <el-form label-width="96px">
-        <el-form-item label="讲师姓名"><el-input v-model="settleForm.teacherName" /></el-form-item>
-        <el-form-item label="账期月份"><el-input v-model="settleForm.periodMonth" placeholder="2026-12" /></el-form-item>
+        <el-form-item label="讲师ID"><el-input-number v-model="settleForm.teacherId" :min="1" :precision="0" style="width: 100%" /></el-form-item>
+        <el-form-item label="讲师姓名"><el-input v-model="settleForm.teacherName" placeholder="请输入讲师姓名" /></el-form-item>
+        <el-form-item label="账期月份"><el-input v-model="settleForm.periodMonth" :placeholder="currentMonth" /></el-form-item>
         <el-form-item label="总营收(元)"><el-input-number v-model="settleForm.grossAmount" :min="0" :precision="2" /></el-form-item>
         <el-form-item label="分成比例(%)"><el-input-number v-model="settleForm.commissionRate" :min="1" :max="95" /></el-form-item>
       </el-form>
@@ -118,7 +119,8 @@ const invoices = ref([])
 const settlements = ref([])
 const campaigns = ref([])
 const settleDialog = ref(false)
-const settleForm = ref({ teacherId: 1, teacherName: '', periodMonth: '2026-12', grossAmount: 1000, commissionRate: 70 })
+const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`
+const settleForm = ref({ teacherId: null, teacherName: '', periodMonth: currentMonth, grossAmount: 0, commissionRate: 70 })
 const campDialog = ref(false)
 const campForm = ref({ title: '', courseName: '', originalAmount: 299, groupPriceAmount: 199, groupSize: 2 })
 
@@ -132,7 +134,16 @@ const load = async () => {
   if (c?.code === 200) campaigns.value = c.data || []
 }
 const handleInv = async (id, status) => { await handleAdminInvoice(id, { status }); ElMessage.success('操作成功'); await load() }
-const submitSettle = async () => { await createSettlement(settleForm.value); ElMessage.success('已生成'); settleDialog.value = false; await load() }
+const submitSettle = async () => {
+  if (!settleForm.value.teacherId || Number(settleForm.value.teacherId) <= 0) {
+    ElMessage.warning('请填写有效的讲师ID')
+    return
+  }
+  await createSettlement(settleForm.value)
+  ElMessage.success('已生成')
+  settleDialog.value = false
+  await load()
+}
 const doSettle = async (id) => { await settleBill(id); ElMessage.success('已打款结算'); await load() }
 const submitCamp = async () => { await createCampaign(campForm.value); ElMessage.success('已发布'); campDialog.value = false; await load() }
 const exportOrders = () => downloadAuthCsv('/ts/trade-growth/admin/export/orders', 'orders-bi.csv', 'token')

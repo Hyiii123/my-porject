@@ -137,11 +137,18 @@ public class CustomerAiHelper {
         return s.trim();
     }
 
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.db.trade:zhiwen_trade}")
+    private String tradeSchema;
+
+    private static String safeSchema(String s, String fallback) {
+        return (s != null && s.matches("[A-Za-z0-9_]+")) ? s : fallback;
+    }
+
     /**
-     * 检查并扣减用户今日 AI 配额（原子 INSERT IGNORE + 条件 UPDATE，彻底消除并发超扣与异常 fail-open）；管理员 (userId=1) 豁免限制。
+     * 检查并扣减用户今日 AI 配额（原子 INSERT IGNORE + 条件 UPDATE，彻底消除并发超扣与异常 fail-open）；管理员角色豁免限制。
      */
     public void checkAndConsumeQuota(Long userId, String quotaKey) {
-        if (userId == null || userId == 1L || jdbcTemplate == null) {
+        if (userId == null || com.zhiwen.common.security.utils.SecurityUtils.isAdmin(userId) || jdbcTemplate == null) {
             return;
         }
         List<Map<String, Object>> cfgRows = jdbcTemplate.queryForList(
@@ -209,8 +216,9 @@ public class CustomerAiHelper {
             return false;
         }
         try {
+            String tradeDb = safeSchema(tradeSchema, "zhiwen_trade");
             Integer vipCnt = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM zhiwen_trade.tr_user_membership WHERE user_id = ? AND status = 1 AND plan_code <> 'free' AND expire_at > NOW()",
+                    "SELECT COUNT(*) FROM " + tradeDb + ".tr_user_membership WHERE user_id = ? AND status = 1 AND plan_code <> 'free' AND expire_at > NOW()",
                     Integer.class, userId);
             return vipCnt != null && vipCnt > 0;
         } catch (Exception ignored) {

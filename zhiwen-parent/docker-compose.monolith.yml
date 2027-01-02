@@ -23,7 +23,7 @@ services:
     container_name: zhiwen-mono-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      MYSQL_ROOT_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       MYSQL_DATABASE: zhiwen_system
       TZ: Asia/Shanghai
     ports:
@@ -106,7 +106,7 @@ services:
       ZW_MYSQL_HOST: mysql
       ZW_MYSQL_PORT: 3306
       ZW_MYSQL_USERNAME: root
-      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:-ZwLocalRoot@2026}"
+      ZW_MYSQL_PASSWORD: "${ZW_MYSQL_ROOT_PASSWORD:?ZW_MYSQL_ROOT_PASSWORD must be set in .env}"
       ZW_REDIS_HOST: redis
       ZW_REDIS_PORT: 6379
       ZW_REDIS_PASSWORD: "${ZW_REDIS_PASSWORD:?ZW_REDIS_PASSWORD must be set}"

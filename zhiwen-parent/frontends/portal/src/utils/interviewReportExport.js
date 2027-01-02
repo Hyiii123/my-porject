@@ -87,7 +87,7 @@ export function resolveReportAxes(targetJob = '') {
 
 export function parseRadarScores(report) {
   if (!report || !report.radarData) {
-    return { core: 75, architecture: 75, storage: 75, distributed: 75, coding: 75, communication: 75 }
+    return { core: 0, architecture: 0, storage: 0, distributed: 0, coding: 0, communication: 0 }
   }
   let raw = {}
   try {

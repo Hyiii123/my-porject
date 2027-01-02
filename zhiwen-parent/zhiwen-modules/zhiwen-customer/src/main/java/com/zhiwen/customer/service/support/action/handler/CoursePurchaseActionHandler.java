@@ -87,7 +87,7 @@ public class CoursePurchaseActionHandler extends AbstractActionCardHandler {
             }
             Map<String, Object> course = (Map<String, Object>) rawCourse;
             String title = course.get("title") != null ? course.get("title").toString() : String.valueOf(course.get("courseName"));
-            String cover = course.get("cover") != null ? course.get("cover").toString() : "/src/assets/images/courses/default-cover.svg";
+            String cover = course.get("cover") != null ? course.get("cover").toString() : "";
             Number priceNum = course.get("price") instanceof Number n ? n : 0;
             Number originalPriceNum = course.get("originalPrice") instanceof Number n ? n : priceNum;
             String teacherName = course.get("teacherName") != null ? course.get("teacherName").toString() : "资深讲师团队";

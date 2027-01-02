@@ -12,7 +12,7 @@
         :on-success="handleSuccess"
         :before-upload="beforeUpload"
         class="editor-slide-upload"
-        action="https://httpbin.org/post"
+        action="/ms/files"
         list-type="picture-card"
       >
         <el-button size="small" type="primary">

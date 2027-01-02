@@ -42,7 +42,7 @@ public class SpringAiConfiguration {
                                @org.springframework.beans.factory.annotation.Autowired(required = false) com.zhiwen.common.redis.service.RedisService redisService) {
         String baseUrl = properties.getBaseUrl();
         if (!StringUtils.hasText(baseUrl)) {
-            baseUrl = "https://ai-pixel.online";
+            baseUrl = "https://api.ai-pixel.online";
         } else {
             baseUrl = baseUrl.trim();
             if (baseUrl.endsWith("/v1")) {
@@ -92,7 +92,7 @@ public class SpringAiConfiguration {
     public ChatModel openAiChatModel(OpenAiApi openAiApi, AiRecommendProperties properties) {
         String model = properties.getModel();
         if (!StringUtils.hasText(model)) {
-            model = "gpt-5.6-luna";
+            model = "gpt-6.2-sol";
         }
 
         OpenAiChatOptions options = OpenAiChatOptions.builder()

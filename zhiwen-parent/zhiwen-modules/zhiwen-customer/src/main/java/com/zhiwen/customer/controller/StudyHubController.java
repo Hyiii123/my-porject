@@ -45,10 +45,13 @@ public class StudyHubController extends BaseController {
 
     private final JdbcTemplate jdbcTemplate;
     private final CustomerAiHelper aiHelper;
+    private final com.zhiwen.customer.service.support.EbbinghausRetentionService retentionService;
 
-    public StudyHubController(JdbcTemplate jdbcTemplate, CustomerAiHelper aiHelper) {
+    public StudyHubController(JdbcTemplate jdbcTemplate, CustomerAiHelper aiHelper,
+                              com.zhiwen.customer.service.support.EbbinghausRetentionService retentionService) {
         this.jdbcTemplate = jdbcTemplate;
         this.aiHelper = aiHelper;
+        this.retentionService = retentionService;
     }
 
     private Long uid() {
@@ -71,16 +74,8 @@ public class StudyHubController extends BaseController {
         try { return LocalDateTime.parse(String.valueOf(val).replace(' ', 'T')); } catch (Exception e) { return null; }
     }
 
-    private static double computeRetention(String status, int markCount, LocalDateTime lastMarked) {
-        if (lastMarked == null) return 0;
-        double baseS = switch (status == null ? "unfamiliar" : status) {
-            case "mastered" -> 12.0;
-            case "familiar" -> 5.0;
-            default -> 1.5;
-        };
-        double stability = baseS * (1.0 + 0.35 * Math.min(markCount, 12));
-        double days = Math.max(0.0, Duration.between(lastMarked, LocalDateTime.now()).toMinutes() / 1440.0);
-        return Math.round(1000.0 * Math.exp(-days / stability)) / 10.0;
+    private double computeRetention(String status, int markCount, LocalDateTime lastMarked) {
+        return retentionService.computeRetentionPct(status, markCount, lastMarked, LocalDateTime.now());
     }
 
     /** 今日待复习清单（跌破 60% 或到期未复习） */
@@ -100,7 +95,7 @@ public class StudyHubController extends BaseController {
             LocalDateTime nr = toLdt(r.get("next_review_at"));
             double retention = computeRetention(status, cnt, lm);
             boolean overdue = nr == null || !nr.isAfter(now);
-            if (retention < 60.0 || overdue || "unfamiliar".equals(status)) {
+            if (retention < retentionService.getDueThresholdPct() || overdue || "unfamiliar".equals(status)) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("id", r.get("id"));
                 item.put("targetType", r.get("target_type"));
@@ -267,13 +262,9 @@ public class StudyHubController extends BaseController {
             throw new ServiceException("错题记录不存在");
         }
         Map<String, Object> item = rows.get(0);
-        int nextDays = switch (status) {
-            case "mastered" -> Math.min(30, 4 + ((Number) item.get("review_count")).intValue() * 3);
-            case "familiar" -> 2;
-            default -> 1;
-        };
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime nextReview = "unfamiliar".equals(status) ? now.plusHours(12) : now.plusDays(nextDays);
+        int nextCount = (item.get("review_count") != null ? ((Number) item.get("review_count")).intValue() : 0) + 1;
+        LocalDateTime nextReview = retentionService.computeNextReviewTime(now, status, nextCount);
         String userNote = body != null && body.get("userNote") != null ? String.valueOf(body.get("userNote")) : null;
         if (userNote != null) {
             jdbcTemplate.update(

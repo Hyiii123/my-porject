@@ -35,10 +35,16 @@ public class QQMailService {
     @Value("${qq.mail.sender:${QQ_MAIL_SENDER:}}")
     private String sender;
 
+    @Value("${qq.mail.sender-name:智问学伴教育平台}")
+    private String senderName;
+
+    @Value("${qq.mail.timeout-ms:8000}")
+    private int timeoutMs;
+
     /**
-     * 发送 QQ 邮箱注册验证码。
+     * 发送邮箱验证码邮件（移除个人账号前缀特例重试补丁，全部参数由配置驱动）。
      *
-     * @param toEmail 收件人 QQ 邮箱地址
+     * @param toEmail 收件人邮箱地址
      * @param code    6 位验证码
      * @return 是否通过真实 SMTP 成功送达
      */
@@ -46,9 +52,11 @@ public class QQMailService {
         String mailUser = (username != null && !username.isBlank()) ? username.trim() : "";
         String mailPass = (password != null && !password.isBlank()) ? password.trim() : "";
         String mailSender = (sender != null && !sender.isBlank()) ? sender.trim() : mailUser;
+        String displayName = (senderName != null && !senderName.isBlank()) ? senderName.trim() : "智问学伴教育平台";
+        String timeoutStr = String.valueOf(Math.max(1000, timeoutMs));
 
         if (mailUser.isEmpty() || mailPass.isEmpty()) {
-            log.warn("【QQ邮箱SMTP】未配置发件人或授权码（qq.mail.username / qq.mail.password），跳过真实发送。收件人: {}", toEmail);
+            log.warn("【邮箱SMTP】未配置发件人或授权码（qq.mail.username / qq.mail.password），跳过真实发送。收件人: {}", toEmail);
             return false;
         }
 
@@ -68,61 +76,24 @@ public class QQMailService {
             props.put("mail.smtp.socketFactory.port", String.valueOf(mailSenderImpl.getPort()));
             props.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
             props.put("mail.smtp.socketFactory.fallback", "false");
-            props.put("mail.smtp.timeout", "8000");
-            props.put("mail.smtp.connectiontimeout", "8000");
-            props.put("mail.smtp.writetimeout", "8000");
+            props.put("mail.smtp.timeout", timeoutStr);
+            props.put("mail.smtp.connectiontimeout", timeoutStr);
+            props.put("mail.smtp.writetimeout", timeoutStr);
 
             MimeMessage message = mailSenderImpl.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(mailSender, "智问学伴教育平台");
+            helper.setFrom(mailSender, displayName);
             helper.setTo(toEmail.trim());
-            helper.setSubject("【智问学伴】安全身份验证码");
+            helper.setSubject("【" + displayName + "】安全身份验证码");
 
             String htmlContent = buildEmailTemplate(code);
             helper.setText(htmlContent, true);
 
             mailSenderImpl.send(message);
-            log.info("【QQ邮箱SMTP】验证码邮件已成功投递至: {}", toEmail);
+            log.info("【邮箱SMTP】验证码邮件已成功投递至: {}", toEmail);
             return true;
         } catch (Exception ex) {
-            log.error("【QQ邮箱SMTP】发送邮件至 {} 失败（username: {}）: {}", toEmail, mailUser, ex.getMessage());
-            // 若包含前缀别名且认证失败，自动尝试去除前缀纯数字账号重试
-            if (mailUser.matches("^a\\d+@qq\\.com$")) {
-                String numericUser = mailUser.substring(1);
-                try {
-                    log.info("【QQ邮箱SMTP】尝试使用纯数字账号重试认证: {}", numericUser);
-                    JavaMailSenderImpl retrySender = new JavaMailSenderImpl();
-                    retrySender.setHost(host != null && !host.isBlank() ? host.trim() : "smtp.qq.com");
-                    retrySender.setPort(port > 0 ? port : 465);
-                    retrySender.setUsername(numericUser);
-                    retrySender.setPassword(mailPass);
-                    retrySender.setDefaultEncoding("UTF-8");
-
-                    Properties props = retrySender.getJavaMailProperties();
-                    props.put("mail.transport.protocol", "smtp");
-                    props.put("mail.smtp.auth", "true");
-                    props.put("mail.smtp.ssl.enable", "true");
-                    props.put("mail.smtp.ssl.required", "true");
-                    props.put("mail.smtp.socketFactory.port", String.valueOf(retrySender.getPort()));
-                    props.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
-                    props.put("mail.smtp.socketFactory.fallback", "false");
-                    props.put("mail.smtp.timeout", "8000");
-                    props.put("mail.smtp.connectiontimeout", "8000");
-
-                    MimeMessage retryMsg = retrySender.createMimeMessage();
-                    MimeMessageHelper helper = new MimeMessageHelper(retryMsg, true, "UTF-8");
-                    helper.setFrom(mailSender, "智问学伴教育平台");
-                    helper.setTo(toEmail.trim());
-                    helper.setSubject("【智问学伴】安全身份验证码");
-                    helper.setText(buildEmailTemplate(code), true);
-
-                    retrySender.send(retryMsg);
-                    log.info("【QQ邮箱SMTP】重试发送成功，验证码邮件已送达: {}", toEmail);
-                    return true;
-                } catch (Exception retryEx) {
-                    log.error("【QQ邮箱SMTP】重试发送失败: {}", retryEx.getMessage());
-                }
-            }
+            log.error("【邮箱SMTP】发送邮件至 {} 失败（username: {}）: {}", toEmail, mailUser, ex.getMessage());
             return false;
         }
     }

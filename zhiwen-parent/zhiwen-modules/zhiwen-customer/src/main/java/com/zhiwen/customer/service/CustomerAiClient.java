@@ -98,7 +98,7 @@ public class CustomerAiClient {
         messages.add(Map.of("role", "user", "content", userMessage != null ? userMessage : ""));
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
-        requestBody.put("model", config.getModel() != null ? config.getModel() : "gpt-5.6-luna");
+        requestBody.put("model", config.getModel() != null ? config.getModel() : "gpt-6.2-sol");
         String endpoint = config.getEndpointPath() == null ? "" : config.getEndpointPath().toLowerCase();
         if (endpoint.contains("chat/completions")) {
             requestBody.put("messages", messages);

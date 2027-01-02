@@ -35,20 +35,23 @@ public class ResourcesConfig implements WebMvcConfigurer
                 .addResourceLocations("file:" + localFilePath + File.separator);
     }
 
+    @Value("${zhiwen.security.cors.allowed-origins:https://zhiwenedu.online,https://www.zhiwenedu.online,https://study.zhiwenedu.online,https://admin.zhiwenedu.online,http://localhost:18081,http://localhost:18082}")
+    private String allowedOriginsConfig;
+
     /**
-     * 开启受控跨域（禁止 wildcard "*" 放大防盗链风险）
+     * 开启受控跨域（通过配置外部化，严禁在源码硬编码公网 IP 或通配符 "*"）
      */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping(localFilePrefix + "/**")
-                .allowedOrigins(
-                        "https://zhiwenedu.online",
-                        "https://study.zhiwenedu.online",
-                        "https://admin.zhiwenedu.online",
-                        "http://47.121.28.132:18081",
-                        "http://47.121.28.132:18082",
-                        "http://localhost:18081",
-                        "http://localhost:18082")
-                .allowedMethods("GET", "HEAD");
+        String[] origins = java.util.Arrays.stream(
+                (allowedOriginsConfig == null ? "" : allowedOriginsConfig).split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty() && !"*".equals(s))
+                .toArray(String[]::new);
+        if (origins.length > 0) {
+            registry.addMapping(localFilePrefix + "/**")
+                    .allowedOrigins(origins)
+                    .allowedMethods("GET", "HEAD");
+        }
     }
 }

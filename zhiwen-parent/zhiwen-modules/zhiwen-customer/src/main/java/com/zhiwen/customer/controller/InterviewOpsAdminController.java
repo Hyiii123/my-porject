@@ -42,9 +42,16 @@ public class InterviewOpsAdminController extends BaseController {
 
     @GetMapping("/overview")
     public AjaxResult overview() {
-        Integer techQ = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM cs_knowledge WHERE status = 1 AND del_flag = 0 AND category NOT IN ('课程学习','账号与登录','订单支付','优惠活动','在线实训与实验','客服服务','订单售后','技术答疑与导师','就业与认证','发票与财税')",
-                Integer.class);
+        Integer techQ;
+        try {
+            techQ = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM cs_knowledge k INNER JOIN cs_knowledge_category_meta m ON m.category_name = k.category WHERE k.status = 1 AND k.del_flag = 0 AND m.is_tech_bank = 1",
+                    Integer.class);
+        } catch (Exception ex) {
+            techQ = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM cs_knowledge WHERE status = 1 AND del_flag = 0 AND category NOT IN ('课程学习','账号与登录','订单支付','优惠活动','在线实训与实验','客服服务','订单售后','技术答疑与导师','就业与认证','发票与财税')",
+                    Integer.class);
+        }
         Integer faqQ = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cs_knowledge WHERE status = 1 AND del_flag = 0", Integer.class);
         Integer expCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cs_interview_experience", Integer.class);
         Integer sessionCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cs_interview_session", Integer.class);

@@ -34,14 +34,7 @@ public class CustomerSecurityShield {
     public static final String SECRET_KEY = "customer:ai:secret";
     public static final String FAQ_CACHE_PREFIX = "cs:faq:list:";
     private static final String AI_RATE_PREFIX = "cs:rate:ask:";
-    private static final int AI_RATE_LIMIT = 10;
-    private static final long AI_RATE_WINDOW_SECONDS = 60L;
     private static final long CONFIG_ID = 1L;
-
-    private static final Pattern CROSS_USER_RECON_PATTERN = Pattern.compile(
-            "(?:查|看|调取|修改|删除|查查|查下|查询|获取).*(?:用户|学员|账号)\\s*(?:id|编号)?\\s*[:：=]?\\s*\\d+",
-            Pattern.CASE_INSENSITIVE
-    );
 
     private final RedisService redisService;
     private final CustomerAiConfigMapper aiConfigMapper;
@@ -87,25 +80,15 @@ public class CustomerSecurityShield {
         return context;
     }
 
-    public boolean isCrossUserAttempt(String lower) {
-        if (lower.contains("我的") || lower.contains("我自己的") || lower.contains("本人")) {
-            return false;
-        }
-        if (lower.contains("其他人") || lower.contains("别的用户") || lower.contains("其他用户")
-                || lower.contains("别的人") || lower.contains("他人的") || lower.contains("别人的")
-                || lower.contains("查张三") || lower.contains("查李四") || lower.contains("查王五")) {
-            return true;
-        }
-        return CROSS_USER_RECON_PATTERN.matcher(lower).find();
-    }
-
     public void enforceAskRateLimit(Long userId) {
         if (userId == null) {
             return;
         }
+        int limit = Math.max(1, aiProperties.getRateLimitPerMinute());
+        long window = Math.max(10L, aiProperties.getRateWindowSeconds());
         try {
-            long count = redisService.increment(AI_RATE_PREFIX + userId, AI_RATE_WINDOW_SECONDS, TimeUnit.SECONDS);
-            if (count > AI_RATE_LIMIT) {
+            long count = redisService.increment(AI_RATE_PREFIX + userId, window, TimeUnit.SECONDS);
+            if (count > limit) {
                 throw new ServiceException("咨询请求过于频繁，请稍后再试");
             }
         } catch (ServiceException ex) {
@@ -189,15 +172,10 @@ public class CustomerSecurityShield {
 
     public void evictFaqCache() {
         try {
-            List<String> cacheKeys = List.of(
-                    FAQ_CACHE_PREFIX + "5",
-                    FAQ_CACHE_PREFIX + "10",
-                    FAQ_CACHE_PREFIX + "15",
-                    FAQ_CACHE_PREFIX + "20",
-                    FAQ_CACHE_PREFIX + "30",
-                    FAQ_CACHE_PREFIX + "50"
-            );
-            redisService.deleteObject(cacheKeys);
+            java.util.Collection<String> keys = redisService.scanKeys(FAQ_CACHE_PREFIX + "*", 200);
+            if (keys != null && !keys.isEmpty()) {
+                redisService.deleteObject(keys);
+            }
         } catch (RuntimeException ignored) {}
     }
 }

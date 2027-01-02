@@ -32,23 +32,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiresLogin
 public class CareerController extends BaseController {
 
-    private static final List<String> SKILL_DICT = List.of(
-            "Java", "Spring", "SpringBoot", "SpringCloud", "MySQL", "Redis", "RocketMQ", "Kafka",
-            "RabbitMQ", "JVM", "JUC", "多线程", "分布式", "微服务", "Docker", "Kubernetes", "K8s",
-            "Linux", "Nginx", "Go", "Golang", "C#", ".NET", "Unity", "C++", "Python", "PyTorch",
-            "LLM", "RAG", "Agent", "Vue", "React", "TypeScript", "JavaScript", "Node.js", "Webpack",
-            "Vite", "Spark", "Flink", "Hive", "SQL", "测试", "自动化", "压测", "安全", "高并发", "缓存"
-    );
-
     private static final Set<String> VALID_STAGES = Set.of("applied", "written", "first", "second", "hr", "offer", "rejected");
     private static final Set<String> VALID_REJECTED_STAGES = Set.of("resume", "written", "first", "second", "third", "hr", "oc");
 
     private final JdbcTemplate jdbcTemplate;
     private final CustomerAiHelper aiHelper;
+    private final com.zhiwen.customer.service.support.TechTaxonomyService taxonomyService;
 
-    public CareerController(JdbcTemplate jdbcTemplate, CustomerAiHelper aiHelper) {
+    public CareerController(JdbcTemplate jdbcTemplate, CustomerAiHelper aiHelper,
+                            com.zhiwen.customer.service.support.TechTaxonomyService taxonomyService) {
         this.jdbcTemplate = jdbcTemplate;
         this.aiHelper = aiHelper;
+        this.taxonomyService = taxonomyService;
     }
 
     private Long uid() {
@@ -81,19 +76,17 @@ public class CareerController extends BaseController {
             }
         }
 
-        String jdLower = jdText.toLowerCase(Locale.ROOT);
-        String resLower = resumeText.toLowerCase(Locale.ROOT);
+        // 词边界精确技能匹配（修复 Java 误中 JavaScript、Go 误中 MongoDB 问题）
+        Set<String> jdSkills = taxonomyService.extractMatchedSkills(jdText);
+        Set<String> resSkills = taxonomyService.extractMatchedSkills(resumeText);
         Set<String> matched = new LinkedHashSet<>();
         Set<String> missing = new LinkedHashSet<>();
-        for (String skill : SKILL_DICT) {
-            String sl = skill.toLowerCase(Locale.ROOT);
-            if (jdLower.contains(sl)) {
-                if (resLower.contains(sl)) matched.add(skill);
-                else missing.add(skill);
-            }
+        for (String skill : jdSkills) {
+            if (resSkills.contains(skill)) matched.add(skill);
+            else missing.add(skill);
         }
         int totalSkills = matched.size() + missing.size();
-        int score = totalSkills == 0 ? (StringUtils.hasText(resumeText) ? 55 : 0) : (int) Math.round(matched.size() * 100.0 / totalSkills);
+        int score = totalSkills == 0 ? 0 : (int) Math.round(matched.size() * 100.0 / totalSkills);
 
         String aiAdvice = aiHelper.callAi(
                 "你是资深互联网招聘专家。请基于候选人简历和目标 JD，用简洁中文给出：1) 核心匹配优势（2点）；2) 关键能力缺口与 7 天补学优先级（3点）；3) 面试官最可能追问的 2 道问题。",

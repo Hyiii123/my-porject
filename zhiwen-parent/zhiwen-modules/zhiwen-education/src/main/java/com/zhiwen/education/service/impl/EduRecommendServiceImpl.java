@@ -413,15 +413,9 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
                         int norm = Math.min(95, Math.max(35, (int) Math.round((e.getValue() / Math.max(maxScore, 50.0)) * 90.0)));
                         normalizedSkills.put(e.getKey(), norm);
                     });
-        } else {
-            normalizedSkills.put("Java", 75);
-            normalizedSkills.put("SpringBoot", 70);
-            normalizedSkills.put("Redis", 60);
-            normalizedSkills.put("MySQL", 68);
-            normalizedSkills.put("Vue3", 45);
         }
 
-        double avgCompletionRate = learningList.isEmpty() ? 65.0 : (sumProgress / learningList.size());
+        double avgCompletionRate = learningList.isEmpty() ? 0.0 : (sumProgress / learningList.size());
         BigDecimal completionRate = BigDecimal.valueOf(avgCompletionRate).setScale(2, RoundingMode.HALF_UP);
 
         List<String> tagList = new ArrayList<>();
@@ -439,8 +433,7 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
         if (normalizedSkills.containsKey("机器学习") || normalizedSkills.containsKey("深度学习")) {
             tagList.add("AI大模型先锋");
         }
-        if (tagList.size() < 3) tagList.add("系统进阶期");
-        if (tagList.size() < 4) tagList.add("夜间专注");
+        if (tagList.isEmpty()) tagList.add("学习起步中");
 
         EduUserPortrait portrait = existing != null ? existing : new EduUserPortrait();
         if (portrait.getId() == null) {
@@ -450,8 +443,8 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
             portrait.setDelFlag(0);
             portrait.setVersion(0);
         }
-        if (!StringUtils.hasText(portrait.getIntendedRole())) {
-            portrait.setIntendedRole(normalizedSkills.containsKey("Vue3") ? "前端开发工程师" : "Java后端工程师");
+        if (!StringUtils.hasText(portrait.getIntendedRole()) && !normalizedSkills.isEmpty()) {
+            portrait.setIntendedRole(normalizedSkills.containsKey("Vue3") ? "前端开发工程师" : "后端开发工程师");
         }
         if (portrait.getPreferredDifficulty() == null) {
             portrait.setPreferredDifficulty(avgCompletionRate > 75.0 ? 2 : 1);
@@ -533,19 +526,6 @@ public class EduRecommendServiceImpl implements IEduRecommendService {
                     radarList.add(point);
                 });
             } catch (Exception ignored) {}
-        }
-        if (radarList.isEmpty()) {
-            skillsMap.put("Java", 80);
-            skillsMap.put("SpringBoot", 75);
-            skillsMap.put("Redis", 65);
-            skillsMap.put("MySQL", 70);
-            skillsMap.put("Vue3", 50);
-            skillsMap.forEach((k, v) -> {
-                Map<String, Object> point = new LinkedHashMap<>();
-                point.put("skill", k);
-                point.put("score", v);
-                radarList.add(point);
-            });
         }
         result.put("skillWeights", skillsMap);
         result.put("skillsRadar", radarList);

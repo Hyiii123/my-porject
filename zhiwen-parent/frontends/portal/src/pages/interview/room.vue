@@ -1614,10 +1614,9 @@ const talkToTaffy = async (userPrompt) => {
   const hasCustomGateway = Boolean(
     geminiConfig.endpoint &&
     geminiConfig.endpoint.trim() &&
-    geminiConfig.endpoint.trim() !== 'http://127.0.0.1:8317/v1' &&
+    !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(geminiConfig.endpoint.trim()) &&
     geminiConfig.apiKey &&
-    geminiConfig.apiKey.trim() &&
-    geminiConfig.apiKey.trim() !== '123456'
+    geminiConfig.apiKey.trim()
   )
 
   const applyTaffyMood = (mood) => {
@@ -1819,10 +1818,11 @@ let currentAudioElement = null
 let currentAudioAbortController = null
 
 const copyMeetingLink = () => {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText('952-841-306')
+  const roomUrl = typeof window !== 'undefined' ? window.location.href : ''
+  if (navigator.clipboard && navigator.clipboard.writeText && roomUrl) {
+    navigator.clipboard.writeText(roomUrl)
   }
-  ElMessage.success('已复制腾讯会议号：952-841-306')
+  ElMessage.success('已复制当前考场链接')
 }
 
 const toggleFullScreen = () => {
@@ -3358,30 +3358,9 @@ const loadSession = async () => {
       if (isInterviewerSpeaking.value && 'speechSynthesis' in window) window.speechSynthesis.cancel()
     }
   } catch (err) {
-    console.warn('加载面试场次数据异常，启用考场自愈保护模式:', err)
-    const fallbackStyle = selectedPersonaStyle.value || 'taffy'
-    const fallbackMeta = getPersonaByValue(fallbackStyle)
-    const isFallbackTaffy = fallbackStyle === 'taffy'
-    sessionData.value = {
-      id: Number(sessionId) || 56,
-      targetJob: 'Java 高级开发工程师',
-      interviewerStyle: fallbackStyle,
-      totalTurns: 20,
-      status: 1,
-      turns: [
-        {
-          id: 1,
-          turnNum: 1,
-          dimension: '自我介绍与职业背景',
-          depthLevel: 1,
-          stage: 1,
-          question: isFallbackTaffy
-            ? '你好呀！欢迎参加本次技术全真模拟面试，我是今天的主考官永雏塔菲喵~ 请先用2~3分钟做一个简要的自我介绍，可以重点介绍一下你的技术背景、最熟悉的技术栈以及主导过的核心业务项目！'
-            : `你好，欢迎参加本次技术全真模拟面试，我是今天的主考官${fallbackMeta.shortName || fallbackMeta.name}。请先用2~3分钟做一个简要的自我介绍，重点说明你的技术背景、熟悉的技术栈以及主导过的核心项目。`
-        }
-      ]
-    }
-    selectedPersonaStyle.value = fallbackStyle
+    console.warn('加载面试场次数据异常:', err)
+    ElMessage.error(err?.msg || err?.message || '无法加载该面试场次，请确认登录状态或返回面试大厅重试')
+    sessionData.value = null
   } finally {
     loading.value = false
   }

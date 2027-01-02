@@ -7,8 +7,7 @@ export function isExternal(path) {
 }
 
 export function validUsername(str) {
-  const valid_map = ['admin', 'editor'];
-  return valid_map.indexOf(str.trim()) >= 0;
+  return typeof str === 'string' && /^[a-zA-Z0-9_@.-]{2,64}$/.test(str.trim());
 }
 
 export function validURL(url) {

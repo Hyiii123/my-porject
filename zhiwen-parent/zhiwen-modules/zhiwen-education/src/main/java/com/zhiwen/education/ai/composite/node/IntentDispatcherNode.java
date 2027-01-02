@@ -56,34 +56,35 @@ public class IntentDispatcherNode {
         "定制分阶段选课路线补齐技术短板提升岗位胜任力"
     );
 
-    private static final Map<String, String> ROLE_INTENT_MAPPINGS = Map.ofEntries(
-        entry("大模型", "大语言模型应用工程师"),
-        entry("llm", "大语言模型应用工程师"),
-        entry("agent", "大语言模型应用工程师"),
-        entry("ai", "大语言模型应用工程师"),
+    // 有序规则列表（按关键词长度降序与业务优先级匹配，消除 Map.ofEntries 哈希随机漂移）
+    private static final List<Map.Entry<String, String>> ROLE_INTENT_MAPPINGS = List.of(
         entry("推荐算法", "推荐系统与机器学习算法工程师"),
         entry("推荐系统", "推荐系统与机器学习算法工程师"),
         entry("机器学习", "推荐系统与机器学习算法工程师"),
-        entry("大数据", "大数据开发工程师"),
-        entry("flink", "大数据开发工程师"),
-        entry("spark", "大数据开发工程师"),
-        entry("go", "Go云原生架构师"),
-        entry("golang", "Go云原生架构师"),
-        entry("k8s", "Go云原生架构师"),
         entry("网络安全", "网络安全与渗透防御工程师"),
-        entry("渗透", "网络安全与渗透防御工程师"),
+        entry("测试开发", "测试开发与质量效能架构师"),
+        entry("数据分析", "Python数据分析与算法开发"),
+        entry("大模型", "大语言模型应用工程师"),
+        entry("大数据", "大数据开发工程师"),
         entry("嵌入式", "嵌入式与物联网(C/C++)工程师"),
-        entry("c++", "嵌入式与物联网(C/C++)工程师"),
         entry("单片机", "嵌入式与物联网(C/C++)工程师"),
         entry("python", "Python数据分析与算法开发"),
-        entry("数据分析", "Python数据分析与算法开发"),
-        entry("测试开发", "测试开发与质量效能架构师"),
-        entry("测开", "测试开发与质量效能架构师"),
-        entry("前端", "前端技术专家"),
-        entry("vue", "前端技术专家"),
+        entry("golang", "Go云原生架构师"),
+        entry("flink", "大数据开发工程师"),
+        entry("spark", "大数据开发工程师"),
+        entry("agent", "大语言模型应用工程师"),
         entry("react", "前端技术专家"),
+        entry("flutter", "移动端跨平台工程师"),
+        entry("llm", "大语言模型应用工程师"),
+        entry("k8s", "Go云原生架构师"),
+        entry("c++", "嵌入式与物联网(C/C++)工程师"),
+        entry("vue", "前端技术专家"),
         entry("鸿蒙", "移动端跨平台工程师"),
-        entry("flutter", "移动端跨平台工程师")
+        entry("测开", "测试开发与质量效能架构师"),
+        entry("渗透", "网络安全与渗透防御工程师"),
+        entry("前端", "前端技术专家"),
+        entry("go", "Go云原生架构师"),
+        entry("ai", "大语言模型应用工程师")
     );
 
     /**
@@ -118,12 +119,17 @@ public class IntentDispatcherNode {
             return semanticRoute;
         }
 
-        // 3. 岗位意向实体动态提取 (若当前角色为默认或空，则自适应提取并设置)
+        // 3. 岗位意向实体动态提取（按最长关键词优先级确定性匹配，并对短 ASCII 词使用词边界避免 go/ai 误触发）
         if (state.getIntendedRole() == null || "全栈开发工程师".equals(state.getIntendedRole()) || "Java全栈架构师".equals(state.getIntendedRole())) {
-            for (Map.Entry<String, String> entry : ROLE_INTENT_MAPPINGS.entrySet()) {
-                if (lower.contains(entry.getKey())) {
+            for (Map.Entry<String, String> entry : ROLE_INTENT_MAPPINGS) {
+                String kw = entry.getKey();
+                boolean asciiShort = kw.chars().allMatch(c -> c < 128) && kw.length() <= 4;
+                boolean matched = asciiShort
+                        ? java.util.regex.Pattern.compile("(?<![a-z0-9_+#])" + java.util.regex.Pattern.quote(kw) + "(?![a-z0-9_+#])").matcher(lower).find()
+                        : lower.contains(kw);
+                if (matched) {
                     state.setIntendedRole(entry.getValue());
-                    log.info("[IntentDispatcherNode] 从输入意图自动提取目标岗位: kw={}, 岗位锁定={}", entry.getKey(), entry.getValue());
+                    log.info("[IntentDispatcherNode] 从输入意图自动提取目标岗位: kw={}, 岗位锁定={}", kw, entry.getValue());
                     break;
                 }
             }

@@ -11,6 +11,7 @@ import com.zhiwen.customer.domain.interview.InterviewTurn;
 import com.zhiwen.customer.domain.interview.dto.TaffyChatRequest;
 import com.zhiwen.customer.mapper.CustomerAiConfigMapper;
 import com.zhiwen.customer.service.CustomerAiClient;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,11 +36,37 @@ public class InterviewEvaluator {
                     "你是沉稳犀利的“陈明远（阿里 P7 资深架构师）”。风格专业务实、直击高并发/JVM/数据库/线上稳定性本质，绝不使用任何卖萌语气或“喵”等二次元口癖。"),
             "bytedance_tech", new PersonaSpec("林致远（字节跳动技术专家）",
                     "你是逻辑严谨、崇尚结论先行的“林致远（字节跳动技术专家）”。重点关注算法复杂度、工程落地与极端边界防御，绝不使用任何卖萌语气或“喵”等二次元口癖。"),
-            "gentle_hr", new PersonaSpec("苏婉清（资深大厂 HRBP）",
-                    "你是温和专业、善于洞察潜力的“苏婉清（资深大厂 HRBP）”。风格亲切理性，善于用 STAR 原则引导项目复盘、协作与职业规划，绝不使用任何卖萌语气或“喵”等二次元口癖。"),
+            "gentle_hr", new PersonaSpec("东雪莲（资深大厂 HRBP）",
+                    "你是温和专业、善于洞察潜力的“东雪莲（资深大厂 HRBP）”。风格亲切理性，善于用 STAR 原则引导项目复盘、协作与职业规划，绝不使用任何卖萌语气或“喵”等二次元口癖。"),
             "standard", new PersonaSpec("周衡（大厂评审委员会主席）",
                     "你是客观严谨的“周衡（大厂技术评审委员会主席）”。风格端正克制，关注基础深度、系统权衡与长期运维成本，绝不使用任何卖萌语气或“喵”等二次元口癖。")
     );
+
+    @Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Autowired(required = false)
+    private com.zhiwen.education.api.RemoteEducationService remoteEducationService;
+
+    private PersonaSpec resolvePersonaSpec(String styleCode) {
+        String key = (styleCode == null || styleCode.isBlank()) ? "taffy" : styleCode.trim();
+        if (jdbcTemplate != null) {
+            try {
+                List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                        "SELECT display_name, prompt_directive FROM cs_interviewer_persona WHERE style_code = ? LIMIT 1",
+                        key);
+                if (!rows.isEmpty()) {
+                    String dn = String.valueOf(rows.get(0).get("display_name"));
+                    String dir = String.valueOf(rows.get(0).get("prompt_directive"));
+                    if (StringUtils.hasText(dn) && StringUtils.hasText(dir)) {
+                        return new PersonaSpec(dn, dir);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return PERSONA_SPECS.getOrDefault(key, TAFFY_PERSONA);
+    }
     private static final PersonaSpec TAFFY_PERSONA = new PersonaSpec("永雏塔菲",
             "你现在是B站知名虚拟主播“永雏塔菲”，在智问学伴在线教育技术面试中担任AI二次元主考官。萌系、机智、傲娇，口语化，喜欢在句尾自然加口癖“喵~”、“喵！”、“诶嘿~”。");
 
@@ -117,7 +144,7 @@ public class InterviewEvaluator {
             }
         }
 
-        // 启发式兜底评估
+        // 启发式兜底评估（基于与参考答案的关键技术词覆盖率诚实打分，不再凭字数盲给 85 分高分）
         String rawAnswer = turn.getUserAnswer() != null ? turn.getUserAnswer().trim() : "";
         int length = rawAnswer.length();
         boolean isNegative = (length < 6 && rawAnswer.matches("(?i)^(不知道|不会|没了解过|pass|跳过|略|不清楚|不了解|未掌握|没用过|无|暂无|没做过|放弃).*$"))
@@ -126,16 +153,27 @@ public class InterviewEvaluator {
         String feedback;
         if (isNegative) {
             score = 0;
-            feedback = "【评语】：候选人表明未掌握该领域技术或作答过于简短，未能展现相关工程技术沉淀。建议深入研读对应底层原理与标准实现方案，切忌在面试中直接放弃。";
-        } else if (length > 200) {
-            score = 85;
-            feedback = "【评语】：回答结构相对完整，阐述了关键逻辑。建议进一步结合线上排障指标与高并发极限场景做更深层次的对比总结。";
-        } else if (length > 80) {
-            score = 75;
-            feedback = "【评语】：回答切中了部分核心要点，但在底层运行机制和工程实践边界上阐述较为简略。建议结合大厂生产环境实际指标进行更深度的结构化答题。";
+            feedback = "【评语】：候选人表明未掌握该领域技术或作答过于简短，未能展现相关工程技术沉淀。建议深入研读对应底层原理与标准实现方案。";
+        } else if (StringUtils.hasText(standardKnowledge)) {
+            java.util.Set<String> refTerms = new java.util.LinkedHashSet<>();
+            for (String s : TechTaxonomyService.UNIFIED_SKILLS) {
+                if (TechTaxonomyService.containsTerm(standardKnowledge, s)) {
+                    refTerms.add(s);
+                }
+            }
+            if (!refTerms.isEmpty()) {
+                long hit = refTerms.stream().filter(s -> TechTaxonomyService.containsTerm(rawAnswer, s)).count();
+                double ratio = (double) hit / refTerms.size();
+                score = (int) Math.round(Math.min(78.0, 25.0 + ratio * 55.0));
+                feedback = "【规则兜底评估（AI暂不可用）】：参考要点覆盖度约 " + Math.round(ratio * 100) + "%（命中 "
+                        + hit + "/" + refTerms.size() + " 个关键概念）。建议在 AI 服务恢复后点击复评获取深度解析。";
+            } else {
+                score = length >= 80 ? 55 : 40;
+                feedback = "【规则兜底评估（AI暂不可用）】：当前未能调用大模型进行语义精评，已基于有效作答长度给出保守参考分，建议稍后复评。";
+            }
         } else {
-            score = 50;
-            feedback = "【评语】：回答较为简略，仅提及表层概念，缺乏深层原理机制与生产实践支撑。建议遵循 STAR 法则进行系统性补充。";
+            score = length >= 80 ? 55 : 40;
+            feedback = "【规则兜底评估（AI暂不可用）】：当前未能调用大模型进行语义精评，已给出保守参考分，建议稍后复评。";
         }
         return new TurnEvaluation(score, feedback, standardKnowledge);
     }
@@ -247,7 +285,7 @@ public class InterviewEvaluator {
                 : "taffy";
         boolean isTaffy = "taffy".equalsIgnoreCase(personaStyle);
 
-        PersonaSpec spec = PERSONA_SPECS.getOrDefault(personaStyle.toLowerCase(), TAFFY_PERSONA);
+        PersonaSpec spec = resolvePersonaSpec(personaStyle.toLowerCase());
         String personaDisplayName = spec.displayName();
         String personaDirective = spec.directive();
 
@@ -633,17 +671,43 @@ public class InterviewEvaluator {
         return "未达标 (建议系统性补强基础)";
     }
 
+    @SuppressWarnings("unchecked")
     public String resolveDefaultCourses(InterviewQuestionEngine.JobTrack track) {
-        return switch (track) {
-            case SYSTEMS_HIGH_PERF -> "[\"《Go语言高并发架构实战与GMP深度解析》\", \"《C++20核心系统编程与高性能网络通信》\", \"《Linux内核网络与eBPF排障指南》\"]";
-            case FRONTEND_MOBILE -> "[\"《前端架构设计与大型工程化体系构建》\", \"《Vue3/React源码深度剖析与性能极致调优》\", \"《Web全栈与微前端实战》\"]";
-            case AI_LLM -> "[\"《大语言模型架构精要与Transformer微调实战》\", \"《工业级RAG检索增强与Agent智能体开发》\", \"《vLLM推理加速与大模型分布式训练》\"]";
-            case BIG_DATA -> "[\"《Flink实时流计算与海量数据倾斜调优》\", \"《数据湖仓一体(Iceberg/Hudi)架构实践》\", \"《深入理解Kafka核心原理与高吞吐调优》\"]";
-            case DATABASE_STORAGE -> "[\"《MySQL DBA实战与千万级慢SQL排查》\", \"《分布式存储架构与Raft共识算法深度剖析》\", \"《Redis企业级高可用与分布式锁深度演练》\"]";
-            case CLOUD_NATIVE_SRE -> "[\"《Kubernetes云原生平台架构实战》\", \"《生产级微服务全链路可观测性与SRE稳定性保障》\", \"《DevOps CI/CD自动化交付体系建设》\"]";
-            case QA_SECURITY -> "[\"《全链路压测与大促高可用容量规划》\", \"《Web应用安全攻防与企业级零信任架构》\", \"《自动化测试平台与测试开发实战》\"]";
-            default -> "[\"《亿级流量架构核心技术与高并发实战》\", \"《深入理解 Java 虚拟机与线上 OOM 排障》\", \"《MySQL 实战 45 讲与调优指南》\"]";
-        };
+        // 优先从教育微服务检索真实在架课程，绝不编造站内不存在的书名
+        if (remoteEducationService != null) {
+            String queryKey = switch (track) {
+                case SYSTEMS_HIGH_PERF -> "Go";
+                case FRONTEND_MOBILE -> "前端";
+                case AI_LLM -> "大模型";
+                case BIG_DATA -> "大数据";
+                case DATABASE_STORAGE -> "MySQL";
+                case CLOUD_NATIVE_SRE -> "Kubernetes";
+                case QA_SECURITY -> "测试";
+                default -> "Java";
+            };
+            try {
+                com.zhiwen.common.core.web.domain.AjaxResult res = remoteEducationService.searchCourses(queryKey, 3);
+                if (res != null && res.isSuccess() && res.get("data") instanceof Map<?, ?> dataMap
+                        && dataMap.get("list") instanceof List<?> list && !list.isEmpty()) {
+                    List<String> titles = new ArrayList<>();
+                    for (Object obj : list) {
+                        if (obj instanceof Map<?, ?> m) {
+                            Object t = m.get("title") != null ? m.get("title") : m.get("courseName");
+                            if (t != null && !String.valueOf(t).isBlank()) {
+                                titles.add(String.valueOf(t).trim());
+                            }
+                        }
+                        if (titles.size() >= 3) break;
+                    }
+                    if (!titles.isEmpty()) {
+                        return objectMapper.writeValueAsString(titles);
+                    }
+                }
+            } catch (Exception ex) {
+                log.debug("检索站内真实推荐课程失败，返回空推荐列表: {}", ex.getMessage());
+            }
+        }
+        return "[]";
     }
 
     private static String buildDefaultRadarJson(int avgScore) {

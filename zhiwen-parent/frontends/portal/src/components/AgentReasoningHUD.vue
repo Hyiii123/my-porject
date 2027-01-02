@@ -717,18 +717,22 @@ const showAgentDetail = (agent) => {
   detailVisible.value = true
 }
 
+const ROLE_SKILL_GAPS = {
+  '大语言模型应用工程师': 'LangChain、Prompt调优、LoRA微调、向量数据库',
+  '推荐系统与机器学习算法工程师': '召回排序建模、特征工程、EASE/双塔评估、线上AB实验',
+  '大数据开发工程师': 'Spark Streaming、Flink实时计算、HBase/ClickHouse',
+  'Go云原生架构师': 'K8s 容器编排、Go 并发模型、gRPC 微服务',
+  '网络安全与渗透防御工程师': 'OWASP Top10、零信任鉴权、流量审计与应急响应',
+  '嵌入式与物联网(C/C++)工程师': 'RTOS 调度、Linux 驱动、内存与总线性能调优',
+  'Python数据分析与算法开发': 'Pandas/SQL 分析、统计建模、自动化特征管道',
+  '测试开发与质量效能架构师': '全链路压测、接口自动化框架、混沌工程与质量门禁',
+  '前端技术专家': 'Vue3 源码内核、WASM 计算、微前端架构',
+  '移动端跨平台工程师': 'Flutter/ArkTS 渲染优化、离线持久化与跨端桥接',
+  'Java全栈架构师': '高并发性能调优、分布式中间件底层、微服务治理'
+}
+
 const handleRoleChange = (val) => {
-  if (val === '大语言模型应用工程师') {
-    userProfileSummary.value.skillGaps = 'LangChain、Prompt调优、LoRA微调、向量数据库'
-  } else if (val === '大数据开发工程师') {
-    userProfileSummary.value.skillGaps = 'Spark Streaming、Flink实时计算、HBase/ClickHouse'
-  } else if (val === 'Go云原生架构师') {
-    userProfileSummary.value.skillGaps = 'K8s 容器编排、Go 并发模型、gRPC 微服务'
-  } else if (val === '前端技术专家') {
-    userProfileSummary.value.skillGaps = 'Vue3 源码内核、WASM 计算、微前端架构'
-  } else {
-    userProfileSummary.value.skillGaps = '高并发性能调优、分布式中间件底层、微服务治理'
-  }
+  userProfileSummary.value.skillGaps = ROLE_SKILL_GAPS[val] || '待根据目标岗位与学习记录动态诊断'
   // 岗位切换后自适应触发流式重新规划
   triggerRecalculate()
 }

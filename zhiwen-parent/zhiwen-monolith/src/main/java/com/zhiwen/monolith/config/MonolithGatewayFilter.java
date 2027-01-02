@@ -87,11 +87,6 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
 
     private final ConcurrentHashMap<String, Set<String>> tokenKeyToRawTokens = new ConcurrentHashMap<>();
 
-    private final Cache<String, Boolean> tokenLoginCache = Caffeine.newBuilder()
-            .maximumSize(2000)
-            .expireAfterWrite(15, TimeUnit.SECONDS)
-            .build();
-
     private final Cache<String, CachedAuthPrincipal> tokenAuthCache = Caffeine.newBuilder()
             .maximumSize(2000)
             .expireAfterWrite(15, TimeUnit.SECONDS)
@@ -115,7 +110,6 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
 
     public void evictLocalToken(String tokenKey) {
         if (StringUtils.isNotEmpty(tokenKey)) {
-            tokenLoginCache.invalidate(tokenKey);
             Set<String> rawTokens = tokenKeyToRawTokens.remove(tokenKey);
             if (rawTokens != null && !rawTokens.isEmpty()) {
                 tokenAuthCache.invalidateAll(rawTokens);
@@ -123,19 +117,20 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
         }
     }
 
-    private static final Set<String> ALLOWED_CORS_ORIGINS = Set.of(
-            "https://zhiwenedu.online",
-            "https://www.zhiwenedu.online",
-            "https://study.zhiwenedu.online",
-            "https://admin.zhiwenedu.online",
-            "http://47.121.28.132:18081",
-            "http://47.121.28.132:18082",
-            "http://localhost:18081",
-            "http://localhost:18082",
-            "http://localhost:18083",
-            "http://127.0.0.1:18081",
-            "http://127.0.0.1:18082"
-    );
+    @org.springframework.beans.factory.annotation.Value("${zhiwen.security.cors.allowed-origins:https://zhiwenedu.online,https://www.zhiwenedu.online,https://study.zhiwenedu.online,https://admin.zhiwenedu.online,http://localhost:18081,http://localhost:18082,http://localhost:18083,http://127.0.0.1:18081,http://127.0.0.1:18082}")
+    private String allowedCorsOriginsConfig;
+
+    private Set<String> allowedCorsOrigins() {
+        Set<String> set = new java.util.HashSet<>();
+        String raw = allowedCorsOriginsConfig == null ? "" : allowedCorsOriginsConfig;
+        for (String item : raw.split(",")) {
+            String trimmed = item.trim();
+            if (!trimmed.isEmpty() && !"*".equals(trimmed)) {
+                set.add(trimmed);
+            }
+        }
+        return set;
+    }
 
     private static boolean isMalformedPath(String rawUri) {
         if (rawUri == null || rawUri.isEmpty()) {
@@ -174,7 +169,7 @@ public class MonolithGatewayFilter extends OncePerRequestFilter {
         // 1. 浏览器 CORS 预检（严格白名单校验 Origin，严禁任意回显 Origin + Credentials）
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             String origin = request.getHeader("Origin");
-            if (StringUtils.isNotEmpty(origin) && ALLOWED_CORS_ORIGINS.contains(origin)) {
+            if (StringUtils.isNotEmpty(origin) && allowedCorsOrigins().contains(origin)) {
                 response.setHeader("Access-Control-Allow-Origin", origin);
                 response.setHeader("Access-Control-Allow-Credentials", "true");
                 response.setHeader("Vary", "Origin");
