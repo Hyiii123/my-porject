@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getStoredToken, clearSessionAuth } from './token.js';
 
 export const HTTP_BIZ_CODE = {
   LOGIN_TIMEOUT: 1000,
@@ -37,7 +38,7 @@ export function createRequestClient({
   });
 
   instance.interceptors.request.use((config) => {
-    const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(tokenKey) : null;
+    const token = getStoredToken(tokenKey);
     config.headers = {
       ...(config.headers || {}),
     };
@@ -64,10 +65,9 @@ export function createRequestClient({
     isAuthModalOpen = true;
     const clearSession = () => {
       try {
+        clearSessionAuth(tokenKey);
         if (typeof onAuthExpired === 'function') {
           onAuthExpired();
-        } else if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.removeItem(tokenKey);
         }
       } catch {
         // ignore storage clear error

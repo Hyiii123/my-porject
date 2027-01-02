@@ -1,14 +1,32 @@
 import { defineStore } from "pinia";
+import {
+  hydrateRememberedSession,
+  saveSessionAuth,
+  updateRememberedUserInfo,
+  clearSessionAuth,
+} from "@zhiwen/shared";
 import { TOKEN_NAME, USER_KEY } from "@/config/global";
 import store from "@/store";
 
 const InitUserInfo = {};
 
+// 启动前同步水合未过期的 7 天免登录态至 sessionStorage
+hydrateRememberedSession(TOKEN_NAME, USER_KEY);
+
+function readInitialAdminUserInfo() {
+  try {
+    const raw = sessionStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useUserStore = defineStore("user", {
   id: "userInfo",
   state: () => ({
-    token: sessionStorage.getItem(TOKEN_NAME), // 使用 || 'main_token' 默认token不走权限
-    adminUserInfo: JSON.parse(sessionStorage.getItem(USER_KEY)),
+    token: sessionStorage.getItem(TOKEN_NAME),
+    adminUserInfo: readInitialAdminUserInfo(),
     active: localStorage.getItem("active"),
     stepNumber: JSON.parse(localStorage.getItem("step")),
     tabNumber:localStorage.getItem("tabNumber"),
@@ -43,24 +61,31 @@ export const useUserStore = defineStore("user", {
     },
   },
   actions: {
-    // 记录用户token
-    async setToken(token) {
+    // 记录用户token（支持 7 天免登录持久化）
+    async setToken(token, options = {}) {
       this.token = token;
-      sessionStorage.setItem(TOKEN_NAME, token);
+      saveSessionAuth({
+        tokenKey: TOKEN_NAME,
+        userInfoKey: USER_KEY,
+        token,
+        rememberMe: options?.rememberMe,
+        ttlSeconds: options?.ttlSeconds,
+      });
     },
     // 记录登录时获取的用户信息
     async setUserInfo(userInfo) {
       this.adminUserInfo = userInfo;
       sessionStorage.setItem(USER_KEY, JSON.stringify(userInfo));
+      updateRememberedUserInfo(TOKEN_NAME, userInfo);
     },
     async logout() {
-      sessionStorage.removeItem(TOKEN_NAME);
-      sessionStorage.removeItem(USER_KEY);
+      clearSessionAuth(TOKEN_NAME, USER_KEY);
       localStorage.removeItem("tabNumber");
       this.token = "";
       this.adminUserInfo = InitUserInfo;
     },
     async removeToken() {
+      clearSessionAuth(TOKEN_NAME);
       this.token = "";
     },
     //设置课程管理步骤条

@@ -88,8 +88,11 @@ public class TokenController
         {
             userInfo = sysLoginService.login(username, password);
         }
-        // 获取登录token
-        return R.ok(tokenService.createToken(userInfo));
+        boolean rememberMe = Boolean.TRUE.equals(loginBody.getRememberMe())
+                || "true".equalsIgnoreCase(params.get("rememberMe"))
+                || "1".equals(params.get("rememberMe"));
+        // 获取登录token（按勾选状态签发 12 小时或 7 天 Redis 会话）
+        return R.ok(tokenService.createToken(userInfo, rememberMe));
     }
 
     @DeleteMapping({"logout", "accounts/logout"})
@@ -120,9 +123,9 @@ public class TokenController
         LoginUser loginUser = tokenService.getLoginUser(request);
         if (StringUtils.isNotNull(loginUser))
         {
-            // 刷新令牌有效期
+            // 刷新令牌有效期（保持原 7 天或 12 小时 TTL）
             tokenService.refreshToken(loginUser);
-            return R.ok(refreshView(request));
+            return R.ok(refreshView(request, loginUser));
         }
         return R.fail(401, "登录状态已失效");
     }
@@ -134,13 +137,16 @@ public class TokenController
         return refresh(request);
     }
 
-    private Map<String, Object> refreshView(HttpServletRequest request)
+    private Map<String, Object> refreshView(HttpServletRequest request, LoginUser loginUser)
     {
         String token = SecurityUtils.getToken(request);
+        long ttlMinutes = tokenService.resolveTtlMinutes(loginUser);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("access_token", token);
         result.put("token", token);
-        result.put("expires_in", com.zhiwen.common.core.constant.CacheConstants.EXPIRATION * 60L);
+        result.put("expires_in", ttlMinutes * 60L);
+        result.put("expires_in_seconds", ttlMinutes * 60L);
+        result.put("remember_me", ttlMinutes > com.zhiwen.common.core.constant.CacheConstants.EXPIRATION);
         return result;
     }
 

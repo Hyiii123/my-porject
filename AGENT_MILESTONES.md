@@ -14,6 +14,24 @@
 
 ## 🚀 重大里程碑与工作演进记录 (Milestones & Evolution)
 
+### 2027-01-02 23:00:00 - 全栈「7天免登录」持久化修复 + AI 模拟面试自然语速/实时音轨唇形同步/默认全程永久录音 + 永雏塔菲 3D 下半张脸瓷肤与圆润下巴精修交付
+
+* **演进主题**：围绕鉴权体验与 AI 模拟面试沉浸式交互完成四项高价值工程交付并全部完成 ECS 云端部署与定向验收（严格遵循 Rule 1–8）：① 全栈根治「7天免登录」未生效缺陷（零 Redis Schema 变更兼容全集群）；② 面试考官语速统一回归自然节奏、接入 Web Audio 实时音频波形驱动唇形与静默严格闭口；③ 面试考场入场默认自动开启全程永久录音并在交卷/离开时自动归档；④ 永雏塔菲 3D 胸像（`taffy_3d.glb?v=6`）完成下半张脸瓷肤解析精修、圆润下巴轮廓重塑与自然舒展闭口（去抿嘴）。
+* **核心成果**：
+  1. **全栈「7天免登录」零停机闭环修复（`zhiwen-common-*` + `zhiwen-auth` + `@zhiwen/shared` + 双端）**：
+     - 后端在 `CacheConstants` 新增 `REMEMBER_ME_EXPIRATION = 10080`（7 天）与 `REMEMBER_ME_REFRESH_TIME = 1440`（24h）；`TokenService` 新增 `createToken(LoginUser, boolean rememberMe)` 与 `resolveTtlMinutes(LoginUser)`，**零新增 `LoginUser` 序列化字段**（直接由 `expireTime - loginTime` 推导 7 天 vs 12h 会话），避免影响其余 7 个运行中微服务反序列化；`LoginBody` 与 `TokenController` 全量透传 `rememberMe` 并返回真实 `expires_in_seconds` 与 `remember_me`；
+     - 前端 `@zhiwen/shared` 新增 `hydrateRememberedSession` / `saveSessionAuth` / `clearSessionAuth`（基于 `localStorage` 键 `zhiwen_remember_${tokenKey}` + 过期时间戳与启动自动回填 `sessionStorage`，登出/401/取消勾选双端同步清理），打通学员端账号密码/QQ 邮箱登录与业务管理端登录（修复管理端误写 `sessionStorage['token']` 历史缺陷并统一标签为「7天免登录」）；
+     - 线上 ECS 实测全绿：`rememberMe=true` Redis TTL **`604799s`**、刷新保持 `604800s`、登出删除 `-2`；`rememberMe=false` 为 `43200s`（12h）；共享包 5 项单测与双端浏览器登录页验收均 0 报错通过。
+  2. **模拟面试自然语速、实时音轨驱动口型与严格静默闭口（`audioLipSync.js` + 四套数字人舞台 + `room.vue`）**：
+     - 新增 `frontends/portal/src/utils/audioLipSync.js`：基于 Web Audio `AnalyserNode`（`fftSize=512`）实现 60 FPS 实时 RMS 响度包络（噪音门限 `0.016`）与三频段元音推断（`a/e/i/o/u/closed`），覆盖 `zhiwen_cloud` / `local_wasm` / `fish_audio` 全音频模式；
+     - 全人设 `voiceRate` 归一为自然 `1.0`、Sherpa-ONNX 语速标定 `0.94x`；重构 `Taffy3DStage.vue`、`Live2DStage.vue`、`DigitalHuman3DStage.vue`、`DigitalHumanStage.vue` 与 `digitalHumanEngine.js`，严格强制**无声/未发声期间（含分句间隙与待机态）嘴巴保持闭合（`0` / `'closed'`）**，移除未播先动与待机/交互误张嘴逻辑，并调优塔菲静息微笑权重至 `0.15`。
+  3. **模拟面试进入考场默认自动开启全程永久录音与全路径自动存档（`room.vue` / `index.vue` / `report.vue`）**：
+     - `room.vue` 在普通模式与「无摄像头演示模式」（保留虚拟画面同时静默接入物理麦克风）下，取得可用物理音轨后**默认自动调用 `startSessionRecording({ auto: true })`**，并将麦克风静音键与录音轨道同步；
+     - 完整覆盖全部离场路径（末轮作答/代码交卷、`handleFinishInterview` 结束面试、`handleBack` 返回大厅及 `onBeforeRouteLeave` 路由/浏览器回退）自动落盘上传服务器永久卷，并同步更新报告页与纪要抽屉文案。
+  4. **永雏塔菲 3D 下半张脸瓷肤平滑、圆润下巴与自然舒展闭口精修（`taffy_3d.glb?v=6`）**：
+     - 针对 `SM_Taffy_NewBust` 面部存在 784 条 UV 接缝开放边导致传统拓扑平滑破洞的难题，在 Blender 5.3.1 构建纯连续解析管线：仅微焊下颌接缝微裂（`dist=0.0018, 0.858 < z < 0.888`）、基于前壳 15% 分位拟合三阶平滑曲面柔和收圆尖下巴并无痕抚平下颊与抿嘴隆起、对 956 个面部顶点执行 **AAA 动漫椭球瓷肤法线迁移**、同步产出一套 2K V5 PBR 贴图（展平面部法线贴图、保留原生腮红与张嘴粉色舌体、精绘柔和自然闭口唇线）；
+     - 导出 `taffy_3d.glb`（`2,140,764 B`，5 形态键完整）、`taffy_portrait.webp`（`35,496 B`）与 `taffy_idle.webp`（`89,232 B`），升级查询版本号 `?v=6` 穿透 CDN 缓存并部署至 ECS；线上内网与公网 `https://zhiwenedu.online` 全项 `HTTP 200`，浏览器 1440×900 验收 0 报错、0 4xx/5xx。
+
 ### 2027-01-02 22:26:00 - AI 模拟面试双角色零 BERT Sherpa-ONNX 极简原声语音包训练、混合精度量化与 90% 并发三层弹性分流全链路交付（东雪莲 `sid=0` + 永雏塔菲 `sid=1`、ECS 实测 RTF 0.63~0.71 / 缓存 5.7ms、单线程浏览器 WASM 离线零压运行）
 
 * **演进主题**：基于开源权重 `KdaiP/BertVITS2pp_finetuned`（CC BY-NC-SA 4.0）与 `myshell-ai/MeloTTS-Chinese` 底座，在 Google Colab Tesla T4 上完成零 BERT 纯 VITS2 双角色（**东雪莲 `sid=0`** / **永雏塔菲 `sid=1`**）混合数据微调与 6 档 x86 CPU 量化实测选型，将 `int8_enc_flow_fp32_dec` 胜出极简模型（`88.56 MB`、打包 `68.86 MiB`）全链路集成至 `zhiwen-embedding`、`zhiwen-customer` 与 `frontends/portal`，实现**云端原声 + 90% 并发三按钮弹性分流弹窗（排队等待 / 下载本地 WASM 语音包 / 回退基础自然语音）**并完成 ECS 线上与公网实测验收（严格遵循 Rule 1–8）。

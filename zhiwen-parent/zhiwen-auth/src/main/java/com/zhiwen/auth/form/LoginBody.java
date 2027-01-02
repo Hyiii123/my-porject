@@ -32,6 +32,11 @@ public class LoginBody
      */
     private String type;
 
+    /**
+     * 7天免登录标记
+     */
+    private Boolean rememberMe;
+
     public String getUsername()
     {
         return username;
@@ -80,5 +85,15 @@ public class LoginBody
     public void setType(String type)
     {
         this.type = type;
+    }
+
+    public Boolean getRememberMe()
+    {
+        return rememberMe;
+    }
+
+    public void setRememberMe(Boolean rememberMe)
+    {
+        this.rememberMe = rememberMe;
     }
 }

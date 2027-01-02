@@ -1631,8 +1631,14 @@ export class DigitalHumanRenderer {
   }
 
   pulseSyllable() {
-    this.syllableBoost = 0.85 + Math.random() * 0.25
+    this.syllableBoost = 0.72 + Math.random() * 0.22
     this.syllablePhase = Math.random() * Math.PI * 2
+  }
+
+  setAudioLevel(level = 0, vowel = 'closed', active = false) {
+    this.audioDrivenActive = Boolean(active)
+    this.audioDrivenLevel = clamp(Number(level) || 0, 0, 1)
+    this.audioDrivenVowel = vowel || 'closed'
   }
 
   resize(width, height) {
@@ -1723,16 +1729,21 @@ export class DigitalHumanRenderer {
     s.browY = lerp(s.browY, targetBrow, Math.min(1, dt * 7))
     s.smile = lerp(s.smile, targetSmile, Math.min(1, dt * 4))
 
-    // 5. 实时语音口型同步驱动（叠加自然元音包络 + TTS onboundary 音节脉冲）
-    this.syllableBoost = Math.max(0, this.syllableBoost - dt * 3.2)
-    if (p.isSpeaking) {
-      const waveA = (Math.sin(s.time * 13.5 * c.cadence) + 1) * 0.5
-      const waveB = (Math.sin(s.time * 7.8 * c.cadence + 1.4) + 1) * 0.5
-      const waveC = (Math.sin(s.time * 2.6) + 1) * 0.5
-      const targetOpen = clamp(0.14 + waveA * 0.42 * (0.45 + waveC * 0.55) + this.syllableBoost * 0.48, 0.08, 0.96)
-      const targetRound = clamp(waveB * 0.65 + (Math.sin(this.syllablePhase) > 0.3 ? 0.25 : 0), 0, 1)
-      s.mouthOpen = lerp(s.mouthOpen, targetOpen, Math.min(1, dt * 18))
+    // 5. 实时语音口型同步驱动（优先音频包络，回退正常自然中文语速 3.4 音节/秒）
+    this.syllableBoost = Math.max(0, this.syllableBoost - dt * 3.8)
+    if (p.isSpeaking && this.audioDrivenActive) {
+      const targetOpen = this.audioDrivenLevel < 0.06 ? 0 : clamp(this.audioDrivenLevel * 0.90, 0, 0.92)
+      const targetRound = (this.audioDrivenVowel === 'o' || this.audioDrivenVowel === 'u') ? clamp(targetOpen * 0.85, 0, 0.85) : clamp(targetOpen * 0.22, 0, 0.25)
+      s.mouthOpen = lerp(s.mouthOpen, targetOpen, Math.min(1, dt * 16))
       s.mouthRound = lerp(s.mouthRound, targetRound, Math.min(1, dt * 12))
+    } else if (p.isSpeaking) {
+      const waveA = (Math.sin(s.time * 8.4 * c.cadence) + 1) * 0.5
+      const waveB = (Math.sin(s.time * 5.2 * c.cadence + 1.4) + 1) * 0.5
+      const waveC = (Math.sin(s.time * 2.1) + 1) * 0.5
+      const targetOpen = clamp(0.10 + waveA * 0.42 * (0.40 + waveC * 0.60) + this.syllableBoost * 0.28, 0.04, 0.88)
+      const targetRound = clamp(waveB * 0.55 + (Math.sin(this.syllablePhase) > 0.35 ? 0.20 : 0), 0, 0.85)
+      s.mouthOpen = lerp(s.mouthOpen, targetOpen, Math.min(1, dt * 15))
+      s.mouthRound = lerp(s.mouthRound, targetRound, Math.min(1, dt * 11))
     } else {
       s.mouthOpen = lerp(s.mouthOpen, 0, Math.min(1, dt * 14))
       s.mouthRound = lerp(s.mouthRound, 0, Math.min(1, dt * 10))

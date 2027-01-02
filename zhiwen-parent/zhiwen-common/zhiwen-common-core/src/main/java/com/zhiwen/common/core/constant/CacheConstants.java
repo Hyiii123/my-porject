@@ -8,14 +8,24 @@ package com.zhiwen.common.core.constant;
 public class CacheConstants
 {
     /**
-     * 缓存有效期，默认720（分钟）
+     * 缓存有效期，默认720（分钟，12小时）
      */
     public final static long EXPIRATION = 720;
+
+    /**
+     * 7天免登录缓存有效期，10080（分钟，7天）
+     */
+    public final static long REMEMBER_ME_EXPIRATION = 10080;
 
     /**
      * 缓存刷新时间，默认120（分钟）
      */
     public final static long REFRESH_TIME = 120;
+
+    /**
+     * 7天免登录滑动续期窗口，1440（分钟，24小时）
+     */
+    public final static long REMEMBER_ME_REFRESH_TIME = 1440;
 
     /**
      * 密码最大错误次数

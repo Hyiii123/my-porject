@@ -49,7 +49,7 @@
         </el-form-item>
 
         <div class="form-options">
-          <el-checkbox v-model="loginForm.remember">记住密码 (7天)</el-checkbox>
+          <el-checkbox v-model="loginForm.remember">7天免登录</el-checkbox>
           <a class="forgot-link" @click="handleForgot">忘记密码？</a>
         </div>
 
@@ -122,13 +122,14 @@ const handleLogin = async () => {
         throw new Error(response.msg || response.message || '用户名或密码错误')
       }
       const token = response.data?.access_token || response.data?.token || response.data
-      await userStore.setToken(token)
-      sessionStorage.setItem('token', token)
+      await userStore.setToken(token, {
+        rememberMe: Boolean(loginForm.remember),
+        ttlSeconds: response.data?.expires_in_seconds,
+      })
 
       const userResponse = await getUserInfo()
       if (userResponse.code === 200 && userResponse.data) {
         await userStore.setUserInfo(userResponse.data)
-        sessionStorage.setItem('userInfo', JSON.stringify(userResponse.data))
       }
       ElMessage.success('登录成功！欢迎使用业务管理后台')
       const rawRedirect = route.query.redirect ? decodeURIComponent(route.query.redirect) : '/main/index'

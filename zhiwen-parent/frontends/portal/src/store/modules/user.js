@@ -1,15 +1,33 @@
 import { defineStore } from 'pinia';
+import {
+  hydrateRememberedSession,
+  saveSessionAuth,
+  updateRememberedUserInfo,
+  clearSessionAuth,
+} from '@zhiwen/shared';
 import { TOKEN_NAME } from '@/config/global';
 import  store  from '@/store';
 import {tryRefreshToken} from "@/utils/refreshToken";
 
 const InitUserInfo = {};
 
+// 启动前同步水合未过期的 7 天免登录态至 sessionStorage，兼容全站既有 sessionStorage 读取
+hydrateRememberedSession(TOKEN_NAME, 'userInfo');
+
+function readInitialUserInfo() {
+  try {
+    const raw = sessionStorage.getItem('userInfo');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useUserStore = defineStore('user', {
   id:"userInfo",
   state: () => ({
-    token: sessionStorage.getItem(TOKEN_NAME) , // 使用 || 'main_token' 默认token不走权限
-    userInfo: JSON.parse(sessionStorage.getItem("userInfo")),
+    token: sessionStorage.getItem(TOKEN_NAME),
+    userInfo: readInitialUserInfo(),
   }),
   persist: {
     enabled: true,
@@ -26,23 +44,30 @@ export const useUserStore = defineStore('user', {
     },
   },
   actions: {
-    // 记录用户token
-    async setToken(token) {
+    // 记录用户token（支持 7 天免登录持久化）
+    async setToken(token, options = {}) {
       this.token = token;
-      sessionStorage.setItem(TOKEN_NAME, token)
+      saveSessionAuth({
+        tokenKey: TOKEN_NAME,
+        userInfoKey: 'userInfo',
+        token,
+        rememberMe: options?.rememberMe,
+        ttlSeconds: options?.ttlSeconds,
+      });
     },
     // 记录登录时获取的用户信息
     async setUserInfo(userInfo) {
       this.userInfo = userInfo;
       sessionStorage.setItem('userInfo', JSON.stringify(userInfo));
+      updateRememberedUserInfo(TOKEN_NAME, userInfo);
     },
     async logout() {
-      sessionStorage.removeItem(TOKEN_NAME);
-      sessionStorage.removeItem('userInfo');
+      clearSessionAuth(TOKEN_NAME, 'userInfo');
       this.token = '';
       this.userInfo = InitUserInfo;
     },
     async removeToken() {
+      clearSessionAuth(TOKEN_NAME);
       this.token = '';
     },
   },
@@ -55,7 +80,7 @@ export function getToken() {
   return useUserStore(store);
 }
 export function isLogin(token) {
-  if(!!sessionStorage.getItem(TOKEN_NAME)){
+  if(!!hydrateRememberedSession(TOKEN_NAME, 'userInfo')){
     return true;
   }
   return refresh()

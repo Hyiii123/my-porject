@@ -119,12 +119,16 @@ const phys = {
   ahogeAng: 0, ahogeVel: 0
 }
 
-// A / I / U / E / O 元音口型同步状态机
+// A / I / U / E / O 元音口型同步状态机（优先实时音频包络驱动，回退正常自然语速节拍）
 let syllablePulse = 0
 let speechClock = 0
 let lastSyllableStep = -1
 let currentVowel = 'closed' // 'closed' | 'a' | 'e' | 'i' | 'o' | 'u'
-let currentSyllableAmp = 0.88
+let currentSyllableAmp = 0.80
+let audioDrivenActive = false
+let audioDrivenLevel = 0
+let audioDrivenVowel = 'closed'
+let prevAudioDrivenLevel = 0
 let mouthOpenSmooth = 0
 let domSyncTick = 0
 
@@ -221,11 +225,22 @@ const pulseSyllable = () => {
   syllablePulse = 1.0
   const r = Math.random()
   currentVowel = r < 0.36 ? 'a' : r < 0.62 ? 'e' : r < 0.78 ? 'o' : r < 0.90 ? 'i' : 'u'
-  currentSyllableAmp = 0.80 + Math.random() * 0.20
-  phys.ahogeVel += (Math.random() - 0.5) * 2.4
+  currentSyllableAmp = 0.72 + Math.random() * 0.22
+  phys.ahogeVel += (Math.random() - 0.5) * 1.4
 }
 
-defineExpose({ pulseSyllable, setViewMode })
+const setAudioLevel = (level = 0, vowel = 'a', active = true) => {
+  audioDrivenActive = Boolean(active)
+  const lv = clamp(Number(level) || 0, 0, 1)
+  if (audioDrivenActive && lv > 0.38 && prevAudioDrivenLevel <= 0.22) {
+    phys.ahogeVel += (Math.random() - 0.5) * 1.5
+  }
+  prevAudioDrivenLevel = lv
+  audioDrivenLevel = lv
+  audioDrivenVowel = vowel || 'closed'
+}
+
+defineExpose({ pulseSyllable, setAudioLevel, setViewMode })
 
 // 将归一化画布坐标 (u in [0,1], v in [0,1] 左上原点) 转为 Three.js 正交世界坐标（模型高 = 1.0, 宽 = W/H, 中心在 0,0）
 const uvToWorld = (u, v, aspectW) => ({
@@ -628,9 +643,9 @@ const animate = (now) => {
   let targetAngleZ = -pointerSmooth.x * 3.6 + Math.sin(t * 0.48 + 0.3) * 1.8 + pokeTilt
 
   if (props.isSpeaking) {
-    targetAngleX += Math.sin(t * 2.1) * 5.2
-    targetAngleY += Math.sin(t * 5.4) * 3.4
-    targetAngleZ += Math.sin(t * 2.8) * 2.6
+    targetAngleX += Math.sin(t * 1.6) * 4.0
+    targetAngleY += Math.sin(t * 3.2) * 2.4
+    targetAngleZ += Math.sin(t * 2.0) * 1.8
   } else if (props.isThinking) {
     targetAngleX -= 7.5
     targetAngleY -= 5.0
@@ -694,44 +709,45 @@ const animate = (now) => {
   params.eyeBallX = lerp(params.eyeBallX, desiredEyeX, clamp(dt * 10, 0, 1))
   params.eyeBallY = lerp(params.eyeBallY, desiredEyeY, clamp(dt * 10, 0, 1))
 
-  // 7. 核心：60fps A/I/U/E/O 实时说话口型同步！
-  syllablePulse = Math.max(0, syllablePulse - dt * 5.2)
+  // 7. 核心：60fps A/I/U/E/O 实时说话口型同步（优先真实音频包络驱动，无音频流时按正常中文语速 3.4 音节/秒驱动）
+  syllablePulse = Math.max(0, syllablePulse - dt * 4.2)
   let targetMouthOpen = 0
   let desiredVowel = 'closed'
 
-  if (props.isSpeaking) {
-    // 约 4.9 音节/秒自然中文语流节拍，即使浏览器中文 TTS 不触发 onboundary 也能清晰切换 A/E/I/O/U 嘴型
-    speechClock += dt * (4.9 + 0.65 * Math.sin(t * 1.8))
+  if (props.isSpeaking && audioDrivenActive) {
+    speechClock = 0
+    lastSyllableStep = -1
+    targetMouthOpen = audioDrivenLevel < 0.08 ? 0 : clamp(audioDrivenLevel, 0, 1.0)
+    desiredVowel = targetMouthOpen < 0.12 || audioDrivenVowel === 'closed' ? 'closed' : audioDrivenVowel
+  } else if (props.isSpeaking) {
+    // 浏览器自然语音回退：约 3.4 音节/秒正常自然语速，匹配 1.0x 中文播报节奏
+    speechClock += dt * (3.4 + 0.35 * Math.sin(t * 1.4))
     const step = Math.floor(speechClock)
     if (step !== lastSyllableStep) {
       lastSyllableStep = step
       const r = Math.random()
-      if (r < 0.10) {
-        currentSyllableAmp = 0.08
+      if (r < 0.16) {
+        currentSyllableAmp = 0.05
         currentVowel = 'closed'
       } else {
         currentVowel = r < 0.42 ? 'a' : r < 0.68 ? 'e' : r < 0.83 ? 'o' : r < 0.92 ? 'i' : 'u'
-        currentSyllableAmp = 0.78 + Math.random() * 0.22
-        phys.ahogeVel += (Math.random() - 0.5) * 1.6
+        currentSyllableAmp = 0.70 + Math.random() * 0.22
+        phys.ahogeVel += (Math.random() - 0.5) * 1.1
       }
     }
     const frac = speechClock - step
-    const env = Math.pow(Math.sin(frac * Math.PI), 0.65)
-    targetMouthOpen = clamp(env * currentSyllableAmp + syllablePulse * 0.26, 0, 1.0)
+    const env = Math.pow(Math.sin(frac * Math.PI), 0.80)
+    targetMouthOpen = clamp(env * currentSyllableAmp + syllablePulse * 0.16, 0, 0.95)
     desiredVowel = targetMouthOpen < 0.15 ? 'closed' : (currentVowel === 'closed' ? 'a' : currentVowel)
   } else {
     speechClock = 0
     lastSyllableStep = -1
-    if (pokeImpulse > 0.15) {
-      targetMouthOpen = Math.sin(pokeImpulse * Math.PI) * 0.78
-      desiredVowel = 'e'
-    } else {
-      targetMouthOpen = 0
-      desiredVowel = 'closed'
-    }
+    // 未发声时严格保持闭口（无声音绝不动嘴）
+    targetMouthOpen = 0
+    desiredVowel = 'closed'
   }
 
-  mouthOpenSmooth = lerp(mouthOpenSmooth, targetMouthOpen, clamp(dt * 28, 0, 1))
+  mouthOpenSmooth = lerp(mouthOpenSmooth, targetMouthOpen, clamp(dt * 18, 0, 1))
   params.mouthOpenY = mouthOpenSmooth
 
   // 8. 将全部 Live2D 参数应用到分级 WebGL 网格！

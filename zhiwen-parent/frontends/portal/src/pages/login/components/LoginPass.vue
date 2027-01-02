@@ -104,8 +104,10 @@ const submitForm = async (formEl) => {
           throw new Error(response.msg || response.message || '用户名或密码错误');
         }
         const token = response.data?.access_token || response.data?.token || response.data;
-        await store.setToken(token);
-        sessionStorage.setItem('token', token);
+        await store.setToken(token, {
+          rememberMe: Boolean(fromData.rememberMe),
+          ttlSeconds: response.data?.expires_in_seconds,
+        });
 
         try {
           const userResponse = await getUserInfo();

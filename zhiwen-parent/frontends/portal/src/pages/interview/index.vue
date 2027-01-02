@@ -989,8 +989,11 @@ const requestMediaPermissions = async () => {
   }
 }
 
-// 模拟免外设模式进入（针对沙箱或无物理摄像头的开发环境）
+// 模拟免外设模式进入（针对沙箱或无物理摄像头的开发环境；保留已选麦克风以便默认自动录音）
 const handleEnterWithSimulation = () => {
+  if (selectedAudioId.value) {
+    sessionStorage.setItem(STORAGE_KEYS.AUDIO_DEVICE_ID, selectedAudioId.value)
+  }
   cleanupMediaStream()
   deviceDialogVisible.value = false
   sessionStorage.setItem(STORAGE_KEYS.SIMULATION, 'explicit')

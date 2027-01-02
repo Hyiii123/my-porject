@@ -111,7 +111,7 @@
         </header>
 
         <div v-if="savedRecordings.length === 0" class="rec-archive-empty">
-          本场面试未录制音频。下次进入考场时，点击底部「录音」即可自动永久存档。
+          本场面试暂无录音存档（进入考场已默认自动开启全程永久录音；若本场为旧场次或未授予麦克风权限，则未生成音频）。
         </div>
         <div v-else class="rec-archive-list">
           <div v-for="rec in savedRecordings" :key="rec.id" class="rec-archive-item">

@@ -85,9 +85,17 @@ public class TokenService
 
 
     /**
-     * 创建令牌
+     * 创建令牌（默认 12 小时）
      */
     public Map<String, Object> createToken(LoginUser loginUser)
+    {
+        return createToken(loginUser, false);
+    }
+
+    /**
+     * 创建令牌（支持 7 天免登录）
+     */
+    public Map<String, Object> createToken(LoginUser loginUser, boolean rememberMe)
     {
         String token = IdUtils.fastUUID();
         Long userId = loginUser.getUserid();
@@ -96,7 +104,8 @@ public class TokenService
         loginUser.setUserid(userId);
         loginUser.setUsername(userName);
         loginUser.setIpaddr(IpUtils.getIpAddr());
-        refreshToken(loginUser);
+        long ttlMinutes = rememberMe ? CacheConstants.REMEMBER_ME_EXPIRATION : expireTime;
+        refreshToken(loginUser, ttlMinutes);
 
         // Jwt存储信息
         Map<String, Object> claimsMap = new HashMap<String, Object>();
@@ -107,7 +116,9 @@ public class TokenService
         // 接口返回信息
         Map<String, Object> rspMap = new HashMap<String, Object>();
         rspMap.put("access_token", JwtUtils.createToken(claimsMap));
-        rspMap.put("expires_in", expireTime);
+        rspMap.put("expires_in", ttlMinutes);
+        rspMap.put("expires_in_seconds", ttlMinutes * 60L);
+        rspMap.put("remember_me", rememberMe);
         return rspMap;
     }
 
@@ -299,39 +310,76 @@ public class TokenService
     }
 
     /**
-     * 验证令牌有效期，相差不足120分钟，自动刷新缓存
+     * 根据已有登录态判断会话目标有效期（12小时普通态 / 7天免登录态，零 Redis Schema 变更兼容全集群）
+     */
+    public long resolveTtlMinutes(LoginUser loginUser)
+    {
+        if (loginUser != null && loginUser.getExpireTime() != null && loginUser.getLoginTime() != null)
+        {
+            long spanMs = loginUser.getExpireTime() - loginUser.getLoginTime();
+            if (spanMs > expireTime * MILLIS_MINUTE)
+            {
+                return CacheConstants.REMEMBER_ME_EXPIRATION;
+            }
+        }
+        return expireTime;
+    }
+
+    /**
+     * 验证令牌有效期，普通态不足120分钟、7天免登录态不足24小时自动刷新缓存
      *
      * @param loginUser
      */
     public void verifyToken(LoginUser loginUser)
     {
-        long expireTime = loginUser.getExpireTime();
+        long expireAt = loginUser.getExpireTime();
         long currentTime = System.currentTimeMillis();
-        if (expireTime - currentTime <= MILLIS_MINUTE_TEN)
+        long ttlMinutes = resolveTtlMinutes(loginUser);
+        long refreshThresholdMs = ttlMinutes > expireTime
+                ? CacheConstants.REMEMBER_ME_REFRESH_TIME * MILLIS_MINUTE
+                : MILLIS_MINUTE_TEN;
+        if (expireAt - currentTime <= refreshThresholdMs)
         {
-            refreshToken(loginUser);
+            refreshToken(loginUser, ttlMinutes);
         }
     }
 
     /**
-     * 刷新令牌有效期
+     * 刷新令牌有效期（自动保留 7 天免登录或 12 小时默认时长）
      *
      * @param loginUser 登录信息
      */
     public void refreshToken(LoginUser loginUser)
     {
+        refreshToken(loginUser, resolveTtlMinutes(loginUser));
+    }
+
+    /**
+     * 按指定分钟数刷新令牌有效期
+     *
+     * @param loginUser 登录信息
+     * @param ttlMinutes 有效时长（分钟）
+     */
+    public void refreshToken(LoginUser loginUser, long ttlMinutes)
+    {
+        long effectiveMinutes = ttlMinutes > 0 ? ttlMinutes : expireTime;
         loginUser.setLoginTime(System.currentTimeMillis());
-        loginUser.setExpireTime(loginUser.getLoginTime() + expireTime * MILLIS_MINUTE);
+        loginUser.setExpireTime(loginUser.getLoginTime() + effectiveMinutes * MILLIS_MINUTE);
         // 根据uuid将loginUser缓存
         String userKey = getTokenKey(loginUser.getToken());
-        redisService.setCacheObject(userKey, loginUser, expireTime, TimeUnit.MINUTES);
+        redisService.setCacheObject(userKey, loginUser, effectiveMinutes, TimeUnit.MINUTES);
         if (loginUser.getUserid() != null)
         {
             try
             {
                 String indexKey = CacheConstants.USER_TOKENS_KEY + loginUser.getUserid();
                 redisService.sAdd(indexKey, userKey);
-                redisService.expire(indexKey, expireTime + 5, TimeUnit.MINUTES);
+                long targetSeconds = (effectiveMinutes + 5) * 60L;
+                long currentExpire = redisService.getExpire(indexKey);
+                if (currentExpire < targetSeconds)
+                {
+                    redisService.expire(indexKey, targetSeconds, TimeUnit.SECONDS);
+                }
             }
             catch (Exception ignored)
             {

@@ -13,7 +13,8 @@ export const emailLogin = (data) => {
 			email: data.email,
 			password: data.code,
 			code: data.code,
-			type: "email"
+			type: "email",
+			rememberMe: Boolean(data.rememberMe)
 		},
 		withCredentials: true
 	});
@@ -23,7 +24,8 @@ export const phoneLogins = (params) => {
 	if (params.email || (params.cellPhone && params.cellPhone.includes('@'))) {
 		return emailLogin({
 			email: params.email || params.cellPhone,
-			code: params.code || params.password
+			code: params.code || params.password,
+			rememberMe: Boolean(params.rememberMe)
 		});
 	}
 	params.type = PHONE_LOGIN_TYPE;

@@ -142,7 +142,21 @@ const pulseSyllable = () => {
   if (renderer) renderer.pulseSyllable()
 }
 
-defineExpose({ pulseSyllable })
+const setAudioLevel = (level = 0, vowel = 'closed', active = false) => {
+  if (useLive2DMode.value && stageLive2DRef.value?.setAudioLevel) {
+    stageLive2DRef.value.setAudioLevel(level, vowel, active)
+    return
+  }
+  if (use3DMode.value && stage3DRef.value?.setAudioLevel) {
+    stage3DRef.value.setAudioLevel(level, vowel, active)
+    return
+  }
+  if (renderer && typeof renderer.setAudioLevel === 'function') {
+    renderer.setAudioLevel(level, vowel, active)
+  }
+}
+
+defineExpose({ pulseSyllable, setAudioLevel })
 
 watch(() => props.persona, (val) => {
   fallbackTo25D.value = false

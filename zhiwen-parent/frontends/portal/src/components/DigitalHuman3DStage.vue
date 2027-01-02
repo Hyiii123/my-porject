@@ -82,7 +82,10 @@ let syllablePhase = 0
 let speechClock = 0
 let lastSyllableStep = -1
 let currentViseme = 0 // 0: A (大开口), 1: E (自然微笑开口), 2: O (圆唇开口)
-let currentSyllableAmp = 0.85
+let currentSyllableAmp = 0.78
+let audioDrivenActive = false
+let audioDrivenLevel = 0
+let audioDrivenVowel = 'closed'
 let blinkTimer = 2.6
 let blinkProgress = -1
 let doubleBlinkPending = false
@@ -172,10 +175,16 @@ const pulseSyllable = () => {
   syllablePhase += 1.35 + Math.random() * 0.8
   const r = Math.random()
   currentViseme = r < 0.52 ? 0 : r < 0.82 ? 1 : 2
-  currentSyllableAmp = 0.78 + Math.random() * 0.22
+  currentSyllableAmp = 0.72 + Math.random() * 0.20
 }
 
-defineExpose({ pulseSyllable })
+const setAudioLevel = (level = 0, vowel = 'a', active = true) => {
+  audioDrivenActive = Boolean(active)
+  audioDrivenLevel = clamp(Number(level) || 0, 0, 1)
+  audioDrivenVowel = vowel || 'closed'
+}
+
+defineExpose({ pulseSyllable, setAudioLevel })
 
 const setMorph = (name, value) => {
   const v = clamp(value, 0, 1)
@@ -443,48 +452,62 @@ const animate = (now) => {
   const targetBlink = blinkProgress >= 0 ? Math.sin(blinkProgress * Math.PI) : 0
   blinkSmooth = lerp(blinkSmooth, targetBlink, clamp(dt * 24, 0, 1))
 
-  // 6. 实时 TTS 音节 + 自然中文语流多口型（A / E / O）张合驱动
-  syllablePulse = Math.max(0, syllablePulse - dt * 5.2)
+  // 6. 实时音频包络 / 正常中文语速多口型（A / E / O）张合驱动
+  syllablePulse = Math.max(0, syllablePulse - dt * 4.2)
   let targetOpenA = 0
   let targetOpenO = 0
   let targetWideE = 0
-  if (props.isSpeaking) {
-    // 约 4.6 音节/秒自然语流，即使浏览器中文 TTS 不触发 onboundary 也能清晰张合嘴型
-    speechClock += dt * (4.4 + 0.55 * Math.sin(t * 1.7))
+  if (props.isSpeaking && audioDrivenActive) {
+    speechClock = 0
+    lastSyllableStep = -1
+    const energy = audioDrivenLevel < 0.06 ? 0 : clamp(audioDrivenLevel * 0.90, 0, 0.90)
+    if (energy > 0.01) {
+      if (audioDrivenVowel === 'o' || audioDrivenVowel === 'u') {
+        targetOpenO = clamp(energy * 0.86, 0, 0.88)
+        targetOpenA = clamp(energy * 0.16, 0, 0.18)
+      } else if (audioDrivenVowel === 'e' || audioDrivenVowel === 'i') {
+        targetWideE = clamp(energy * 0.84, 0, 0.88)
+        targetOpenA = clamp(energy * 0.22, 0, 0.26)
+      } else {
+        targetOpenA = clamp(energy * 0.88, 0, 0.90)
+        targetWideE = clamp(energy * 0.16, 0, 0.20)
+      }
+    }
+  } else if (props.isSpeaking) {
+    // 约 3.4 音节/秒正常自然语速，匹配 1.0x 语速
+    speechClock += dt * (3.4 + 0.35 * Math.sin(t * 1.4))
     const step = Math.floor(speechClock)
     if (step !== lastSyllableStep) {
       lastSyllableStep = step
       const r = Math.random()
-      // 约 10% 概率短促停顿换气，其余按 A / E / O 元音自然交替
-      if (r < 0.10) {
-        currentSyllableAmp = 0.12
+      if (r < 0.16) {
+        currentSyllableAmp = 0.06
       } else {
         currentViseme = r < 0.56 ? 0 : r < 0.82 ? 1 : 2
-        currentSyllableAmp = 0.70 + Math.random() * 0.26
+        currentSyllableAmp = 0.66 + Math.random() * 0.22
       }
     }
     const frac = speechClock - step
-    // 清晰的张开—闭合音节包络（波谷接近闭合，波峰充分张开，肉眼辨识度极高）
-    const syllableEnv = Math.pow(Math.sin(frac * Math.PI), 0.72)
-    const energy = clamp(syllableEnv * currentSyllableAmp + syllablePulse * 0.28, 0, 1.0)
+    const syllableEnv = Math.pow(Math.sin(frac * Math.PI), 0.82)
+    const energy = clamp(syllableEnv * currentSyllableAmp + syllablePulse * 0.16, 0, 0.90)
 
     if (currentViseme === 0) {
-      targetOpenA = clamp(energy * 0.92, 0, 0.94)
-      targetWideE = clamp(energy * 0.18, 0, 0.22)
+      targetOpenA = clamp(energy * 0.88, 0, 0.90)
+      targetWideE = clamp(energy * 0.16, 0, 0.20)
     } else if (currentViseme === 1) {
-      targetWideE = clamp(energy * 0.88, 0, 0.92)
-      targetOpenA = clamp(energy * 0.26, 0, 0.32)
+      targetWideE = clamp(energy * 0.84, 0, 0.88)
+      targetOpenA = clamp(energy * 0.22, 0, 0.28)
     } else {
-      targetOpenO = clamp(energy * 0.90, 0, 0.94)
-      targetOpenA = clamp(energy * 0.16, 0, 0.22)
+      targetOpenO = clamp(energy * 0.86, 0, 0.88)
+      targetOpenA = clamp(energy * 0.14, 0, 0.20)
     }
   } else {
     speechClock = 0
     lastSyllableStep = -1
   }
-  mouthOpenSmooth = lerp(mouthOpenSmooth, targetOpenA, clamp(dt * 24, 0, 1))
-  mouthOSmooth = lerp(mouthOSmooth, targetOpenO, clamp(dt * 22, 0, 1))
-  mouthWideSmooth = lerp(mouthWideSmooth, targetWideE, clamp(dt * 22, 0, 1))
+  mouthOpenSmooth = lerp(mouthOpenSmooth, targetOpenA, clamp(dt * 18, 0, 1))
+  mouthOSmooth = lerp(mouthOSmooth, targetOpenO, clamp(dt * 17, 0, 1))
+  mouthWideSmooth = lerp(mouthWideSmooth, targetWideE, clamp(dt * 17, 0, 1))
 
   const targetSmile = props.isListening ? 0.38 : props.isSpeaking ? 0.16 : props.isThinking ? 0.06 : 0.16
   smileSmooth = lerp(smileSmooth, targetSmile, clamp(dt * 4.5, 0, 1))

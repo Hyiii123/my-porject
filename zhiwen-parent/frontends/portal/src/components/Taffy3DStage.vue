@@ -87,8 +87,8 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 
 const props = defineProps({
-  modelUrl: { type: String, default: '/avatar/taffy/v3/taffy_3d.glb?v=4' },
-  posterUrl: { type: String, default: '/avatar/taffy/v3/taffy_idle.webp?v=4' },
+  modelUrl: { type: String, default: '/avatar/taffy/v3/taffy_3d.glb?v=6' },
+  posterUrl: { type: String, default: '/avatar/taffy/v3/taffy_idle.webp?v=6' },
   isSpeaking: { type: Boolean, default: false },
   isListening: { type: Boolean, default: false },
   isThinking: { type: Boolean, default: false },
@@ -130,12 +130,15 @@ let camDistCurrent = 1.22
 let camTargetYCurrent = 0.305
 let camPosYCurrent = 0.340
 
-// 实时语音口型动力学（A / E / O 三元音交替 + TTS onboundary 脉冲）
+// 实时语音口型动力学（优先真实音频包络驱动，浏览器 TTS 回退自然正常语速节拍）
 let syllablePulse = 0
 let speechClock = 0
 let lastSyllableStep = -1
 let currentViseme = 0 // 0: Mouth_Open_A, 1: Mouth_Wide_E, 2: Mouth_Open_O
-let currentSyllableAmp = 0.88
+let currentSyllableAmp = 0.80
+let audioDrivenActive = false
+let audioDrivenLevel = 0
+let audioDrivenVowel = 'closed'
 let mouthOpenASmooth = 0
 let mouthOpenOSmooth = 0
 let mouthWideESmooth = 0
@@ -283,14 +286,20 @@ const pulseSyllable = () => {
   syllablePulse = 1.0
   const r = Math.random()
   currentViseme = r < 0.54 ? 0 : r < 0.82 ? 1 : 2
-  currentSyllableAmp = 0.82 + Math.random() * 0.18
+  currentSyllableAmp = 0.74 + Math.random() * 0.20
+}
+
+const setAudioLevel = (level = 0, vowel = 'a', active = true) => {
+  audioDrivenActive = Boolean(active)
+  audioDrivenLevel = clamp(Number(level) || 0, 0, 1)
+  audioDrivenVowel = vowel || 'closed'
 }
 
 const triggerPokeReaction = () => {
   pokeImpulse = 1.0
 }
 
-defineExpose({ pulseSyllable, triggerPokeReaction, resetCamera, setViewMode })
+defineExpose({ pulseSyllable, setAudioLevel, triggerPokeReaction, resetCamera, setViewMode })
 
 const setMorph = (name, value) => {
   const v = clamp(value, 0, 1)
@@ -627,9 +636,9 @@ const animate = (now) => {
   let bodyLiftY = breath * 0.0026 + pokeBounceY + cheerBounceY
 
   if (props.isSpeaking) {
-    headStatePitch += Math.sin(t * 5.2) * 0.026
-    headStateYaw += Math.sin(t * 2.1) * 0.042
-    headStateRoll += Math.sin(t * 2.7) * 0.024
+    headStatePitch += Math.sin(t * 3.2) * 0.018
+    headStateYaw += Math.sin(t * 1.6) * 0.032
+    headStateRoll += Math.sin(t * 2.0) * 0.018
   } else if (props.isThinking) {
     headStateRoll += 0.068 + Math.sin(t * 1.1) * 0.016
     headStateYaw += -0.065
@@ -693,69 +702,79 @@ const animate = (now) => {
   const targetBlink = blinkProgress >= 0 ? Math.sin(blinkProgress * Math.PI) * 0.94 : 0
   blinkSmooth = lerp(blinkSmooth, targetBlink, clamp(dt * 26, 0, 1))
 
-  // 6. 核心：60fps 真实 3D 说话口型同步驱动（A / E / O 多元音清晰张合）
-  syllablePulse = Math.max(0, syllablePulse - dt * 5.0)
+  // 6. 核心：60fps 真实 3D 说话口型同步驱动（优先音频波形包络实时同步，无音频流时按正常自然中文语速 3.4 音节/秒驱动）
+  syllablePulse = Math.max(0, syllablePulse - dt * 4.2)
   let targetOpenA = 0
   let targetOpenO = 0
   let targetWideE = 0
   let speakEnergy = 0
 
-  if (props.isSpeaking) {
-    // 4.8 音节/秒自然中文语流节拍，即使浏览器中文 TTS 不触发 onboundary 也能清晰生动地张合嘴型！
-    speechClock += dt * (4.7 + 0.6 * Math.sin(t * 1.9))
+  if (props.isSpeaking && audioDrivenActive) {
+    speechClock = 0
+    lastSyllableStep = -1
+    speakEnergy = audioDrivenLevel < 0.06 ? 0 : clamp(audioDrivenLevel * 0.92, 0, 0.92)
+    if (speakEnergy > 0.01) {
+      if (audioDrivenVowel === 'o' || audioDrivenVowel === 'u') {
+        targetOpenO = clamp(speakEnergy * 0.86, 0, 0.88)
+        targetOpenA = clamp(speakEnergy * 0.14, 0, 0.16)
+      } else if (audioDrivenVowel === 'e' || audioDrivenVowel === 'i') {
+        targetWideE = clamp(speakEnergy * 0.86, 0, 0.88)
+        targetOpenA = clamp(speakEnergy * 0.18, 0, 0.20)
+      } else {
+        targetOpenA = clamp(speakEnergy * 0.88, 0, 0.90)
+        targetWideE = clamp(speakEnergy * 0.12, 0, 0.15)
+      }
+    }
+  } else if (props.isSpeaking) {
+    // 浏览器自然语音回退：约 3.4 音节/秒自然正常语速（与 1.0 倍中文播报节奏对齐，含自然句间换气微闭）
+    speechClock += dt * (3.4 + 0.35 * Math.sin(t * 1.4))
     const step = Math.floor(speechClock)
     if (step !== lastSyllableStep) {
       lastSyllableStep = step
       const r = Math.random()
-      if (r < 0.09) {
-        // 短促句间换气微闭
-        currentSyllableAmp = 0.14
+      if (r < 0.16) {
+        currentSyllableAmp = 0.06
       } else {
         currentViseme = r < 0.56 ? 0 : r < 0.82 ? 1 : 2
-        currentSyllableAmp = 0.78 + Math.random() * 0.22
+        currentSyllableAmp = 0.68 + Math.random() * 0.22
       }
     }
     const frac = speechClock - step
-    // 清晰的高对比度张开—闭合音节包络（波谷接近闭合，波峰充分张大嘴露出牙齿与舌头，肉眼极具表现力！）
-    const syllableEnv = Math.pow(Math.sin(frac * Math.PI), 0.68)
-    const propBoost = props.mouthShape === 'open' ? 0.18 : props.mouthShape === 'o' ? 0.14 : props.mouthShape === 'half' ? 0.08 : 0.0
-    speakEnergy = clamp(syllableEnv * currentSyllableAmp + syllablePulse * 0.26 + propBoost, 0, 1.0)
+    const syllableEnv = Math.pow(Math.sin(frac * Math.PI), 0.82)
+    speakEnergy = clamp(syllableEnv * currentSyllableAmp + syllablePulse * 0.16, 0, 0.90)
 
-    if (props.mouthShape === 'o' || currentViseme === 2) {
-      targetOpenO = clamp(speakEnergy * 0.92, 0, 0.95)
+    if (currentViseme === 2) {
+      targetOpenO = clamp(speakEnergy * 0.86, 0, 0.88)
       targetOpenA = clamp(speakEnergy * 0.14, 0, 0.18)
     } else if (currentViseme === 1) {
-      targetWideE = clamp(speakEnergy * 0.92, 0, 0.95)
+      targetWideE = clamp(speakEnergy * 0.86, 0, 0.88)
       targetOpenA = clamp(speakEnergy * 0.18, 0, 0.22)
     } else {
-      targetOpenA = clamp(speakEnergy * 0.92, 0, 0.95)
+      targetOpenA = clamp(speakEnergy * 0.86, 0, 0.88)
       targetWideE = clamp(speakEnergy * 0.12, 0, 0.16)
     }
   } else {
     speechClock = 0
     lastSyllableStep = -1
-    // 常态/待机/聆听时严格保持闭口；仅在欢呼或被戳互动时微张笑口
-    if (cheerPulse > 0.15) {
-      targetOpenA = cheerPulse * 0.52
-      targetWideE = cheerPulse * 0.42
-    } else if (pokeImpulse > 0.12) {
-      targetWideE = Math.sin(pokeImpulse * Math.PI) * 0.56
-    }
+    // 未发声时严格保持闭口（无声音绝不动嘴）
+    targetOpenA = 0
+    targetOpenO = 0
+    targetWideE = 0
   }
 
-  mouthOpenASmooth = lerp(mouthOpenASmooth, targetOpenA, clamp(dt * 26, 0, 1))
-  mouthOpenOSmooth = lerp(mouthOpenOSmooth, targetOpenO, clamp(dt * 24, 0, 1))
-  mouthWideESmooth = lerp(mouthWideESmooth, targetWideE, clamp(dt * 24, 0, 1))
+  mouthOpenASmooth = lerp(mouthOpenASmooth, targetOpenA, clamp(dt * 18, 0, 1))
+  mouthOpenOSmooth = lerp(mouthOpenOSmooth, targetOpenO, clamp(dt * 17, 0, 1))
+  mouthWideESmooth = lerp(mouthWideESmooth, targetWideE, clamp(dt * 17, 0, 1))
 
   const targetSmile = props.mood === 'cheer'
-    ? 0.65
+    ? 0.55
     : props.isListening
-      ? 0.45
+      ? 0.28
       : props.isSpeaking
-        ? 0.20
+        ? 0.14
         : props.isThinking
-          ? 0.10
-          : 0.32
+          ? 0.05
+          : 0.15
   mouthSmileSmooth = lerp(mouthSmileSmooth, targetSmile, clamp(dt * 5.0, 0, 1))
 
   setMorph('Blink', blinkSmooth)

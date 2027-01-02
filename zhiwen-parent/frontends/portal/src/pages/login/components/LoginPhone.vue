@@ -157,14 +157,17 @@ const submitForm = async (formEl) => {
   try {
     const response = await emailLogin({
       email: fromData.email.trim(),
-      code: fromData.code.trim()
+      code: fromData.code.trim(),
+      rememberMe: Boolean(fromData.rememberMe)
     });
     if (response.code !== 200 || !response.data) {
       throw new Error(response.msg || response.message || '登录失败，请检查验证码');
     }
     const token = response.data?.access_token || response.data?.token || response.data;
-    await store.setToken(token);
-    sessionStorage.setItem('token', token);
+    await store.setToken(token, {
+      rememberMe: Boolean(fromData.rememberMe),
+      ttlSeconds: response.data?.expires_in_seconds,
+    });
 
     try {
       const userResponse = await getUserInfo();

@@ -456,7 +456,7 @@
           class="dock-btn rec-archive-btn"
           :class="{ recording: isArchivingAudio }"
           :disabled="uploadingRecording"
-          :title="isArchivingAudio ? '点击停止并将录音永久保存至服务器' : '开启全程永久录音（保存至个人中心「我的面试」）'"
+          :title="isArchivingAudio ? '已默认开启全程永久录音，点击可提前停止并保存至服务器' : '重新开启全程永久录音（进入考场默认自动开启，交卷自动存档）'"
           @click="toggleSessionRecording"
         >
           <span class="archive-rec-dot" :class="{ on: isArchivingAudio }"></span>
@@ -597,7 +597,7 @@
             </button>
           </div>
           <div v-if="savedSessionRecordings.length === 0" class="drawer-rec-empty">
-            暂无录音存档。点击「开始新录音」或底部「录音」，结束面试时将自动永久归档至个人中心「我的面试」。
+            当前暂无已落盘分段；进入考场后已默认开启全程永久录音，交卷或离开考场时将自动永久归档至面试宝典与报告页。
           </div>
           <div v-else class="drawer-rec-list">
             <div v-for="rec in savedSessionRecordings" :key="rec.id" class="drawer-rec-item">
@@ -986,7 +986,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getInterviewDetail,
@@ -1017,6 +1017,7 @@ import {
   float32ToWavBlob
 } from '@/utils/localWasmTts.js'
 import TtsOverloadModal from '@/components/TtsOverloadModal.vue'
+import { attachAudioLipSync } from '@/utils/audioLipSync.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
 import {
   acquireCandidateMedia,
@@ -1094,6 +1095,7 @@ let sessionRecClonedTrack = null
 let sessionRecChunks = []
 let sessionRecTimer = null
 let sessionRecMimeType = 'audio/webm'
+let userStoppedSessionRecording = false
 
 const pickSupportedAudioMime = () => {
   if (typeof MediaRecorder === 'undefined') return ''
@@ -1130,19 +1132,66 @@ const cleanupSessionRecorderTracks = () => {
   sessionMediaRecorder = null
 }
 
-const startSessionRecording = () => {
-  if (isArchivingAudio.value || uploadingRecording.value) return
+const startSessionRecording = async ({ auto = false } = {}) => {
+  if (isArchivingAudio.value || uploadingRecording.value || isCompleted.value) return
   if (typeof MediaRecorder === 'undefined') {
-    ElMessage.warning('当前浏览器不支持录音功能，请使用新版 Chrome / Edge')
+    if (!auto) {
+      ElMessage.warning('当前浏览器不支持录音功能，请使用新版 Chrome / Edge')
+    }
     return
   }
-  const realAudioTrack = candidateStream && candidateStream.getAudioTracks ? candidateStream.getAudioTracks()[0] : null
+  let realAudioTrack = candidateStream && candidateStream.getAudioTracks ? candidateStream.getAudioTracks()[0] : null
   if (!realAudioTrack || realAudioTrack.readyState !== 'live' || isVirtualAudio.value) {
-    ElMessage.warning('当前未连接物理麦克风（虚拟通道无音频），请接入麦克风后再开启永久录音')
-    return
+    const hasHardwareApi = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+    if (!auto && hasHardwareApi) {
+      try {
+        const savedAudioId = sessionStorage.getItem(STORAGE_KEYS.AUDIO_DEVICE_ID) || ''
+        const audioStream = await navigator.mediaDevices.getUserMedia({
+          audio: savedAudioId
+            ? { deviceId: { ideal: savedAudioId }, echoCancellation: true, noiseSuppression: true }
+            : { echoCancellation: true, noiseSuppression: true }
+        })
+        if (isRoomUnmounted) {
+          stopMediaStream(audioStream)
+          return
+        }
+        const newTrack = audioStream.getAudioTracks()[0]
+        if (newTrack && newTrack.readyState === 'live') {
+          if (candidateStream) {
+            candidateStream.getAudioTracks().forEach(t => {
+              try { candidateStream.removeTrack(t); t.stop() } catch (e) {}
+            })
+            candidateStream.addTrack(newTrack)
+          } else {
+            candidateStream = new MediaStream([newTrack])
+          }
+          isVirtualAudio.value = false
+          micActive.value = true
+          if (virtualAudioInterval) {
+            clearInterval(virtualAudioInterval)
+            virtualAudioInterval = null
+          }
+          bindCandidateAudioAnalyser(newTrack)
+          realAudioTrack = newTrack
+        }
+      } catch (e) {
+        console.warn('手动开启录音请求麦克风失败:', e)
+      }
+    }
+    if (!realAudioTrack || realAudioTrack.readyState !== 'live' || isVirtualAudio.value) {
+      if (!auto) {
+        ElMessage.warning(
+          hasHardwareApi
+            ? '当前未连接物理麦克风或未授予麦克风权限，请允许权限后再开启永久录音'
+            : '当前非 HTTPS 安全环境，浏览器禁止调用麦克风，请通过 HTTPS 访问考场开启永久录音'
+        )
+      }
+      return
+    }
   }
   try {
     sessionRecClonedTrack = realAudioTrack.clone()
+    sessionRecClonedTrack.enabled = Boolean(micActive.value)
     const stream = new MediaStream([sessionRecClonedTrack])
     const mime = pickSupportedAudioMime()
     const options = mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 }
@@ -1160,13 +1209,22 @@ const startSessionRecording = () => {
     recorder.start(1000)
     sessionMediaRecorder = recorder
     isArchivingAudio.value = true
+    userStoppedSessionRecording = false
     sessionRecTimer = setInterval(() => {
       archiveRecSeconds.value++
     }, 1000)
-    ElMessage.success('已开始面试永久录音，点击「保存」或结束面试时自动存档')
+    ElMessage.success(
+      auto
+        ? '已默认开启本场全程永久录音，交卷或离开考场时自动存档'
+        : '已开始面试永久录音，点击「保存」或结束面试时自动存档'
+    )
   } catch (err) {
     cleanupSessionRecorderTracks()
-    ElMessage.error('启动录音失败：' + (err.message || '设备不支持'))
+    if (!auto) {
+      ElMessage.error('启动录音失败：' + (err.message || '设备不支持'))
+    } else {
+      console.warn('自动启动面试永久录音失败:', err)
+    }
   }
 }
 
@@ -1250,9 +1308,11 @@ const stopAndSaveSessionRecording = async ({ quietIfEmpty = false } = {}) => {
 
 const toggleSessionRecording = () => {
   if (isArchivingAudio.value) {
+    userStoppedSessionRecording = true
     stopAndSaveSessionRecording()
   } else {
-    startSessionRecording()
+    userStoppedSessionRecording = false
+    startSessionRecording({ auto: false })
   }
 }
 
@@ -1502,6 +1562,43 @@ const currentTaffySprite = computed(() => {
   return TAFFY_SPRITES.idle
 })
 
+let detachActiveAudioLipSync = null
+let isAudioLipSyncActive = false
+
+const pushAudioLipSync = (level = 0, vowel = 'closed', active = false) => {
+  isAudioLipSyncActive = Boolean(active)
+  if (digitalHumanRef.value && typeof digitalHumanRef.value.setAudioLevel === 'function') {
+    digitalHumanRef.value.setAudioLevel(level, vowel, active)
+  }
+  if (taffy3DRef.value && typeof taffy3DRef.value.setAudioLevel === 'function') {
+    taffy3DRef.value.setAudioLevel(level, vowel, active)
+  }
+  if (active) {
+    if (!isInterviewerSpeaking.value || level < 0.09) {
+      taffyMouthShape.value = 'closed'
+    } else if (level < 0.36) {
+      taffyMouthShape.value = 'half'
+    } else if (vowel === 'o' || vowel === 'u') {
+      taffyMouthShape.value = 'o'
+    } else {
+      taffyMouthShape.value = 'open'
+    }
+  } else if (!isInterviewerSpeaking.value) {
+    taffyMouthShape.value = 'closed'
+  }
+}
+
+const clearAudioLipSync = () => {
+  if (detachActiveAudioLipSync) {
+    const fn = detachActiveAudioLipSync
+    detachActiveAudioLipSync = null
+    try { fn() } catch (e) {}
+  } else {
+    pushAudioLipSync(0, 'closed', false)
+  }
+  isAudioLipSyncActive = false
+}
+
 const stopTaffyLipSync = () => {
   if (taffyLipSyncInterval) {
     clearInterval(taffyLipSyncInterval)
@@ -1512,18 +1609,19 @@ const stopTaffyLipSync = () => {
 
 const startTaffyLipSync = () => {
   stopTaffyLipSync()
-  // 拟真动漫声优说话口型序列 (连续张合循环，100ms 一跳，流畅生动)：
-  const sequence = ['half', 'open', 'half', 'o', 'open', 'half', 'open', 'o', 'half', 'closed']
+  if (isAudioLipSyncActive) return
+  // 2D 立绘兜底口型节拍（仅在无音频流分析器时启用，220ms 自然正常语速节奏）
+  const sequence = ['half', 'open', 'half', 'o', 'half', 'closed']
   let idx = 0
   taffyMouthShape.value = sequence[0]
   taffyLipSyncInterval = setInterval(() => {
-    if (!isInterviewerSpeaking.value) {
+    if (!isInterviewerSpeaking.value || isAudioLipSyncActive) {
       stopTaffyLipSync()
       return
     }
     idx++
     taffyMouthShape.value = sequence[idx % sequence.length]
-  }, 100)
+  }, 220)
 }
 
 const triggerMouthAnimationTest = () => {
@@ -1533,15 +1631,7 @@ const triggerMouthAnimationTest = () => {
     ? '你好呀！我是你的主考官永雏塔菲，说话口型张合动画与实时语音测试一切正常喵~！'
     : `你好，我是今天的面试官${currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}，当前口型同步与语音播放一切正常。`
   currentSpeechText.value = testText
-  isInterviewerSpeaking.value = true
-  startTaffyLipSync()
-
-  if (speechDurationTimer) clearTimeout(speechDurationTimer)
-  speechDurationTimer = setTimeout(() => {
-    isInterviewerSpeaking.value = false
-    stopTaffyLipSync()
-  }, 5500)
-
+  // 严格等真实声音开始播放后再张嘴，合成/缓冲期间保持闭口
   speakQuestionText(testText)
   ElMessage.success(`✨ 正在播放 ${currentPersonaMeta.value.name} 说话口型动效与语音测试`)
 }
@@ -2753,7 +2843,11 @@ const goToReport = () => {
   router.push({ name: 'interviewReport', params: { id: targetId } })
 }
 
-const handleBack = () => {
+const handleBack = async () => {
+  if (isArchivingAudio.value) {
+    ElMessage.info('正在自动保存本场面试录音…')
+    await stopAndSaveSessionRecording({ quietIfEmpty: true })
+  }
   router.push({ name: 'interviewIndex' })
 }
 
@@ -2891,14 +2985,49 @@ const initCandidateMedia = async ({ forceHardware = false } = {}) => {
     }
   }
 
-  if (isExplicitSimulation || !hasHardwareApi) {
+  if (!hasHardwareApi) {
     await attachVirtualVideo()
     isVirtualAudio.value = true
     micActive.value = true
     startVirtualAudioLoop()
-    if (forceHardware && !hasHardwareApi) {
+    if (forceHardware) {
       ElMessage.warning('当前非 HTTPS 安全环境，浏览器禁止调用物理摄像头')
     }
+    return
+  }
+
+  // 无摄像头演示模式：画面保持虚拟数字人，但仍静默尝试接入物理麦克风，确保默认自动开启全程永久录音
+  if (isExplicitSimulation) {
+    await attachVirtualVideo()
+    try {
+      const savedAudioId = sessionStorage.getItem(STORAGE_KEYS.AUDIO_DEVICE_ID) || ''
+      const audioStream = await navigator.mediaDevices.getUserMedia({
+        audio: savedAudioId
+          ? { deviceId: { ideal: savedAudioId }, echoCancellation: true, noiseSuppression: true }
+          : { echoCancellation: true, noiseSuppression: true }
+      })
+      if (isRoomUnmounted) {
+        stopMediaStream(audioStream)
+        return
+      }
+      const audioTrack = audioStream.getAudioTracks()[0]
+      if (audioTrack && audioTrack.readyState === 'live') {
+        candidateStream = audioStream
+        isVirtualAudio.value = false
+        micActive.value = true
+        bindCandidateAudioAnalyser(audioTrack)
+        if (!isCompleted.value && !userStoppedSessionRecording && !isArchivingAudio.value) {
+          startSessionRecording({ auto: true })
+        }
+        return
+      }
+      stopMediaStream(audioStream)
+    } catch (e) {
+      console.warn('无摄像头演示模式下静默接入物理麦克风失败，降级虚拟音频:', e)
+    }
+    isVirtualAudio.value = true
+    micActive.value = true
+    startVirtualAudioLoop()
     return
   }
 
@@ -2938,6 +3067,9 @@ const initCandidateMedia = async ({ forceHardware = false } = {}) => {
       isVirtualAudio.value = false
       micActive.value = true
       bindCandidateAudioAnalyser(result.audioTrack)
+      if (!isCompleted.value && !userStoppedSessionRecording && !isArchivingAudio.value) {
+        startSessionRecording({ auto: true })
+      }
     } else {
       isVirtualAudio.value = true
       micActive.value = true
@@ -2999,6 +3131,9 @@ const toggleMic = () => {
   if (audioTracks.length > 0) {
     audioTracks[0].enabled = !audioTracks[0].enabled
     micActive.value = audioTracks[0].enabled
+    if (sessionRecClonedTrack) {
+      sessionRecClonedTrack.enabled = micActive.value
+    }
     if (!micActive.value && isRecording.value) stopSpeechRecordingOnly(true)
     showNotice(micActive.value ? '麦克风已开启' : '麦克风已静音', 'info')
   } else {
@@ -3061,6 +3196,7 @@ const stopAllTts = () => {
     speechDurationTimer = null
   }
   isInterviewerSpeaking.value = false
+  clearAudioLipSync()
   stopTaffyLipSync()
   if (ttsHeartbeatInterval) {
     clearInterval(ttsHeartbeatInterval)
@@ -3177,9 +3313,7 @@ const speakBrowserSpeech = (text) => {
 
   ttsSessionId++
   const mySessionId = ttsSessionId
-  const speakRequestedAt = Date.now()
-  let ttsActuallyStarted = false
-  let ttsStartedAt = 0
+  let hasNativeBoundary = false
 
   if (ttsSpeakDelayTimer) {
     clearTimeout(ttsSpeakDelayTimer)
@@ -3189,6 +3323,9 @@ const speakBrowserSpeech = (text) => {
     clearInterval(ttsHeartbeatInterval)
     ttsHeartbeatInterval = null
   }
+  clearAudioLipSync()
+  isInterviewerSpeaking.value = false
+  stopTaffyLipSync()
   if (needCancel) {
     try {
       synth.cancel()
@@ -3207,6 +3344,7 @@ const speakBrowserSpeech = (text) => {
   const finishSpeakingSession = () => {
     if (mySessionId !== ttsSessionId) return
     isInterviewerSpeaking.value = false
+    clearAudioLipSync()
     stopTaffyLipSync()
     if (speechDurationTimer) {
       clearTimeout(speechDurationTimer)
@@ -3219,35 +3357,13 @@ const speakBrowserSpeech = (text) => {
     autoListenAfterInterviewer()
   }
 
-  // 立即激活说话视觉状态、口型张合动效与拟真中文音节节拍器
-  isInterviewerSpeaking.value = true
-  startTaffyLipSync()
-  triggerStageSyllablePulse()
+  if (!synth) return
 
-  let heartbeatTick = 0
-  ttsHeartbeatInterval = setInterval(() => {
-    if (mySessionId !== ttsSessionId || !isInterviewerSpeaking.value) {
-      clearInterval(ttsHeartbeatInterval)
-      ttsHeartbeatInterval = null
-      return
-    }
-    heartbeatTick++
-    triggerStageSyllablePulse()
-    // 每 ~2.4s 仅在浏览器异常挂起为 paused 时恢复，绝不主动 pause() 造成 Edge 断音卡死
-    if (synth && heartbeatTick % 13 === 0 && synth.paused) {
-      try { synth.resume() } catch (e) {}
-    }
-  }, 185)
-
-  // 自然朗读估算时长：用于兜底无语音包/静默环境或浏览器 TTS 挂起时的口型动画节奏
-  const naturalVisualDuration = Math.min(18000, Math.max(3800, spoken.length * 155))
-  const safetyMaxDuration = Math.min(45000, Math.max(5500, spoken.length * 280))
+  const safetyMaxDuration = Math.min(45000, Math.max(6000, spoken.length * 320))
   if (speechDurationTimer) clearTimeout(speechDurationTimer)
   speechDurationTimer = setTimeout(() => {
     finishSpeakingSession()
-  }, synth ? safetyMaxDuration : naturalVisualDuration)
-
-  if (!synth) return
+  }, safetyMaxDuration)
 
   const doSpeak = () => {
     if (mySessionId !== ttsSessionId) return
@@ -3265,37 +3381,43 @@ const speakBrowserSpeech = (text) => {
       }
       utterance.lang = 'zh-CN'
       utterance.volume = 1.0
-      utterance.rate = currentPersonaMeta.value.voiceRate || 1.02
-      utterance.pitch = currentPersonaMeta.value.voicePitch || 1.0
+      utterance.rate = Number(currentPersonaMeta.value.voiceRate || 1.0)
+      utterance.pitch = Number(currentPersonaMeta.value.voicePitch || 1.0)
 
       utterance.onboundary = () => {
-        if (mySessionId !== ttsSessionId) return
+        if (mySessionId !== ttsSessionId || !isInterviewerSpeaking.value) return
+        hasNativeBoundary = true
         triggerStageSyllablePulse()
       }
 
       utterance.onstart = () => {
         if (mySessionId !== ttsSessionId) return
-        ttsActuallyStarted = true
-        ttsStartedAt = Date.now()
         isInterviewerSpeaking.value = true
         audioAutoplayBlocked.value = false
         startTaffyLipSync()
         triggerStageSyllablePulse()
+
+        let heartbeatTick = 0
+        if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
+        // 仅在真正发声后按正常中文语速 (~3.4 音节/秒 -> 290ms) 驱动；若浏览器支持 onboundary 则交由真实词边界驱动
+        ttsHeartbeatInterval = setInterval(() => {
+          if (mySessionId !== ttsSessionId || !isInterviewerSpeaking.value) {
+            clearInterval(ttsHeartbeatInterval)
+            ttsHeartbeatInterval = null
+            return
+          }
+          heartbeatTick++
+          if (!hasNativeBoundary) {
+            triggerStageSyllablePulse()
+          }
+          if (synth && heartbeatTick % 9 === 0 && synth.paused) {
+            try { synth.resume() } catch (e) {}
+          }
+        }, 290)
       }
 
       utterance.onend = () => {
-        if (mySessionId !== ttsSessionId) return
-        const elapsedMs = Date.now() - (ttsStartedAt || speakRequestedAt)
-        const minRealTtsMs = Math.min(2000, Math.max(600, spoken.length * 55))
-        // 若浏览器在无可用语音/静音环境瞬间触发 onend（未完整发声），保持视觉口型按自然语速走完
-        if (!ttsActuallyStarted || elapsedMs < minRealTtsMs) {
-          if (speechDurationTimer) clearTimeout(speechDurationTimer)
-          const remainingMs = Math.max(1800, naturalVisualDuration - elapsedMs)
-          speechDurationTimer = setTimeout(() => {
-            finishSpeakingSession()
-          }, remainingMs)
-          return
-        }
+        // 声音结束立刻合嘴，杜绝无声空动
         finishSpeakingSession()
       }
 
@@ -3306,22 +3428,15 @@ const speakBrowserSpeech = (text) => {
         if (e.error === 'not-allowed') {
           audioAutoplayBlocked.value = true
         }
-        // 发音报错时依然保留自然语速的视觉口型动画，避免考官哑巴僵直
-        if (speechDurationTimer) clearTimeout(speechDurationTimer)
-        const elapsedMs = Date.now() - speakRequestedAt
-        speechDurationTimer = setTimeout(() => {
-          finishSpeakingSession()
-        }, Math.max(1800, naturalVisualDuration - elapsedMs))
+        // 未能正常发声时严格保持闭口，绝不无声张嘴
+        finishSpeakingSession()
       }
 
       currentUtterance = utterance
       synth.speak(utterance)
     } catch (err) {
       console.warn('speechSynthesis 调用异常:', err)
-      if (speechDurationTimer) clearTimeout(speechDurationTimer)
-      speechDurationTimer = setTimeout(() => {
-        finishSpeakingSession()
-      }, naturalVisualDuration)
+      finishSpeakingSession()
     }
   }
 
@@ -3375,25 +3490,36 @@ const speakWithFishAudio = async (text) => {
     audio.onplay = () => {
       if (isRecording.value) stopSpeechRecordingOnly(true)
       isInterviewerSpeaking.value = true
-      startTaffyLipSync()
-      if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
-      ttsHeartbeatInterval = setInterval(() => {
-        if (!isInterviewerSpeaking.value) {
-          clearInterval(ttsHeartbeatInterval)
-          ttsHeartbeatInterval = null
-          return
-        }
-        if (digitalHumanRef.value && typeof digitalHumanRef.value.pulseSyllable === 'function') {
-          digitalHumanRef.value.pulseSyllable()
-        }
-        if (taffy3DRef.value && typeof taffy3DRef.value.pulseSyllable === 'function') {
-          taffy3DRef.value.pulseSyllable()
-        }
-      }, 185)
+      clearAudioLipSync()
+      const detach = attachAudioLipSync(audio, {
+        onFrame: ({ level, vowel, active }) => pushAudioLipSync(level, vowel, active)
+      })
+      if (detach) {
+        detachActiveAudioLipSync = detach
+        pushAudioLipSync(0, 'closed', true)
+        stopTaffyLipSync()
+      } else {
+        startTaffyLipSync()
+        if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
+        ttsHeartbeatInterval = setInterval(() => {
+          if (!isInterviewerSpeaking.value) {
+            clearInterval(ttsHeartbeatInterval)
+            ttsHeartbeatInterval = null
+            return
+          }
+          if (digitalHumanRef.value && typeof digitalHumanRef.value.pulseSyllable === 'function') {
+            digitalHumanRef.value.pulseSyllable()
+          }
+          if (taffy3DRef.value && typeof taffy3DRef.value.pulseSyllable === 'function') {
+            taffy3DRef.value.pulseSyllable()
+          }
+        }, 280)
+      }
     }
 
     audio.onended = () => {
       isInterviewerSpeaking.value = false
+      clearAudioLipSync()
       stopTaffyLipSync()
       if (ttsHeartbeatInterval) {
         clearInterval(ttsHeartbeatInterval)
@@ -3407,6 +3533,8 @@ const speakWithFishAudio = async (text) => {
     audio.onerror = (e) => {
       console.warn('Fish Audio 播放异常:', e)
       isInterviewerSpeaking.value = false
+      clearAudioLipSync()
+      stopTaffyLipSync()
       if (ttsHeartbeatInterval) {
         clearInterval(ttsHeartbeatInterval)
         ttsHeartbeatInterval = null
@@ -3458,33 +3586,64 @@ const playWavChunksSequentially = async ({ chunks, fetchBlobFn, mySessionId }) =
           if (isRecording.value) stopSpeechRecordingOnly(true)
           isInterviewerSpeaking.value = true
           audioAutoplayBlocked.value = false
-          startTaffyLipSync()
-          if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
-          ttsHeartbeatInterval = setInterval(() => {
-            if (mySessionId !== ttsSessionId || !isInterviewerSpeaking.value) {
+          clearAudioLipSync()
+          const detach = attachAudioLipSync(audio, {
+            onFrame: ({ level, vowel, active }) => {
+              if (mySessionId !== ttsSessionId) return
+              pushAudioLipSync(level, vowel, active)
+            }
+          })
+          if (detach) {
+            detachActiveAudioLipSync = detach
+            pushAudioLipSync(0, 'closed', true)
+            stopTaffyLipSync()
+            if (ttsHeartbeatInterval) {
               clearInterval(ttsHeartbeatInterval)
               ttsHeartbeatInterval = null
-              return
             }
-            if (digitalHumanRef.value && typeof digitalHumanRef.value.pulseSyllable === 'function') {
-              digitalHumanRef.value.pulseSyllable()
-            }
-            if (taffy3DRef.value && typeof taffy3DRef.value.pulseSyllable === 'function') {
-              taffy3DRef.value.pulseSyllable()
-            }
-          }, 185)
+          } else {
+            startTaffyLipSync()
+            if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
+            ttsHeartbeatInterval = setInterval(() => {
+              if (mySessionId !== ttsSessionId || !isInterviewerSpeaking.value) {
+                clearInterval(ttsHeartbeatInterval)
+                ttsHeartbeatInterval = null
+                return
+              }
+              if (digitalHumanRef.value && typeof digitalHumanRef.value.pulseSyllable === 'function') {
+                digitalHumanRef.value.pulseSyllable()
+              }
+              if (taffy3DRef.value && typeof taffy3DRef.value.pulseSyllable === 'function') {
+                taffy3DRef.value.pulseSyllable()
+              }
+            }, 280)
+          }
         }
         audio.onended = () => {
+          // 本分句播放结束立即闭口，若下一句仍在合成缓冲则严禁空动嘴
+          clearAudioLipSync()
+          isInterviewerSpeaking.value = false
+          stopTaffyLipSync()
+          if (ttsHeartbeatInterval) {
+            clearInterval(ttsHeartbeatInterval)
+            ttsHeartbeatInterval = null
+          }
           if (currentAudioElement === audio) currentAudioElement = null
           resolve()
         }
         audio.onpause = () => {
           if (mySessionId !== ttsSessionId) {
+            clearAudioLipSync()
+            isInterviewerSpeaking.value = false
+            stopTaffyLipSync()
             if (currentAudioElement === audio) currentAudioElement = null
             resolve()
           }
         }
         audio.onerror = (ev) => {
+          clearAudioLipSync()
+          isInterviewerSpeaking.value = false
+          stopTaffyLipSync()
           if (currentAudioElement === audio) currentAudioElement = null
           reject(new Error('音频解码播放失败'))
         }
@@ -3492,6 +3651,9 @@ const playWavChunksSequentially = async ({ chunks, fetchBlobFn, mySessionId }) =
           if (playErr?.name === 'NotAllowedError') {
             audioAutoplayBlocked.value = true
           }
+          clearAudioLipSync()
+          isInterviewerSpeaking.value = false
+          stopTaffyLipSync()
           if (currentAudioElement === audio) currentAudioElement = null
           reject(playErr)
         })
@@ -3502,6 +3664,7 @@ const playWavChunksSequentially = async ({ chunks, fetchBlobFn, mySessionId }) =
   }
   if (mySessionId === ttsSessionId) {
     isInterviewerSpeaking.value = false
+    clearAudioLipSync()
     stopTaffyLipSync()
     if (ttsHeartbeatInterval) {
       clearInterval(ttsHeartbeatInterval)
@@ -3554,7 +3717,8 @@ const speakWithZhiwenCloud = async (text) => {
   if (!chunks.length) return
   currentAudioAbortController = new AbortController()
   const signal = currentAudioAbortController.signal
-  const speed = Number(currentPersonaMeta.value?.voiceRate || 1.0)
+  // Sherpa-ONNX MeloTTS 默认语速略偏轻快，0.94x 对应自然舒缓的正常中文对话语速
+  const speed = Number((Number(currentPersonaMeta.value?.voiceRate || 1.0) * 0.94).toFixed(2))
   try {
     await playWavChunksSequentially({
       chunks,
@@ -3593,7 +3757,7 @@ const speakWithLocalWasm = async (text) => {
     }
     await ensureLocalWasmReady({ manifestUrl: ttsLoadState.localPackManifestUrl })
     const chunks = splitTextIntoSpeechChunks(text, 38)
-    const speed = Number(currentPersonaMeta.value?.voiceRate || 1.0)
+    const speed = Number((Number(currentPersonaMeta.value?.voiceRate || 1.0) * 0.94).toFixed(2))
     await playWavChunksSequentially({
       chunks,
       mySessionId,
@@ -3689,6 +3853,9 @@ const startSpeechRecording = (opts = {}) => {
     recognition.onstart = () => {
       isRecording.value = true
       interimTranscript.value = ''
+      if (!isArchivingAudio.value && !userStoppedSessionRecording && !isCompleted.value && !isVirtualAudio.value) {
+        startSessionRecording({ auto: true })
+      }
     }
 
     recognition.onresult = (event) => {
@@ -3965,8 +4132,11 @@ const handleFinishInterview = () => {
 // ==================== 生命周期钩子 ====================
 watch(isInterviewerSpeaking, (speaking) => {
   if (speaking) {
-    startTaffyLipSync()
+    if (!isAudioLipSyncActive) {
+      startTaffyLipSync()
+    }
   } else {
+    clearAudioLipSync()
     stopTaffyLipSync()
   }
 })
@@ -4029,6 +4199,13 @@ onMounted(async () => {
       speakQuestionText(welcomeMsg)
     } catch (e) {}
   })
+})
+
+onBeforeRouteLeave(async () => {
+  if (isArchivingAudio.value) {
+    ElMessage.info('正在自动保存本场面试录音…')
+    await stopAndSaveSessionRecording({ quietIfEmpty: true })
+  }
 })
 
 onBeforeUnmount(() => {
