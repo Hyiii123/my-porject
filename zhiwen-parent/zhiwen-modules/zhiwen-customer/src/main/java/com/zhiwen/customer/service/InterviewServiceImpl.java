@@ -107,11 +107,13 @@ public class InterviewServiceImpl implements IInterviewService {
         String userName = currentUserName();
         LocalDateTime now = LocalDateTime.now();
 
-        // 先校验用户自定义八股文知识题库，再扣减每日开考配额，避免未传题库白扣额度
+        // 若用户勾选了自建八股文知识题库，先校验归属与可用题量；未传/未勾选则默认使用系统内部知识库
         String boundKnowledgeBankIds = null;
         if (userKnowledgeBankService != null) {
             List<Long> validBankIds = userKnowledgeBankService.resolveValidBankIdsForStart(userId, request.getKnowledgeBankIds());
-            boundKnowledgeBankIds = validBankIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+            if (validBankIds != null && !validBankIds.isEmpty()) {
+                boundKnowledgeBankIds = validBankIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+            }
         }
 
         if (aiHelper != null) {
@@ -193,8 +195,8 @@ public class InterviewServiceImpl implements IInterviewService {
             session.setResumeSummary(prev + customFocusContext);
         }
 
-        // 绑定前置校验通过的用户自定义八股文知识题库（八股文阶段禁用内部题库，只允许从用户上传题库抽题）
-        if (boundKnowledgeBankIds != null) {
+        // 绑定用户勾选的自建八股文知识题库（未勾选则留空，环节二默认使用系统内部知识库）
+        if (StringUtils.hasText(boundKnowledgeBankIds)) {
             session.setKnowledgeBankIds(boundKnowledgeBankIds);
         }
 
@@ -264,11 +266,12 @@ public class InterviewServiceImpl implements IInterviewService {
         currentTurn.setAnswerTime(now);
 
         try {
-            // 1. Qdrant 影子语义检定（环节二八股文阶段严格禁用内部题库与向量库，仅使用用户上传题库的参考答案）
+            // 1. Qdrant 影子语义检定（若本场绑定了自建知识题库，环节二跳过内部向量库仅用自建题库答案；默认内部知识库模式正常检定）
             int totalTurnsForStage = (session.getTotalTurns() != null && session.getTotalTurns() >= 5) ? session.getTotalTurns() : 20;
             int currentTurnNumForStage = currentTurn.getTurnNum() != null ? currentTurn.getTurnNum() : 1;
             int currentStage = InterviewQuestionEngine.resolveStage(currentTurnNumForStage, totalTurnsForStage);
-            InterviewEvaluator.SemanticHit hit = currentStage == 2
+            boolean useCustomStage2Bank = StringUtils.hasText(session.getKnowledgeBankIds());
+            InterviewEvaluator.SemanticHit hit = (currentStage == 2 && useCustomStage2Bank)
                     ? null
                     : evaluator.searchSemanticKnowledge(currentTurn.getQuestion() + " " + answer);
             if (hit != null) {
@@ -795,9 +798,6 @@ public class InterviewServiceImpl implements IInterviewService {
                 : loadRecentHistoryTurns(session.getUserId(), session.getId());
 
         if (nextStage == 2) {
-            if (userKnowledgeBankService == null) {
-                throw new ServiceException("八股文自建题库服务未就绪（内部题库已禁用）");
-            }
             Set<String> sessionAskedNorms = new HashSet<>();
             if (existTurns != null) {
                 for (InterviewTurn et : existTurns) {
@@ -807,23 +807,38 @@ public class InterviewServiceImpl implements IInterviewService {
                     }
                 }
             }
-            com.zhiwen.customer.domain.interview.UserKnowledgeQuestion uq = userKnowledgeBankService.pickQuestionForStage2(
-                    session.getUserId(),
-                    session.getKnowledgeBankIds(),
-                    sessionAskedNorms,
-                    recentHistory.questions(),
-                    session.getTargetJob());
-            String baseQ = uq.getQuestionText() != null ? uq.getQuestionText().trim() : "";
-            String normBase = InterviewQuestionEngine.normalizeQuestionForDedup(baseQ);
-            boolean repeatedInSession = StringUtils.hasText(normBase) && sessionAskedNorms.contains(normBase);
-            String categoryLabel = StringUtils.hasText(uq.getCategory()) ? uq.getCategory().trim() : "自建题库";
-            nextDimension = "【环节二·自建题库八股】" + categoryLabel;
-            nextQuestion = repeatedInSession
-                    ? ("（基于你上传题库的深化追问）结合上一轮回答，再深入阐述一下：" + baseQ)
-                    : baseQ;
-            nextStandardReference = StringUtils.hasText(uq.getAnswerText()) ? uq.getAnswerText().trim() : null;
-            matchedKnowledgeId = null;
-            nextDepth = (lastScore != null && lastScore >= 85) ? 3 : ((lastScore != null && lastScore >= 70) ? 2 : 1);
+            com.zhiwen.customer.domain.interview.UserKnowledgeQuestion uq = null;
+            if (StringUtils.hasText(session.getKnowledgeBankIds()) && userKnowledgeBankService != null) {
+                uq = userKnowledgeBankService.pickQuestionForStage2(
+                        session.getUserId(),
+                        session.getKnowledgeBankIds(),
+                        sessionAskedNorms,
+                        recentHistory.questions(),
+                        session.getTargetJob());
+            }
+            if (uq != null) {
+                String baseQ = uq.getQuestionText() != null ? uq.getQuestionText().trim() : "";
+                String normBase = InterviewQuestionEngine.normalizeQuestionForDedup(baseQ);
+                boolean repeatedInSession = StringUtils.hasText(normBase) && sessionAskedNorms.contains(normBase);
+                String categoryLabel = StringUtils.hasText(uq.getCategory()) ? uq.getCategory().trim() : "自建题库";
+                nextDimension = "【环节二·自建题库八股】" + categoryLabel;
+                nextQuestion = repeatedInSession
+                        ? ("（基于你上传题库的深化追问）结合上一轮回答，再深入阐述一下：" + baseQ)
+                        : baseQ;
+                nextStandardReference = StringUtils.hasText(uq.getAnswerText()) ? uq.getAnswerText().trim() : null;
+                matchedKnowledgeId = null;
+                nextDepth = (lastScore != null && lastScore >= 85) ? 3 : ((lastScore != null && lastScore >= 70) ? 2 : 1);
+            } else {
+                int fundamentalIndex = nextTurnNum - 1;
+                InterviewQuestionEngine.XiaolinQuestionResult xq = questionEngine.resolveXiaolinFundamentalQuestion(
+                        session, track, fundamentalIndex, existTurns, lastScore,
+                        recentHistory.knowledgeIds(), recentHistory.questions());
+                nextDimension = xq.dimension();
+                nextQuestion = xq.question();
+                nextStandardReference = xq.standardReference();
+                matchedKnowledgeId = xq.knowledgeId();
+                nextDepth = xq.depthLevel();
+            }
         } else {
             Set<String> combinedExcludedQuestions = new LinkedHashSet<>(recentHistory.questions());
             if (existTurns != null) {

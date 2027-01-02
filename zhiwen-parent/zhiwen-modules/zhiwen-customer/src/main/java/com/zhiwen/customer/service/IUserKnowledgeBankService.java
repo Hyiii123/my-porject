@@ -8,7 +8,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 用户自定义面试知识题库服务接口（md / pdf / docx / txt）。
- * 八股文阶段仅从用户上传的题库抽题，彻底禁用内部题库。
+ * 可选上传：未上传/未勾选时八股文阶段默认使用系统内部知识库；勾选后八股文阶段仅从用户所选题库抽题。
  */
 public interface IUserKnowledgeBankService {
 
@@ -21,12 +21,13 @@ public interface IUserKnowledgeBankService {
     void deleteBank(Long bankId);
 
     /**
-     * 校验并返回可用于本次会话八股文阶段的有效题库ID列表；若用户未上传任何题目则抛业务异常。
+     * 校验并返回可用于本次会话八股文阶段的有效题库ID列表；
+     * 若请求未指定/未勾选自建题库则返回空列表（默认使用系统内部知识库）。
      */
     List<Long> resolveValidBankIdsForStart(Long userId, List<Long> requestedBankIds);
 
     /**
-     * 严格仅从用户绑定的知识题库中抽取一道八股文题目（绝不回退至内部题库）。
+     * 从用户绑定的知识题库中抽取一道八股文题目；若未绑定或题库已无可用题目则返回 null 交由系统内部知识库兜底。
      */
     UserKnowledgeQuestion pickQuestionForStage2(Long userId, String bankIdsCsv,
                                                 Set<String> sessionAskedNormalized,

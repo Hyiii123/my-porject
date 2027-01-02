@@ -137,15 +137,16 @@
             </div>
           </div>
 
-          <!-- 八股文知识题库（严格仅从用户上传的题库抽题，禁用内部题库，仅限八股文阶段） -->
+          <!-- 八股文知识题库（可选上传；未上传/未勾选时默认使用系统内部知识库，勾选后八股文阶段仅从所选个人题库抽题） -->
           <div ref="knowledgeBankSectionRef" class="field-block kb-upload-section">
             <div class="kb-head-row">
               <div>
                 <div class="kb-title-row">
                   <label class="field-label" style="margin: 0">八股文知识题库</label>
-                  <span class="kb-lock-badge">已禁用内部题库 · 仅限八股文阶段</span>
+                  <span v-if="selectedBankIds.length > 0" class="kb-lock-badge">已选 {{ selectedBankIds.length }} 份自建题库 · 仅限八股文阶段</span>
+                  <span v-else class="kb-lock-badge is-default">默认使用系统内部知识库 · 可选上传</span>
                 </div>
-                <p class="kb-desc">支持上传 .md / .pdf（含扫描版）/ .docx / .txt 及图片截图（.png / .jpg / .jpeg / .webp，内置 RapidOCR 自动识别）。自我介绍与项目深挖不受影响，八股文阶段严格仅从勾选的个人题库抽题。</p>
+                <p class="kb-desc">可选上传 .md / .pdf（含扫描版）/ .docx / .txt 及图片截图（.png / .jpg / .jpeg / .webp，内置 RapidOCR 自动识别）。不上传或未勾选时默认使用系统内部知识库；勾选个人题库后，八股文阶段仅从所选个人题库抽题（自我介绍与项目深挖不受影响）。</p>
               </div>
               <div class="kb-upload-actions">
                 <input
@@ -155,6 +156,14 @@
                   class="kb-hidden-input"
                   @change="handleUploadKnowledgeBank"
                 />
+                <button
+                  v-if="selectedBankIds.length > 0"
+                  type="button"
+                  class="kb-reset-btn"
+                  @click="clearBankSelection"
+                >
+                  改用系统内部题库
+                </button>
                 <button
                   type="button"
                   class="resume-action-btn"
@@ -168,9 +177,12 @@
 
             <div v-if="loadingKb" class="kb-hint-row">正在读取你的知识题库…</div>
             <div v-else-if="knowledgeBanks.length === 0" class="kb-empty-box">
-              暂未上传知识题库。点击右上角「上传知识题库」导入你的 .md / .pdf（含扫描版）/ .docx / .txt 或题库截图（RapidOCR 自动识字）后即可开始模拟面试。
+              暂未上传个人知识题库，当前八股文阶段将默认使用系统内部知识库。如需按自定义题库出题，可点击右上角「上传知识题库」导入 .md / .pdf（含扫描版）/ .docx / .txt 或题库截图（RapidOCR 自动识字）。
             </div>
             <div v-else class="kb-list">
+              <div v-if="selectedBankIds.length === 0" class="kb-hint-row" style="margin-top: 0">
+                当前未勾选个人题库，本场八股文阶段将默认使用系统内部知识库；勾选下方任意题库即可切换为自建题库出题。
+              </div>
               <div
                 v-for="bank in knowledgeBanks"
                 :key="bank.id"
@@ -530,8 +542,11 @@ const toggleBankSelection = (id) => {
     selectedBankIds.value = [...selectedBankIds.value, id]
   }
 }
+const clearBankSelection = () => {
+  selectedBankIds.value = []
+}
 
-const loadKnowledgeBanks = async (autoSelectNewestId = null) => {
+const loadKnowledgeBanks = async (autoSelectNewestId = null, autoSelectAll = false) => {
   if (!sessionStorage.getItem('token')) {
     knowledgeBanks.value = []
     selectedBankIds.value = []
@@ -546,7 +561,7 @@ const loadKnowledgeBanks = async (autoSelectNewestId = null) => {
       selectedBankIds.value = selectedBankIds.value.filter(id => validIds.has(id))
       if (autoSelectNewestId && validIds.has(autoSelectNewestId) && !selectedBankIds.value.includes(autoSelectNewestId)) {
         selectedBankIds.value.push(autoSelectNewestId)
-      } else if (selectedBankIds.value.length === 0 && res.data.length > 0) {
+      } else if (autoSelectAll && selectedBankIds.value.length === 0 && res.data.length > 0) {
         selectedBankIds.value = res.data.map(b => b.id)
       }
     }
@@ -811,11 +826,6 @@ const openDeviceCheckDialog = () => {
   if (!sessionStorage.getItem('token')) {
     ElMessage.warning('请先登录后再开启模拟面试')
     router.push(`/login?redirect=${encodeURIComponent('/interview/index')}`)
-    return
-  }
-  if (selectedBankIds.value.length === 0) {
-    ElMessage.warning('八股文阶段已禁用内部题库，请先上传并勾选至少一份知识题库（.md / .pdf / .docx / .txt）')
-    knowledgeBankSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     return
   }
   deviceDialogVisible.value = true
@@ -1101,7 +1111,7 @@ onMounted(() => {
     ElMessage.info(`已进入「${route.query.focusCategory}」专项薄弱突击模式`)
   }
   fetchLinkedResume()
-  loadKnowledgeBanks()
+  loadKnowledgeBanks(null, true)
   initLobbyVoiceCheck()
 })
 
@@ -1305,6 +1315,36 @@ onBeforeUnmount(() => {
   color: #8F5B1B;
   font-size: 11.5px;
   font-weight: 600;
+}
+
+.kb-lock-badge.is-default {
+  background: rgba(31, 90, 98, 0.1);
+  color: #1F5A62;
+}
+
+.kb-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kb-reset-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #D3CEC2;
+  background: #FCFCFA;
+  color: #4A5560;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.kb-reset-btn:hover {
+  border-color: #1F5A62;
+  color: #1F5A62;
+  background: #F4F9F9;
 }
 
 .kb-desc {

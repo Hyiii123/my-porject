@@ -12,7 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 面试板块用户自定义知识题库控制器（md / pdf / docx / txt）。
- * 严格归属当前用户，用于八股文阶段独家出题（禁用内部题库）。
+ * 严格归属当前用户，可选勾选用于八股文阶段自定义出题；未勾选时默认使用系统内部知识库。
  */
 @RestController
 @RequestMapping("/interview/knowledge-bank")

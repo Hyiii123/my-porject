@@ -28,7 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 用户自定义面试知识题库解析与抽题服务。
- * 严格支持 .md / .pdf / .docx / .txt，八股文阶段只从用户上传题库抽题。
+ * 支持 .md / .pdf / .docx / .txt 及图片 OCR；未传/未勾选时默认使用系统内部知识库，勾选后八股文阶段仅从用户所选题库抽题。
  */
 @Slf4j
 @Service
@@ -182,34 +182,38 @@ public class UserKnowledgeBankServiceImpl implements IUserKnowledgeBankService {
 
     @Override
     public List<Long> resolveValidBankIdsForStart(Long userId, List<Long> requestedBankIds) {
+        // 未指定或未勾选自定义知识题库时，不强制要求上传，返回空列表由系统默认使用内部知识库
+        if (requestedBankIds == null || requestedBankIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> cleanRequested = requestedBankIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (cleanRequested.isEmpty()) {
+            return Collections.emptyList();
+        }
         List<UserKnowledgeBank> ownedBanks = bankMapper.selectList(
                 new LambdaQueryWrapper<UserKnowledgeBank>()
-                        .eq(UserKnowledgeBank::getUserId, userId));
-        if (ownedBanks == null || ownedBanks.isEmpty()) {
-            throw new ServiceException("八股文阶段已禁用内部题库，仅允许从你上传的知识题库抽题。请先上传 .md / .pdf / .docx / .txt 知识题库后再开始面试");
-        }
+                        .eq(UserKnowledgeBank::getUserId, userId)
+                        .in(UserKnowledgeBank::getId, cleanRequested));
         Set<Long> ownedIds = new HashSet<>();
-        for (UserKnowledgeBank b : ownedBanks) {
-            if (b.getId() != null) ownedIds.add(b.getId());
-        }
-        List<Long> targetIds;
-        if (requestedBankIds != null && !requestedBankIds.isEmpty()) {
-            targetIds = requestedBankIds.stream()
-                    .filter(Objects::nonNull)
-                    .filter(ownedIds::contains)
-                    .distinct()
-                    .toList();
-            if (targetIds.isEmpty()) {
-                throw new ServiceException("所选知识题库无效或无访问权限，请重新勾选你的题库");
+        if (ownedBanks != null) {
+            for (UserKnowledgeBank b : ownedBanks) {
+                if (b.getId() != null) ownedIds.add(b.getId());
             }
-        } else {
-            targetIds = new ArrayList<>(ownedIds);
+        }
+        List<Long> targetIds = cleanRequested.stream()
+                .filter(ownedIds::contains)
+                .toList();
+        if (targetIds.isEmpty()) {
+            throw new ServiceException("所选知识题库无效或无访问权限，请重新勾选或取消勾选以使用系统内部知识库");
         }
         long qCount = questionMapper.selectCount(new LambdaQueryWrapper<UserKnowledgeQuestion>()
                 .eq(UserKnowledgeQuestion::getUserId, userId)
                 .in(UserKnowledgeQuestion::getBankId, targetIds));
         if (qCount <= 0) {
-            throw new ServiceException("所选知识题库暂无可用题目，请先上传包含有效面试题的 .md / .pdf / .docx / .txt 文档");
+            throw new ServiceException("所选知识题库暂无可用题目，请重新上传或取消勾选以使用系统内部知识库");
         }
         return targetIds;
     }
@@ -220,14 +224,16 @@ public class UserKnowledgeBankServiceImpl implements IUserKnowledgeBankService {
                                                        Set<String> recentAskedNormalized,
                                                        String targetJob) {
         List<Long> bankIds = parseBankIdsCsv(bankIdsCsv);
-        LambdaQueryWrapper<UserKnowledgeQuestion> qw = new LambdaQueryWrapper<UserKnowledgeQuestion>()
-                .eq(UserKnowledgeQuestion::getUserId, userId);
-        if (!bankIds.isEmpty()) {
-            qw.in(UserKnowledgeQuestion::getBankId, bankIds);
+        if (bankIds.isEmpty()) {
+            return null;
         }
+        LambdaQueryWrapper<UserKnowledgeQuestion> qw = new LambdaQueryWrapper<UserKnowledgeQuestion>()
+                .eq(UserKnowledgeQuestion::getUserId, userId)
+                .in(UserKnowledgeQuestion::getBankId, bankIds);
         List<UserKnowledgeQuestion> pool = questionMapper.selectList(qw);
         if (pool == null || pool.isEmpty()) {
-            throw new ServiceException("未找到你上传的八股文知识题库题目（内部题库已禁用），请先在面试大厅上传知识题库");
+            log.warn("【用户自定义八股题库】场次绑定的题库(ids={})已无可用题目，回退使用系统内部知识库", bankIdsCsv);
+            return null;
         }
 
         // 1. 优先过滤本场未考 且 近期未考 的题目
