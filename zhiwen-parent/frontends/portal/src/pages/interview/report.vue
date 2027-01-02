@@ -405,7 +405,7 @@ const reportPersonaMeta = computed(() => getPersonaByValue(sessionData.value?.in
 const isTaffyReportPersona = computed(() => reportPersonaMeta.value.value === 'taffy')
 const reportPersonaAvatar = computed(() => {
   if (isTaffyReportPersona.value) {
-    return (sessionData.value?.score ?? 0) >= 80 ? '/avatar/taffy/v2/taffy_cheer.webp' : '/avatar/taffy/v2/taffy_active.webp'
+    return (sessionData.value?.score ?? 0) >= 80 ? '/avatar/taffy/v3/taffy_cheer.webp?v=4' : '/avatar/taffy/v3/taffy_active.webp?v=4'
   }
   return reportPersonaMeta.value.avatar
 })

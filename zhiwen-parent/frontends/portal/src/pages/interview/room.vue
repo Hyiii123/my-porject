@@ -67,7 +67,7 @@
                     :command="p.value"
                   >
                     <div class="dropdown-persona-row">
-                      <img :src="p.avatar" :alt="p.name" class="dropdown-mini-avatar" />
+                      <img :src="getPersonaAvatar(p.value)" :alt="p.name" class="dropdown-mini-avatar" />
                       <div class="dropdown-persona-info">
                         <span class="dp-name">{{ p.displayTitle }}</span>
                         <span class="dp-role">{{ p.role }}</span>
@@ -78,9 +78,9 @@
               </template>
             </el-dropdown>
 
-            <span v-if="currentPersonaMeta.isPhotorealistic" class="office-scene-pill">
+            <span v-if="currentPersonaMeta.isPhotorealistic || currentPersonaMeta.is3DModel || currentPersonaMeta.isLive2D" class="office-scene-pill" :class="{ 'light-studio': !currentPersonaMeta.isPhotorealistic }">
               <span class="hd-dot"></span>
-              <span>{{ currentPersonaMeta.officeTag }} · HD</span>
+              <span>{{ currentPersonaMeta.officeTag }} · {{ currentPersonaMeta.isLive2D ? 'Live2D 实时驱动' : (currentPersonaMeta.is3DModel ? '3D 实时驱动' : '2.5D 实时') }}</span>
             </span>
           </div>
 
@@ -126,21 +126,35 @@
         <!-- 主考官全画幅舞台 -->
         <div
           class="interviewer-canvas"
-          :class="{ 'is-photoreal': currentPersonaMeta.isPhotorealistic }"
-          @click="handleAvatarBoxClick"
+          :class="{ 'is-photoreal': currentPersonaMeta.isPhotorealistic, 'is-taffy-3d': selectedPersonaStyle === 'taffy' && !taffy3DFallback }"
+          @click="handleCanvasClick"
         >
-          <!-- 形象模式 1：永雏塔菲（二次元实时口型动效） -->
+          <!-- 形象模式 1：永雏塔菲（Blender 3D 实时渲染舞台 + WebGL 异常平滑降级 3D 静态立绘） -->
           <div
             v-if="selectedPersonaStyle === 'taffy'"
             class="taffy-live-stage"
-            :class="[aiActivityState, { 'is-speaking': isInterviewerSpeaking, 'is-interrupted': isBargeInActive }]"
+            :class="[aiActivityState, { 'is-speaking': isInterviewerSpeaking, 'is-interrupted': isBargeInActive, 'is-3d-live': !taffy3DFallback }]"
             @mousemove="handleTaffyMouseMove"
             @mouseleave="handleTaffyMouseLeave"
           >
-            <div class="taffy-model-wrapper" :style="taffyWrapperStyle">
+            <Taffy3DStage
+              v-if="!taffy3DFallback"
+              ref="taffy3DRef"
+              :model-url="currentPersonaMeta.modelUrl || '/avatar/taffy/v3/taffy_3d.glb?v=4'"
+              :poster-url="currentPersonaMeta.posterUrl || '/avatar/taffy/v3/taffy_idle.webp?v=4'"
+              :is-speaking="isInterviewerSpeaking"
+              :is-listening="isRecording"
+              :is-thinking="submittingAnswer || isGeminiThinking || isTaffyReplying"
+              :is-interrupted="isBargeInActive"
+              :mood="taffyMood"
+              :mouth-shape="taffyMouthShape"
+              @poke="handleAvatarBoxClick"
+              @fallback="taffy3DFallback = true"
+            />
+            <div v-else class="taffy-model-wrapper" :style="taffyWrapperStyle">
               <img
                 :src="currentTaffySprite"
-                alt="永雏塔菲"
+                alt="永雏塔菲 3D"
                 class="taffy-sprite-img"
                 fetchpriority="high"
                 decoding="async"
@@ -160,7 +174,7 @@
             </transition>
           </div>
 
-          <!-- 形象模式 2：4 位真人级 AI 数字人考官（16:9 实景视频连线 + 双态表情平滑切换 + 呼吸/说话微律动） -->
+          <!-- 形象模式 2：4 位 100% 原创自研 2.5D 半写实实时动态数字人（60fps 眨眼 / 口型同步 / 点头 / 凝视视差） -->
           <div
             v-else
             class="human-live-stage"
@@ -169,28 +183,15 @@
               'is-listening': isRecording,
               'is-thinking': submittingAnswer || isGeminiThinking
             }"
-            @mousemove="handleTaffyMouseMove"
-            @mouseleave="handleTaffyMouseLeave"
           >
-            <div class="human-camera-rig" :style="humanParallaxStyle">
-              <img
-                :src="currentPersonaMeta.stagePrimary"
-                :alt="currentPersonaMeta.displayTitle"
-                class="human-feed-img primary"
-                fetchpriority="high"
-                decoding="async"
-              />
-              <img
-                :src="currentPersonaMeta.stageActive"
-                :alt="currentPersonaMeta.displayTitle"
-                class="human-feed-img active-layer"
-                :class="{ visible: useHumanActivePose }"
-                decoding="async"
-              />
-            </div>
-
-            <!-- 底部轻柔电影暗角，保障字幕卡与右下角小窗高对比度 -->
-            <div class="human-bottom-scrim"></div>
+            <DigitalHumanStage
+              ref="digitalHumanRef"
+              :persona="currentPersonaMeta.value"
+              :is-speaking="isInterviewerSpeaking"
+              :is-listening="isRecording"
+              :is-thinking="submittingAnswer || isGeminiThinking || isTaffyReplying"
+              :is-interrupted="isBargeInActive"
+            />
 
             <!-- 说话时微弱的声波光晕指示 -->
             <div v-if="isInterviewerSpeaking" class="human-voice-halo"></div>
@@ -368,18 +369,18 @@
 
         <div v-if="liveSandboxResult || liveSandboxTesting" class="sandbox-result-box">
           <div class="sandbox-res-head">
-            <span>沙箱运行结果</span>
+            <span>静态语法模拟结果</span>
             <span v-if="liveSandboxResult" class="sandbox-status" :class="{ ok: liveSandboxResult.status === 'SUCCESS' }">
               {{ liveSandboxResult.status }}
               <template v-if="liveSandboxResult.executionTimeMs"> · {{ liveSandboxResult.executionTimeMs }}ms</template>
             </span>
           </div>
-          <pre class="sandbox-pre"><code>{{ liveSandboxResult?.stdout || liveSandboxResult?.stderr || '沙箱执行中...' }}</code></pre>
+          <pre class="sandbox-pre"><code>{{ liveSandboxResult?.stdout || liveSandboxResult?.stderr || '静态语法模拟检查中...' }}</code></pre>
         </div>
 
         <footer class="whiteboard-footer">
           <el-button size="default" class="code-run-btn" :loading="liveSandboxTesting" @click="testRunSandbox">
-            沙箱试跑
+            静态模拟试跑
           </el-button>
           <el-button
             type="primary"
@@ -448,6 +449,20 @@
         >
           <span class="auto-dot" :class="{ on: autoTurnEnabled }"></span>
           <span>{{ autoTurnEnabled ? '自动接话：开' : '自动接话' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-btn rec-archive-btn"
+          :class="{ recording: isArchivingAudio }"
+          :disabled="uploadingRecording"
+          :title="isArchivingAudio ? '点击停止并将录音永久保存至服务器' : '开启全程永久录音（保存至个人中心「我的面试」）'"
+          @click="toggleSessionRecording"
+        >
+          <span class="archive-rec-dot" :class="{ on: isArchivingAudio }"></span>
+          <span class="mono-num" v-if="uploadingRecording">保存中…</span>
+          <span class="mono-num" v-else-if="isArchivingAudio">录音中 {{ formatTimer(archiveRecSeconds) }} · 保存</span>
+          <span v-else>录音{{ savedSessionRecordings.length > 0 ? ` (${savedSessionRecordings.length})` : '' }}</span>
         </button>
       </div>
 
@@ -567,6 +582,48 @@
       class="studio-drawer"
     >
       <div class="history-drawer-content">
+        <!-- 本场永久录音归档 -->
+        <div class="drawer-rec-card">
+          <div class="drawer-rec-head">
+            <span class="drawer-rec-title">本场永久录音 ({{ savedSessionRecordings.length }})</span>
+            <button
+              type="button"
+              class="drawer-rec-toggle"
+              :class="{ recording: isArchivingAudio }"
+              :disabled="uploadingRecording"
+              @click="toggleSessionRecording"
+            >
+              {{ uploadingRecording ? '上传保存中…' : (isArchivingAudio ? `停止并保存 (${formatTimer(archiveRecSeconds)})` : '开始新录音') }}
+            </button>
+          </div>
+          <div v-if="savedSessionRecordings.length === 0" class="drawer-rec-empty">
+            暂无录音存档。点击「开始新录音」或底部「录音」，结束面试时将自动永久归档至个人中心「我的面试」。
+          </div>
+          <div v-else class="drawer-rec-list">
+            <div v-for="rec in savedSessionRecordings" :key="rec.id" class="drawer-rec-item">
+              <div class="drawer-rec-row">
+                <div class="drawer-rec-meta">
+                  <span class="dr-name">{{ rec.title || '面试录音' }}</span>
+                  <span class="dr-sub mono-num">{{ formatTimer(rec.durationSeconds) }} · {{ formatRecSize(rec.fileSize) }}</span>
+                </div>
+                <div class="drawer-rec-actions">
+                  <button type="button" class="dr-btn primary" @click="playDrawerRecording(rec)">
+                    {{ loadingDrawerAudioId === String(rec.id) ? '载入…' : '播放' }}
+                  </button>
+                  <button type="button" class="dr-btn" @click="downloadDrawerRecording(rec)">下载</button>
+                  <button type="button" class="dr-btn danger" @click="removeDrawerRecording(rec)">删除</button>
+                </div>
+              </div>
+              <audio
+                v-if="drawerAudioUrls[String(rec.id)]"
+                :src="drawerAudioUrls[String(rec.id)]"
+                controls
+                class="drawer-rec-audio"
+              ></audio>
+            </div>
+          </div>
+        </div>
+
         <div v-if="answeredTurns.length === 0" class="empty-history">
           <p class="empty-history-text">完成第 1 轮作答后，系统将在此沉淀逐轮得分、考官诊断与大厂标杆范式。</p>
         </div>
@@ -838,7 +895,11 @@ import {
   runInterviewSandbox,
   getInterviewHint,
   chatWithTaffy,
-  finishInterview
+  finishInterview,
+  uploadInterviewRecording,
+  getInterviewRecordings,
+  deleteInterviewRecording,
+  fetchInterviewRecordingBlob
 } from '@/api/interview.js'
 import { createVirtualCameraStream } from '@/utils/virtualCamera.js'
 import {
@@ -847,7 +908,9 @@ import {
   stopMediaStream,
   STORAGE_KEYS
 } from '@/utils/mediaDevices.js'
-import { INTERVIEW_PERSONAS, getPersonaByValue } from '@/utils/interviewPersonas.js'
+import { INTERVIEW_PERSONAS, getPersonaByValue, getPersonaAvatar } from '@/utils/interviewPersonas.js'
+import DigitalHumanStage from '@/components/DigitalHumanStage.vue'
+import Taffy3DStage from '@/components/Taffy3DStage.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -902,6 +965,241 @@ const autoSubmitCountdown = ref(0)
 let autoTurnTimer = null
 let autoTurnTickInterval = null
 const showLastEvalBanner = ref(false)
+
+// ==================== 面试永久录音归档（MediaRecorder + 后端持久卷） ====================
+const isArchivingAudio = ref(false)
+const uploadingRecording = ref(false)
+const archiveRecSeconds = ref(0)
+const savedSessionRecordings = ref([])
+const drawerAudioUrls = reactive({})
+const loadingDrawerAudioId = ref('')
+let sessionMediaRecorder = null
+let sessionRecClonedTrack = null
+let sessionRecChunks = []
+let sessionRecTimer = null
+let sessionRecMimeType = 'audio/webm'
+
+const pickSupportedAudioMime = () => {
+  if (typeof MediaRecorder === 'undefined') return ''
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/ogg;codecs=opus',
+    'audio/mp4'
+  ]
+  for (const m of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m
+    } catch (e) {}
+  }
+  return ''
+}
+
+const formatRecSize = (bytes) => {
+  const b = Number(bytes) || 0
+  if (b < 1024) return `${b} B`
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`
+}
+
+const cleanupSessionRecorderTracks = () => {
+  if (sessionRecTimer) {
+    clearInterval(sessionRecTimer)
+    sessionRecTimer = null
+  }
+  if (sessionRecClonedTrack) {
+    try { sessionRecClonedTrack.stop() } catch (e) {}
+    sessionRecClonedTrack = null
+  }
+  sessionMediaRecorder = null
+}
+
+const startSessionRecording = () => {
+  if (isArchivingAudio.value || uploadingRecording.value) return
+  if (typeof MediaRecorder === 'undefined') {
+    ElMessage.warning('当前浏览器不支持录音功能，请使用新版 Chrome / Edge')
+    return
+  }
+  const realAudioTrack = candidateStream && candidateStream.getAudioTracks ? candidateStream.getAudioTracks()[0] : null
+  if (!realAudioTrack || realAudioTrack.readyState !== 'live' || isVirtualAudio.value) {
+    ElMessage.warning('当前未连接物理麦克风（虚拟通道无音频），请接入麦克风后再开启永久录音')
+    return
+  }
+  try {
+    sessionRecClonedTrack = realAudioTrack.clone()
+    const stream = new MediaStream([sessionRecClonedTrack])
+    const mime = pickSupportedAudioMime()
+    const options = mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 }
+    const recorder = new MediaRecorder(stream, options)
+    sessionRecMimeType = recorder.mimeType || mime || 'audio/webm'
+    sessionRecChunks = []
+    archiveRecSeconds.value = 0
+
+    recorder.ondataavailable = (evt) => {
+      if (evt.data && evt.data.size > 0) {
+        sessionRecChunks.push(evt.data)
+      }
+    }
+
+    recorder.start(1000)
+    sessionMediaRecorder = recorder
+    isArchivingAudio.value = true
+    sessionRecTimer = setInterval(() => {
+      archiveRecSeconds.value++
+    }, 1000)
+    ElMessage.success('已开始面试永久录音，点击「保存」或结束面试时自动存档')
+  } catch (err) {
+    cleanupSessionRecorderTracks()
+    ElMessage.error('启动录音失败：' + (err.message || '设备不支持'))
+  }
+}
+
+const stopAndSaveSessionRecording = async ({ quietIfEmpty = false } = {}) => {
+  if (!isArchivingAudio.value || !sessionMediaRecorder) return null
+  const recorder = sessionMediaRecorder
+  const duration = Math.max(1, archiveRecSeconds.value)
+  const mime = sessionRecMimeType || recorder.mimeType || 'audio/webm'
+
+  isArchivingAudio.value = false
+  if (sessionRecTimer) {
+    clearInterval(sessionRecTimer)
+    sessionRecTimer = null
+  }
+
+  const blob = await new Promise((resolve) => {
+    let resolved = false
+    const finish = () => {
+      if (resolved) return
+      resolved = true
+      resolve(new Blob(sessionRecChunks, { type: mime.split(';')[0] || 'audio/webm' }))
+    }
+    recorder.onstop = finish
+    try {
+      if (recorder.state !== 'inactive') {
+        recorder.stop()
+      } else {
+        finish()
+      }
+    } catch (e) {
+      finish()
+    }
+    setTimeout(finish, 1800)
+  })
+
+  cleanupSessionRecorderTracks()
+  sessionRecChunks = []
+
+  if (!blob || blob.size < 256) {
+    if (!quietIfEmpty) {
+      ElMessage.warning('录音时长过短，未生成有效音频')
+    }
+    archiveRecSeconds.value = 0
+    return null
+  }
+
+  const targetSessionId = sessionId || sessionData.value?.id
+  if (!targetSessionId) {
+    ElMessage.error('场次 ID 缺失，无法上传录音')
+    return null
+  }
+
+  const ext = mime.includes('ogg') ? '.ogg' : (mime.includes('mp4') ? '.m4a' : '.webm')
+  const fileName = `interview_${targetSessionId}_${Date.now()}${ext}`
+  const formData = new FormData()
+  formData.append('file', blob, fileName)
+  formData.append('durationSeconds', String(duration))
+  const nextIndex = savedSessionRecordings.value.length + 1
+  const jobTitle = (sessionData.value?.targetJob || '模拟面试').slice(0, 24)
+  formData.append('title', `${jobTitle} · 录音 #${nextIndex}`)
+  formData.append('sourceType', 'mic')
+
+  uploadingRecording.value = true
+  try {
+    const res = await uploadInterviewRecording(targetSessionId, formData)
+    if (res && res.code === 200 && res.data) {
+      savedSessionRecordings.value = [res.data, ...savedSessionRecordings.value]
+      ElMessage.success(`录音已永久保存（${formatTimer(duration)}，可在「我的面试」或报告页回听）`)
+      return res.data
+    }
+    ElMessage.error(res?.msg || '上传录音失败')
+    return null
+  } catch (err) {
+    ElMessage.error('上传录音失败：' + (err.message || '网络异常'))
+    return null
+  } finally {
+    uploadingRecording.value = false
+    archiveRecSeconds.value = 0
+  }
+}
+
+const toggleSessionRecording = () => {
+  if (isArchivingAudio.value) {
+    stopAndSaveSessionRecording()
+  } else {
+    startSessionRecording()
+  }
+}
+
+const playDrawerRecording = async (rec) => {
+  const rid = String(rec.id)
+  loadingDrawerAudioId.value = rid
+  try {
+    if (drawerAudioUrls[rid]) {
+      URL.revokeObjectURL(drawerAudioUrls[rid])
+      delete drawerAudioUrls[rid]
+    }
+    const blob = await fetchInterviewRecordingBlob(rec.id)
+    drawerAudioUrls[rid] = URL.createObjectURL(blob)
+  } catch (err) {
+    ElMessage.error(err.message || '载入录音失败')
+  } finally {
+    loadingDrawerAudioId.value = ''
+  }
+}
+
+const downloadDrawerRecording = async (rec) => {
+  try {
+    const blob = await fetchInterviewRecordingBlob(rec.id, { download: true })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const ext = rec.fileName && rec.fileName.includes('.') ? rec.fileName.slice(rec.fileName.lastIndexOf('.')) : '.webm'
+    a.href = url
+    a.download = `${(rec.title || '面试录音').replace(/[\\/:*?"<>|]+/g, '_')}${ext}`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (err) {
+    ElMessage.error(err.message || '下载录音失败')
+  }
+}
+
+const removeDrawerRecording = async (rec) => {
+  try {
+    await ElMessageBox.confirm(`确定删除录音「${rec.title || '面试录音'}」吗？`, '删除录音', {
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    const res = await deleteInterviewRecording(rec.id)
+    if (res && res.code === 200) {
+      const rid = String(rec.id)
+      if (drawerAudioUrls[rid]) {
+        URL.revokeObjectURL(drawerAudioUrls[rid])
+        delete drawerAudioUrls[rid]
+      }
+      savedSessionRecordings.value = savedSessionRecordings.value.filter(r => String(r.id) !== rid)
+      ElMessage.success('录音已删除')
+    }
+  } catch (e) {}
+}
+
+const handleBeforeUnload = (e) => {
+  if (isArchivingAudio.value) {
+    e.preventDefault()
+    e.returnValue = '当前有未保存的面试录音，关闭页面可能丢失，确定离开吗？'
+  }
+}
 
 const clearAutoTurnTimers = () => {
   if (autoTurnTimer) {
@@ -965,6 +1263,9 @@ const showNotice = (msg, type = 'info') => {
 
 
 // ==================== 腾讯会议 & 永雏塔菲 & Gemini 3.8 Flash 配置 ====================
+const digitalHumanRef = ref(null)
+const taffy3DRef = ref(null)
+const taffy3DFallback = ref(false)
 const selectedPersonaStyle = ref('taffy')
 const taffyMouthShape = ref('closed') // 'closed' | 'half' | 'open' | 'o'
 let taffyLipSyncInterval = null
@@ -1004,7 +1305,8 @@ const taffyChatMessages = ref([
 
 const activeSubtitleSpeaker = computed(() => {
   if (isInterviewerSpeaking.value || isTaffyReplying.value) {
-    return '🎀 考官永雏塔菲:'
+    const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
+    return isTaffy ? '🎀 考官永雏塔菲:' : `考官 ${currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}:`
   }
   if (isRecording.value) {
     return '🧑‍💻 候选人 (我):'
@@ -1022,12 +1324,12 @@ const activeSubtitleText = computed(() => {
   return ''
 })
 
-// 按优先级无阻塞预解码辅助状态立绘：首屏仅拉取 42KB taffy_idle.webp，加载完成后再顺序解码说话/眨眼/欢呼 WebP，杜绝多图抢带宽与半截扫描闪烁
+// 3D 永雏塔菲兜底静态立绘（Blender 3D 渲染 WebP，供 WebGL 降级场景使用）
 const TAFFY_SPRITES = {
-  idle: '/avatar/taffy/v2/taffy_idle.webp',
-  speaking: '/avatar/taffy/v2/taffy_speaking.webp?v=20261224',
-  active: '/avatar/taffy/v2/taffy_active.webp',
-  cheer: '/avatar/taffy/v2/taffy_cheer.webp',
+  idle: '/avatar/taffy/v3/taffy_idle.webp?v=4',
+  speaking: '/avatar/taffy/v3/taffy_active.webp?v=4',
+  active: '/avatar/taffy/v3/taffy_active.webp?v=4',
+  cheer: '/avatar/taffy/v3/taffy_cheer.webp?v=4',
 }
 const taffyReady = reactive({ speaking: false, active: false, cheer: false })
 let taffyPreloadStarted = false
@@ -1110,7 +1412,10 @@ const startTaffyLipSync = () => {
 
 const triggerMouthAnimationTest = () => {
   stopAllTts()
-  const testText = '你好呀！我是你的主考官永雏塔菲，说话口型张合动画与实时语音测试一切正常喵~！'
+  const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
+  const testText = isTaffy
+    ? '你好呀！我是你的主考官永雏塔菲，说话口型张合动画与实时语音测试一切正常喵~！'
+    : `你好，我是今天的面试官${currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}，当前口型同步与语音播放一切正常。`
   currentSpeechText.value = testText
   isInterviewerSpeaking.value = true
   startTaffyLipSync()
@@ -1122,12 +1427,16 @@ const triggerMouthAnimationTest = () => {
   }, 5500)
 
   speakQuestionText(testText)
-  ElMessage.success('✨ 正在播放永雏塔菲说话口型动效与原声语音测试')
+  ElMessage.success(`✨ 正在播放 ${currentPersonaMeta.value.name} 说话口型动效与语音测试`)
 }
 
 const unlockAudioAndPlay = () => {
   audioAutoplayBlocked.value = false
-  const textToSpeak = currentSpeechText.value || currentTurn.value?.question || '你好呀！我是你的主考官永雏塔菲！'
+  const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
+  const fallbackHello = isTaffy
+    ? '你好呀！我是你的主考官永雏塔菲！'
+    : `你好，我是今天的面试官${currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}。`
+  const textToSpeak = currentSpeechText.value || currentTurn.value?.question || fallbackHello
   speakBrowserSpeech(textToSpeak)
 }
 
@@ -1160,21 +1469,16 @@ const taffyWrapperStyle = computed(() => {
   }
 })
 
-const humanParallaxStyle = computed(() => {
-  const tx = (mousePos.x * 5).toFixed(1)
-  const ty = (mousePos.y * 3).toFixed(1)
-  return {
-    transform: `translate3d(${tx}px, ${ty}px, 0)`
+const handleCanvasClick = () => {
+  // 3D 塔菲模式下，由 Taffy3DStage 精准区分拖拽旋转与点击戳一戳，避免松手拖拽误触发点击台词
+  if (selectedPersonaStyle.value === 'taffy' && !taffy3DFallback.value) {
+    if (audioAutoplayBlocked.value) {
+      unlockAudioAndPlay()
+    }
+    return
   }
-})
-
-// 真人数字人双态切换：听候作答或评审打分时平滑切换为倾听/记录/商议态，提问时切回正面交流态
-const useHumanActivePose = computed(() => {
-  if (!currentPersonaMeta.value.isPhotorealistic) return false
-  if (submittingAnswer.value || isGeminiThinking.value) return true
-  if (isRecording.value && !isInterviewerSpeaking.value) return true
-  return false
-})
+  handleAvatarBoxClick()
+}
 
 const handleAvatarBoxClick = () => {
   if (audioAutoplayBlocked.value) {
@@ -1219,7 +1523,8 @@ const toggleTaffyChatVoice = () => {
 
     rec.onstart = () => {
       isTaffyVoiceListening.value = true
-      ElMessage.info('🎙️ 塔菲正在听你说话，请讲...')
+      const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
+      ElMessage.info(`🎙️ ${isTaffy ? '塔菲' : currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}正在听你说话，请讲...`)
     }
 
     rec.onresult = (e) => {
@@ -1274,7 +1579,11 @@ const talkToTaffy = async (userPrompt) => {
     chatScrollRef.value.scrollTop = chatScrollRef.value.scrollHeight
   }
 
-  const sysPrompt = `你现在是B站知名虚拟主播“永雏塔菲”，在本次在线教育技术面试中担任AI二次元主考官。
+  const activeStyle = selectedPersonaStyle.value || 'taffy'
+  const isTaffyPersona = activeStyle === 'taffy'
+  const personaDisplay = currentPersonaMeta.value.displayTitle || currentPersonaMeta.value.name
+  const sysPrompt = isTaffyPersona
+    ? `你现在是B站知名虚拟主播“永雏塔菲”，在本次在线教育技术面试中担任AI二次元主考官。
 当前面试上下文：
 - 当前考题：${currentTurn.value?.question || '暂无'}
 - 当前考核维度：${currentDimension.value}
@@ -1284,6 +1593,15 @@ const talkToTaffy = async (userPrompt) => {
 2. 虽然是二次元主播，但你拥有大厂资深架构师级技术底蕴（Java、微服务、高并发、算法与分布式系统）。
 3. 说话风格简洁口语化，适合即时语音朗读（每次回答严格控制在1~3句话，30~80字以内，绝对不要输出Markdown多级标题、长列表或冗长代码块）。
 4. 可以在回答开头附带情绪标签以驱动立绘：[CHEER]（赞许鼓励/开心）、[SURPRISED]（惊讶/质疑）、[THINK]（严肃思考）。`
+    : `你现在是“${personaDisplay}”，在本次在线教育技术面试中担任主考官。
+当前面试上下文：
+- 当前考题：${currentTurn.value?.question || '暂无'}
+- 当前考核维度：${currentDimension.value}
+
+你的互动准则：
+1. 严格保持专业面试官身份与口吻，绝不使用任何卖萌语气或“喵”等二次元口癖。
+2. 说话简洁口语化，适合即时语音朗读（每次回答严格控制在1~3句话，30~80字以内，绝对不要输出Markdown多级标题、长列表或冗长代码块）。
+3. 可以在回答开头附带情绪标签：[CHEER]（赞许鼓励）、[SURPRISED]（追问/重点提示）、[THINK]（严肃思考）。`
 
   const messagesPayload = [
     { role: 'system', content: sysPrompt },
@@ -1341,6 +1659,7 @@ const talkToTaffy = async (userPrompt) => {
     } else {
       const res = await chatWithTaffy({
         sessionId: Number(sessionId || sessionData.value?.id) || null,
+        personaStyle: activeStyle,
         message: cleanPrompt,
         currentQuestion: currentTurn.value?.question || '',
         currentDimension: currentDimension.value || '',
@@ -1349,6 +1668,9 @@ const talkToTaffy = async (userPrompt) => {
           content: m.content
         }))
       })
+      if (!res || (res.code !== undefined && res.code !== 200)) {
+        throw new Error(res?.msg || '考官实时对谈接口返回异常')
+      }
       const payload = res?.data || res || {}
       reply = payload.reply || ''
       if (payload.mood) {
@@ -1357,7 +1679,7 @@ const talkToTaffy = async (userPrompt) => {
     }
 
     if (!reply) {
-      reply = '塔菲走神了喵，请再说一遍吧~'
+      reply = isTaffyPersona ? '塔菲走神了喵，请再说一遍吧~' : '刚才没有听清，可以再简要复述一遍吗？'
     }
 
     // 解析自定义网关可能返回的情绪标签
@@ -1379,35 +1701,63 @@ const talkToTaffy = async (userPrompt) => {
     currentSpeechText.value = reply
     speakQuestionText(reply)
   } catch (err) {
-    console.warn('AI 实时对谈异常，启用塔菲智能人格引擎:', err)
-    let fallbackReply = '本考官听清楚啦！这道题关键在于时空复杂度的权衡，不妨先从哈希表缓存或者双指针想一想喵~'
+    console.warn('AI 实时对谈异常，启用考官人格兜底:', err)
     const qLower = cleanPrompt.toLowerCase()
-    if (qLower.includes('夸') || qLower.includes('棒') || qLower.includes('怎么样')) {
-      taffyMood.value = 'cheer'
-      setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
-      fallbackReply = '哇！刚才这一段答得逻辑清晰、架构层次分明，本考官听得超级带劲喵~！继续保持，大厂Offer手到擒来喵！'
-    } else if (qLower.includes('介绍') || qLower.includes('谁')) {
-      taffyMood.value = 'cheer'
-      setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
-      fallbackReply = '哼哼~ 听好啦！我是B站超人气二次元主播永雏塔菲喵！今天担任智问学伴特约AI考官，虽然我很萌，但技术深挖可是货真价实的哦~'
-    } else if (qLower.includes('猫') || qLower.includes('叫') || qLower.includes('唱')) {
-      taffyMood.value = 'active'
-      setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
-      fallbackReply = '喵呜~！笨蛋！这可是在严肃的技术面试呀，居然让主考官学猫叫！不过看在你这么可爱的份上就原谅你啦，快快集中精神答题喵！'
-    } else if (qLower.includes('放水') || qLower.includes('手下留情')) {
-      taffyMood.value = 'active'
-      setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
-      fallbackReply = '想让塔菲放水？门都没有喵！本考官可是出了名的原则坚定~ 拿出你的真正技术实力来征服我吧！'
-    } else if (qLower.includes('茶') || qLower.includes('水') || qLower.includes('歇') || qLower.includes('累') || qLower.includes('休息')) {
-      taffyMood.value = 'cheer'
-      setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
-      fallbackReply = '没问题喵~ 连续技术深挖确实消耗脑力，深呼吸喝口水，休息30秒咱们再继续火力全开！'
-    } else if (qLower.includes('边界') || qLower.includes('坑') || qLower.includes('并发')) {
-      fallbackReply = '注意高并发穿透、空指针、整数溢出与分布式死锁！如果上游网络瞬时重试，你的接口能保证绝对幂等吗喵？'
-    } else if (qLower.includes('追问') || qLower.includes('挑战') || qLower.includes('刁钻')) {
-      fallbackReply = '哼哼，既然你主动求虐，那接招吧：如果当前单表数据量突增至3亿，且要求P99延迟低于15ms，你会如何设计二级缓存和分库分表策略喵？'
-    } else if (qLower.includes('思路') || qLower.includes('提示') || qLower.includes('启发')) {
-      fallbackReply = '嘿嘿，提示来咯！先从数据结构的边界特征切入，看看有没有重复计算可以被哈希表或滑动窗口消除，理清主脉络喵~'
+    let fallbackReply
+    if (isTaffyPersona) {
+      fallbackReply = '本考官听清楚啦！这道题关键在于时空复杂度的权衡，不妨先从哈希表缓存或者双指针想一想喵~'
+      if (qLower.includes('夸') || qLower.includes('棒') || qLower.includes('怎么样')) {
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
+        fallbackReply = '哇！刚才这一段答得逻辑清晰、架构层次分明，本考官听得超级带劲喵~！继续保持，大厂Offer手到擒来喵！'
+      } else if (qLower.includes('介绍') || qLower.includes('谁')) {
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
+        fallbackReply = '哼哼~ 听好啦！我是B站超人气二次元主播永雏塔菲喵！今天担任智问学伴特约AI考官，虽然我很萌，但技术深挖可是货真价实的哦~'
+      } else if (qLower.includes('猫') || qLower.includes('叫') || qLower.includes('唱')) {
+        taffyMood.value = 'active'
+        setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
+        fallbackReply = '喵呜~！笨蛋！这可是在严肃的技术面试呀，居然让主考官学猫叫！不过看在你这么可爱的份上就原谅你啦，快快集中精神答题喵！'
+      } else if (qLower.includes('放水') || qLower.includes('手下留情')) {
+        taffyMood.value = 'active'
+        setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
+        fallbackReply = '想让塔菲放水？门都没有喵！本考官可是出了名的原则坚定~ 拿出你的真正技术实力来征服我吧！'
+      } else if (qLower.includes('茶') || qLower.includes('水') || qLower.includes('歇') || qLower.includes('累') || qLower.includes('休息')) {
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
+        fallbackReply = '没问题喵~ 连续技术深挖确实消耗脑力，深呼吸喝口水，休息30秒咱们再继续火力全开！'
+      } else if (qLower.includes('边界') || qLower.includes('坑') || qLower.includes('并发')) {
+        fallbackReply = '注意高并发穿透、空指针、整数溢出与分布式死锁！如果上游网络瞬时重试，你的接口能保证绝对幂等吗喵？'
+      } else if (qLower.includes('追问') || qLower.includes('挑战') || qLower.includes('刁钻')) {
+        fallbackReply = '哼哼，既然你主动求虐，那接招吧：如果当前单表数据量突增至3亿，且要求P99延迟低于15ms，你会如何设计二级缓存和分库分表策略喵？'
+      } else if (qLower.includes('思路') || qLower.includes('提示') || qLower.includes('启发')) {
+        fallbackReply = '嘿嘿，提示来咯！先从数据结构的边界特征切入，看看有没有重复计算可以被哈希表或滑动窗口消除，理清主脉络喵~'
+      }
+    } else {
+      fallbackReply = '我听清楚了。这道题的关键在于时空复杂度与工程边界的权衡，可以先梳理核心数据结构和主干链路。'
+      if (qLower.includes('夸') || qLower.includes('棒') || qLower.includes('怎么样')) {
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
+        fallbackReply = '刚才的表述层次清晰、重点明确。如果再补充具体的量级指标与异常兜底设计，会更有说服力。'
+      } else if (qLower.includes('介绍') || qLower.includes('谁')) {
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
+        fallbackReply = `你好，我是今天的面试官${personaDisplay}，我们将围绕你的技术深度与工程判断展开交流。`
+      } else if (qLower.includes('放水') || qLower.includes('手下留情')) {
+        taffyMood.value = 'active'
+        setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
+        fallbackReply = '我们还是按标准严格考核，这样给你的反馈最有参考价值。放松心态，把真实思考讲清楚即可。'
+      } else if (qLower.includes('茶') || qLower.includes('水') || qLower.includes('歇') || qLower.includes('累') || qLower.includes('休息')) {
+        taffyMood.value = 'cheer'
+        setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 4000)
+        fallbackReply = '没问题，喝口水调整一下呼吸，准备好后我们继续。'
+      } else if (qLower.includes('边界') || qLower.includes('坑') || qLower.includes('并发')) {
+        fallbackReply = '重点关注高并发穿透、空指针、整数溢出与分布式死锁。如果上游网络瞬时重试，你的接口如何保证幂等？'
+      } else if (qLower.includes('追问') || qLower.includes('挑战') || qLower.includes('刁钻')) {
+        fallbackReply = '那深入一步：如果当前单表数据量突增至3亿，且要求P99延迟低于15ms，你会如何设计多级缓存和分库分表方案？'
+      } else if (qLower.includes('思路') || qLower.includes('提示') || qLower.includes('启发')) {
+        fallbackReply = '给你一个切入点：先看输入规模和重复计算点，评估哈希索引、缓存或滑动窗口能否把瓶颈降下来。'
+      }
     }
 
     taffyChatMessages.value.push({
@@ -1432,10 +1782,10 @@ const handleTaffyImgError = (e) => {
   if (e.target) {
     if (!e.target.dataset.retried) {
       e.target.dataset.retried = '1'
-      e.target.src = '/avatar/taffy/v2/taffy_idle.webp'
+      e.target.src = '/avatar/taffy/v3/taffy_idle.webp?v=4'
     } else if (e.target.dataset.retried === '1') {
       e.target.dataset.retried = '2'
-      e.target.src = '/avatar/taffy/v2/taffy_idle.png'
+      e.target.src = '/avatar/taffy/v2/taffy_idle.webp'
     }
   }
 }
@@ -1497,10 +1847,6 @@ const handleSwitchPersona = (style) => {
   selectedPersonaStyle.value = style
   sessionData.value.interviewerStyle = style
   const meta = getPersonaByValue(style)
-  if (meta.isPhotorealistic) {
-    preloadOneSprite(meta.stagePrimary)
-    preloadOneSprite(meta.stageActive)
-  }
   if (taffyChatMessages.value.length <= 1) {
     taffyChatMessages.value = [{ role: 'taffy', content: meta.chatGreeting }]
   }
@@ -1568,6 +1914,7 @@ const testGeminiConnectivity = async () => {
     } else {
       const res = await chatWithTaffy({
         sessionId: Number(sessionId || sessionData.value?.id) || null,
+        personaStyle: selectedPersonaStyle.value || 'taffy',
         message: '你好，测试一下连接状态'
       })
       const payload = res?.data || res || {}
@@ -1593,14 +1940,17 @@ const saveEngineConfig = () => {
   localStorage.setItem('interview_gemini_config', JSON.stringify(geminiConfig))
   localStorage.setItem('interview_tts_config', JSON.stringify(ttsConfig))
   geminiDialogVisible.value = false
-  ElMessage.success('考官大脑与永雏塔菲原声配置已保存生效')
+  ElMessage.success('考官大脑与语音配置已保存生效')
 }
 const saveGeminiConfig = saveEngineConfig
 
 const testFishAudioConnectivity = async () => {
   testingTts.value = true
   ttsTestResult.value = null
-  const sampleText = '你好呀！我是你的主考官永雏塔菲，请做好准备，我们即将进入技术深挖。'
+  const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
+  const sampleText = isTaffy
+    ? '你好呀！我是你的主考官永雏塔菲，请做好准备，我们即将进入技术深挖。'
+    : `你好，我是今天的面试官${currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}，请做好准备，我们即将进入技术深挖。`
 
   if (!ttsConfig.fishApiKey || !ttsConfig.fishApiKey.trim()) {
     ttsTestResult.value = {
@@ -1717,14 +2067,18 @@ const fetchSocraticHint = async (cmd) => {
       hintLevel: lvl,
       currentCode: (liveCode.value && liveCode.value.trim()) ? liveCode.value : (currentAnswer.value || '')
     })
+    if (!res || (res.code !== undefined && res.code !== 200)) {
+      throw new Error(res?.msg || '获取启发提示失败')
+    }
     const payload = res.data || res
     currentHintText.value = payload.hint || payload.content || '考官建议：先分析题目边界用例，推演核心数据结构（如哈希表/双指针）。'
     ElMessage.success(`已获取考官 Level ${lvl} 启发提示`)
     taffyMood.value = 'active'
     setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3500)
-    speakQuestionText('苏格拉底启发来咯：' + currentHintText.value)
+    speakQuestionText('苏格拉底启发提示：' + currentHintText.value)
   } catch (err) {
     console.warn('获取启发提示异常，降级显示内置启发:', err)
+    ElMessage.warning(err.message || '启发提示暂未连通，已展示本地思路参考')
     if (lvl === 1) {
       currentHintText.value = '【思路选型启发】：考虑时空平衡，若要求 O(n) 时间，可权衡是否能用空间换时间（例如 HashMap 缓存中间状态）。'
     } else if (lvl === 2) {
@@ -1742,6 +2096,7 @@ const testRunSandbox = async () => {
     ElMessage.warning('代码内容不能为空')
     return
   }
+  const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
   liveSandboxTesting.value = true
   liveSandboxResult.value = null
   try {
@@ -1749,25 +2104,33 @@ const testRunSandbox = async () => {
       language: liveCodeLang.value,
       sourceCode: liveCode.value
     })
+    if (!res || (res.code !== undefined && res.code !== 200)) {
+      throw new Error(res?.msg || '静态模拟接口返回异常')
+    }
     liveSandboxResult.value = res.data || res
-    ElMessage.success('沙箱测试用例执行完毕')
+    ElMessage.success('静态语法模拟检查完成')
     const st = res.data?.status || res.status
     if (st === 'SUCCESS' || st === 'AC') {
       taffyMood.value = 'cheer'
       setTimeout(() => { if (taffyMood.value === 'cheer') taffyMood.value = 'idle' }, 3500)
-      speakQuestionText('好耶！代码沙箱测试用例全部AC，逻辑很清晰喵~！')
+      speakQuestionText(isTaffy
+        ? '好耶！静态语法模拟检查通过，逻辑很清晰喵~！'
+        : '静态语法模拟检查已通过，可以提交代码进入深度评测。')
     } else {
       taffyMood.value = 'active'
       setTimeout(() => { if (taffyMood.value === 'active') taffyMood.value = 'idle' }, 3000)
-      speakQuestionText('沙箱测试未完全通过，注意检查一下边界条件与返回值哦喵~')
+      speakQuestionText(isTaffy
+        ? '静态模拟发现一点问题，注意检查一下语法和边界哦喵~'
+        : '静态模拟检查未通过，请重点排查语法与边界条件。')
     }
   } catch (err) {
-    console.warn('沙箱运行报错:', err)
+    console.warn('静态模拟运行报错:', err)
+    ElMessage.error(err.message || '静态模拟检查失败')
     liveSandboxResult.value = {
       status: 'RUNTIME_ERROR',
       stdout: '',
-      stderr: '沙箱隔离容器执行超时或异常: ' + (err.message || '系统限制'),
-      executionTimeMs: 120
+      stderr: '静态语法模拟检查异常: ' + (err.message || '系统限制'),
+      executionTimeMs: 0
     }
   } finally {
     liveSandboxTesting.value = false
@@ -1779,6 +2142,7 @@ const handleInterviewCodeSubmit = async () => {
     ElMessage.warning('请先编写算法代码后再提交')
     return
   }
+  const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
   submittingAnswer.value = true
   try {
     const title = (currentTurn.value?.question || currentDimension.value || '算法代码手撕').slice(0, 120)
@@ -1789,6 +2153,9 @@ const handleInterviewCodeSubmit = async () => {
       language: liveCodeLang.value,
       userCode: liveCode.value
     })
+    if (!res || (res.code !== undefined && res.code !== 200)) {
+      throw new Error(res?.msg || '代码提交评测失败')
+    }
     const submission = res?.data || res || {}
     const passed = submission.passedTestCases ?? 0
     const total = submission.totalTestCases ?? 10
@@ -1797,7 +2164,9 @@ const handleInterviewCodeSubmit = async () => {
 
     taffyChatMessages.value.push({
       role: 'taffy',
-      content: `代码沙箱审计完成喵~ 状态：${statusText}，通过 ${passed}/${total}，时间复杂度 ${submission.timeComplexity || 'O(n)'}，空间 ${submission.spaceComplexity || 'O(1)'}。`
+      content: isTaffy
+        ? `代码审计完成喵~ 状态：${statusText}，通过 ${passed}/${total}，时间复杂度 ${submission.timeComplexity || 'O(n)'}，空间 ${submission.spaceComplexity || 'O(1)'}。`
+        : `代码审计已完成。状态：${statusText}，通过 ${passed}/${total}，时间复杂度 ${submission.timeComplexity || 'O(n)'}，空间复杂度 ${submission.spaceComplexity || 'O(1)'}。`
     })
 
     currentAnswer.value = ''
@@ -1806,6 +2175,10 @@ const handleInterviewCodeSubmit = async () => {
 
     await loadSession()
     if (sessionData.value?.status === 2) {
+      if (isArchivingAudio.value) {
+        ElMessage.info('正在自动保存本场面试录音…')
+        await stopAndSaveSessionRecording({ quietIfEmpty: true })
+      }
       ElMessage.success('🎉 全部面试考核已完成！正在为您打开终局诊断报告...')
       setTimeout(() => goToReport(), 1200)
       return
@@ -1925,13 +2298,13 @@ const handleBack = () => {
   router.push({ name: 'interviewIndex' })
 }
 
-// 动态全双工打断逻辑 (Barge-In)
+// 动态全双工打断逻辑 (Barge-In)：仅由候选人主动点击「插话回答」触发，避免扬声器回声/环境噪音误触发掐断考官语音
 const handleBargeInInterrupt = () => {
   if (!isInterviewerSpeaking.value) return
   console.log('[Barge-In] 候选人主动发声打断考官')
   stopAllTts()
   isBargeInActive.value = true
-  ElMessage.warning('⚡ 已检测到您的发言，考官已让出麦克风')
+  ElMessage.info('已切换为您的发言，考官正在倾听')
 
   if (bargeInResetTimeout) clearTimeout(bargeInResetTimeout)
   bargeInResetTimeout = setTimeout(() => {
@@ -2026,15 +2399,9 @@ const bindCandidateAudioAnalyser = (audioTrack) => {
         fftFrequencyBars.value[idx] = Math.max(4, Math.min(24, Math.round((dataArray[idx * step] / 255) * 24)))
       }
 
-      // 全双工智能打断检测
-      if (isInterviewerSpeaking.value && audioEnergy.value > 16) {
-        consecutiveSpeechFrames++
-        if (consecutiveSpeechFrames >= 3) {
-          handleBargeInInterrupt()
-        }
-      } else {
-        consecutiveSpeechFrames = 0
-      }
+      // 仅更新麦克风声波频谱与音量柱，严禁基于原始能量阈值自动打断考官 TTS
+      // （外放回声、风扇噪音或麦克风 AGC 尖峰会误触发自杀式静音）
+      consecutiveSpeechFrames = 0
 
       animFrameId = requestAnimationFrame(trackVolume)
     }
@@ -2045,6 +2412,7 @@ const bindCandidateAudioAnalyser = (audioTrack) => {
 }
 
 // 初始化候选人音视频流与能量监听（支持视频/音频独立容错与考场内重连真实镜头）
+let isRoomUnmounted = false
 const initCandidateMedia = async ({ forceHardware = false } = {}) => {
   const simMode = sessionStorage.getItem(STORAGE_KEYS.SIMULATION)
   const isExplicitSimulation = !forceHardware && simMode === 'explicit'
@@ -2084,6 +2452,16 @@ const initCandidateMedia = async ({ forceHardware = false } = {}) => {
       // 从大厅检定弹窗切换进考场时，预留 220ms 让 Windows 摄像头句柄彻底释放，防止误报 NotReadableError
       releaseDelayMs: forceHardware ? 0 : 220
     })
+
+    // 若用户在授权/等待硬件期间已离开面试间，立即释放音视频轨，防止摄像头指示灯常亮泄漏
+    if (isRoomUnmounted) {
+      try {
+        result.stream?.getTracks?.().forEach(t => t.stop())
+        result.videoTrack?.stop?.()
+        result.audioTrack?.stop?.()
+      } catch (e) {}
+      return
+    }
 
     candidateStream = result.stream
 
@@ -2191,8 +2569,15 @@ const pickVoiceForCurrentPersona = () => {
 }
 
 let speechDurationTimer = null
+let ttsSpeakDelayTimer = null
+let ttsSessionId = 0
 
 const stopAllTts = () => {
+  ttsSessionId++
+  if (ttsSpeakDelayTimer) {
+    clearTimeout(ttsSpeakDelayTimer)
+    ttsSpeakDelayTimer = null
+  }
   if (currentAudioAbortController) {
     try {
       currentAudioAbortController.abort()
@@ -2206,9 +2591,12 @@ const stopAllTts = () => {
     } catch (e) {}
     currentAudioElement = null
   }
-  if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
-    window.speechSynthesis.cancel()
+  if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+    try {
+      window.speechSynthesis.cancel()
+    } catch (e) {}
   }
+  currentUtterance = null
   if (speechDurationTimer) {
     clearTimeout(speechDurationTimer)
     speechDurationTimer = null
@@ -2269,89 +2657,220 @@ const initXiaoxiaoVoice = () => {
 }
 
 const autoListenAfterInterviewer = () => {
-  if (isCompleted.value || submittingAnswer.value || answerMode.value !== 'voice' || !micActive.value || isRecording.value) {
+  if (
+    isCompleted.value ||
+    submittingAnswer.value ||
+    audioAutoplayBlocked.value ||
+    answerMode.value !== 'voice' ||
+    !micActive.value ||
+    isRecording.value
+  ) {
     return
   }
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!SpeechRecognition) return
   setTimeout(() => {
-    if (!isInterviewerSpeaking.value && !isRecording.value && !submittingAnswer.value && !isCompleted.value && micActive.value) {
+    if (
+      !isInterviewerSpeaking.value &&
+      !audioAutoplayBlocked.value &&
+      !isRecording.value &&
+      !submittingAnswer.value &&
+      !isCompleted.value &&
+      micActive.value
+    ) {
       startSpeechRecording({ silent: true })
     }
   }, 350)
 }
 
+const resolvePersonaVoiceNow = () => {
+  if (!('speechSynthesis' in window)) return null
+  const voices = window.speechSynthesis.getVoices() || []
+  if (voices.length > 0 && !currentXiaoxiaoVoice) {
+    const zhVoices = voices.filter(v => v.lang && (v.lang.includes('zh') || v.lang.includes('CN')))
+    femaleWarmVoice = zhVoices.find(v =>
+      v.name.includes('Xiaoxiao') || v.name.includes('晓晓') || (v.voiceURI && v.voiceURI.includes('Xiaoxiao'))
+    ) || zhVoices.find(v => v.name.includes('Xiaoyi') || v.name.includes('晓伊') || v.name.includes('Huihui')) || zhVoices[0] || null
+    maleMatureVoice = zhVoices.find(v =>
+      v.name.includes('Yunyang') || v.name.includes('云扬') || v.name.includes('Yunjian') || v.name.includes('云健')
+    ) || zhVoices.find(v => v.name.includes('Kangkang') || v.name.includes('康康')) || null
+    maleYoungVoice = zhVoices.find(v =>
+      v.name.includes('Yunxi') || v.name.includes('云希') || v.name.includes('Yunze')
+    ) || maleMatureVoice || null
+    currentXiaoxiaoVoice = femaleWarmVoice || maleYoungVoice || zhVoices[0] || null
+    if (currentXiaoxiaoVoice) isXiaoxiaoReady.value = true
+  }
+  return pickVoiceForCurrentPersona()
+}
+
 const speakBrowserSpeech = (text) => {
   if (!text || !text.trim()) return
-  currentSpeechText.value = text.trim()
+  const spoken = text.trim()
+  currentSpeechText.value = spoken
 
-  if (window.speechSynthesis && window.speechSynthesis.speaking) {
-    window.speechSynthesis.cancel()
+  // 考官开口朗读时先暂停候选人收音，避免麦克风抢占状态
+  if (isRecording.value) {
+    stopSpeechRecordingOnly(true)
   }
 
-  // 立即激活说话视觉状态与口型张合动效，消除浏览器语音硬件初始化延迟
+  const synth = ('speechSynthesis' in window) ? window.speechSynthesis : null
+  const needCancel = Boolean(synth && (synth.speaking || synth.pending))
+
+  ttsSessionId++
+  const mySessionId = ttsSessionId
+  const speakRequestedAt = Date.now()
+  let ttsActuallyStarted = false
+  let ttsStartedAt = 0
+
+  if (ttsSpeakDelayTimer) {
+    clearTimeout(ttsSpeakDelayTimer)
+    ttsSpeakDelayTimer = null
+  }
+  if (ttsHeartbeatInterval) {
+    clearInterval(ttsHeartbeatInterval)
+    ttsHeartbeatInterval = null
+  }
+  if (needCancel) {
+    try {
+      synth.cancel()
+    } catch (e) {}
+  }
+
+  const triggerStageSyllablePulse = () => {
+    if (digitalHumanRef.value && typeof digitalHumanRef.value.pulseSyllable === 'function') {
+      digitalHumanRef.value.pulseSyllable()
+    }
+    if (taffy3DRef.value && typeof taffy3DRef.value.pulseSyllable === 'function') {
+      taffy3DRef.value.pulseSyllable()
+    }
+  }
+
+  const finishSpeakingSession = () => {
+    if (mySessionId !== ttsSessionId) return
+    isInterviewerSpeaking.value = false
+    stopTaffyLipSync()
+    if (speechDurationTimer) {
+      clearTimeout(speechDurationTimer)
+      speechDurationTimer = null
+    }
+    if (ttsHeartbeatInterval) {
+      clearInterval(ttsHeartbeatInterval)
+      ttsHeartbeatInterval = null
+    }
+    autoListenAfterInterviewer()
+  }
+
+  // 立即激活说话视觉状态、口型张合动效与拟真中文音节节拍器
   isInterviewerSpeaking.value = true
   startTaffyLipSync()
+  triggerStageSyllablePulse()
 
-  // 估算朗读安全兜底超时（防止浏览器TTS后台挂起或被静音拦截后永久停留说话状态）
+  let heartbeatTick = 0
+  ttsHeartbeatInterval = setInterval(() => {
+    if (mySessionId !== ttsSessionId || !isInterviewerSpeaking.value) {
+      clearInterval(ttsHeartbeatInterval)
+      ttsHeartbeatInterval = null
+      return
+    }
+    heartbeatTick++
+    triggerStageSyllablePulse()
+    // 每 ~2.4s 仅在浏览器异常挂起为 paused 时恢复，绝不主动 pause() 造成 Edge 断音卡死
+    if (synth && heartbeatTick % 13 === 0 && synth.paused) {
+      try { synth.resume() } catch (e) {}
+    }
+  }, 185)
+
+  // 自然朗读估算时长：用于兜底无语音包/静默环境或浏览器 TTS 挂起时的口型动画节奏
+  const naturalVisualDuration = Math.min(18000, Math.max(3800, spoken.length * 155))
+  const safetyMaxDuration = Math.min(45000, Math.max(5500, spoken.length * 280))
   if (speechDurationTimer) clearTimeout(speechDurationTimer)
-  const estimatedDuration = Math.min(45000, Math.max(3800, text.length * 280))
   speechDurationTimer = setTimeout(() => {
-    if (isInterviewerSpeaking.value) {
-      isInterviewerSpeaking.value = false
-      stopTaffyLipSync()
-      autoListenAfterInterviewer()
-    }
-  }, estimatedDuration)
+    finishSpeakingSession()
+  }, synth ? safetyMaxDuration : naturalVisualDuration)
 
-  if (!('speechSynthesis' in window)) return
+  if (!synth) return
 
-  try {
-    const utterance = new SpeechSynthesisUtterance(text)
-    const personaVoice = pickVoiceForCurrentPersona()
-    if (personaVoice) {
-      utterance.voice = personaVoice
-    }
-    utterance.lang = 'zh-CN'
-    utterance.rate = currentPersonaMeta.value.voiceRate || 1.02
-    utterance.pitch = currentPersonaMeta.value.voicePitch || 1.0
-
-    utterance.onstart = () => {
-      isInterviewerSpeaking.value = true
-      audioAutoplayBlocked.value = false
-      startTaffyLipSync()
-      if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
-      ttsHeartbeatInterval = setInterval(() => {
-        if (window.speechSynthesis && window.speechSynthesis.speaking) {
-          window.speechSynthesis.pause()
-          window.speechSynthesis.resume()
-        } else {
-          clearInterval(ttsHeartbeatInterval)
-        }
-      }, 10000)
-    }
-
-    utterance.onend = () => {
-      isInterviewerSpeaking.value = false
-      stopTaffyLipSync()
-      if (speechDurationTimer) clearTimeout(speechDurationTimer)
-      if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
-      autoListenAfterInterviewer()
-    }
-
-    utterance.onerror = (e) => {
-      console.warn('TTS 发音状态反馈:', e.error)
-      if (e.error === 'not-allowed') {
-        audioAutoplayBlocked.value = true
+  const doSpeak = () => {
+    if (mySessionId !== ttsSessionId) return
+    try {
+      if (synth.paused) {
+        try {
+          synth.resume()
+        } catch (e) {}
       }
-      // 容错守护：即便音频设备硬件报错或驱动中断，视觉说话动画与台词气泡仍由 speechDurationTimer 兜底播放完整，
-      // 绝不因 TTS 驱动或硬件轻微异常掐死考官说话张合口型动效！
-    }
 
-    currentUtterance = utterance
-    window.speechSynthesis.speak(utterance)
-  } catch (err) {
-    console.warn('speechSynthesis 调用异常:', err)
+      const utterance = new SpeechSynthesisUtterance(spoken)
+      const personaVoice = resolvePersonaVoiceNow()
+      if (personaVoice) {
+        utterance.voice = personaVoice
+      }
+      utterance.lang = 'zh-CN'
+      utterance.volume = 1.0
+      utterance.rate = currentPersonaMeta.value.voiceRate || 1.02
+      utterance.pitch = currentPersonaMeta.value.voicePitch || 1.0
+
+      utterance.onboundary = () => {
+        if (mySessionId !== ttsSessionId) return
+        triggerStageSyllablePulse()
+      }
+
+      utterance.onstart = () => {
+        if (mySessionId !== ttsSessionId) return
+        ttsActuallyStarted = true
+        ttsStartedAt = Date.now()
+        isInterviewerSpeaking.value = true
+        audioAutoplayBlocked.value = false
+        startTaffyLipSync()
+        triggerStageSyllablePulse()
+      }
+
+      utterance.onend = () => {
+        if (mySessionId !== ttsSessionId) return
+        const elapsedMs = Date.now() - (ttsStartedAt || speakRequestedAt)
+        const minRealTtsMs = Math.min(2000, Math.max(600, spoken.length * 55))
+        // 若浏览器在无可用语音/静音环境瞬间触发 onend（未完整发声），保持视觉口型按自然语速走完
+        if (!ttsActuallyStarted || elapsedMs < minRealTtsMs) {
+          if (speechDurationTimer) clearTimeout(speechDurationTimer)
+          const remainingMs = Math.max(1800, naturalVisualDuration - elapsedMs)
+          speechDurationTimer = setTimeout(() => {
+            finishSpeakingSession()
+          }, remainingMs)
+          return
+        }
+        finishSpeakingSession()
+      }
+
+      utterance.onerror = (e) => {
+        if (mySessionId !== ttsSessionId) return
+        if (e.error === 'interrupted' || e.error === 'canceled') return
+        console.warn('TTS 发音状态反馈:', e.error)
+        if (e.error === 'not-allowed') {
+          audioAutoplayBlocked.value = true
+        }
+        // 发音报错时依然保留自然语速的视觉口型动画，避免考官哑巴僵直
+        if (speechDurationTimer) clearTimeout(speechDurationTimer)
+        const elapsedMs = Date.now() - speakRequestedAt
+        speechDurationTimer = setTimeout(() => {
+          finishSpeakingSession()
+        }, Math.max(1800, naturalVisualDuration - elapsedMs))
+      }
+
+      currentUtterance = utterance
+      synth.speak(utterance)
+    } catch (err) {
+      console.warn('speechSynthesis 调用异常:', err)
+      if (speechDurationTimer) clearTimeout(speechDurationTimer)
+      speechDurationTimer = setTimeout(() => {
+        finishSpeakingSession()
+      }, naturalVisualDuration)
+    }
+  }
+
+  // Chromium / Edge 在 cancel() 同一个事件循环内立刻 speak() 会静默丢弃新语音，延迟 60ms 规避
+  if (needCancel) {
+    ttsSpeakDelayTimer = setTimeout(doSpeak, 60)
+  } else {
+    doSpeak()
   }
 }
 
@@ -2395,13 +2914,32 @@ const speakWithFishAudio = async (text) => {
     currentAudioElement = audio
 
     audio.onplay = () => {
+      if (isRecording.value) stopSpeechRecordingOnly(true)
       isInterviewerSpeaking.value = true
       startTaffyLipSync()
+      if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
+      ttsHeartbeatInterval = setInterval(() => {
+        if (!isInterviewerSpeaking.value) {
+          clearInterval(ttsHeartbeatInterval)
+          ttsHeartbeatInterval = null
+          return
+        }
+        if (digitalHumanRef.value && typeof digitalHumanRef.value.pulseSyllable === 'function') {
+          digitalHumanRef.value.pulseSyllable()
+        }
+        if (taffy3DRef.value && typeof taffy3DRef.value.pulseSyllable === 'function') {
+          taffy3DRef.value.pulseSyllable()
+        }
+      }, 185)
     }
 
     audio.onended = () => {
       isInterviewerSpeaking.value = false
       stopTaffyLipSync()
+      if (ttsHeartbeatInterval) {
+        clearInterval(ttsHeartbeatInterval)
+        ttsHeartbeatInterval = null
+      }
       URL.revokeObjectURL(audioUrl)
       currentAudioElement = null
       autoListenAfterInterviewer()
@@ -2410,6 +2948,10 @@ const speakWithFishAudio = async (text) => {
     audio.onerror = (e) => {
       console.warn('Fish Audio 播放异常:', e)
       isInterviewerSpeaking.value = false
+      if (ttsHeartbeatInterval) {
+        clearInterval(ttsHeartbeatInterval)
+        ttsHeartbeatInterval = null
+      }
       URL.revokeObjectURL(audioUrl)
       currentAudioElement = null
       speakBrowserSpeech(text)
@@ -2453,10 +2995,15 @@ const toggleTtsCurrentQuestion = () => {
 
 const previewXiaoxiaoVoice = () => {
   stopAllTts()
-  speakQuestionText('你好呀！我是你的主考官永雏塔菲，请做好准备，我们即将进入技术深挖。')
+  const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
+  speakQuestionText(isTaffy
+    ? '你好呀！我是你的主考官永雏塔菲，请做好准备，我们即将进入技术深挖。'
+    : `你好，我是今天的面试官${currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}，请做好准备，我们即将进入技术深挖。`)
 }
 
 // ==================== 语音识别 ASR 引擎 ====================
+let speechRestartTimestamps = []
+
 const startSpeechRecording = (opts = {}) => {
   const silent = Boolean(opts && opts.silent)
   if (isInterviewerSpeaking.value) {
@@ -2533,11 +3080,24 @@ const startSpeechRecording = (opts = {}) => {
       } else if (e.error === 'network') {
         speechErrorHint.value = '浏览器在线语音转写服务连接受限，推荐使用 Microsoft Edge 浏览器或点击“手动补充”。'
         isRecording.value = false
+      } else if (e.error === 'audio-capture') {
+        speechErrorHint.value = '未检测到可用麦克风采集设备，请检查麦克风连接或点击“手动补充”。'
+        isRecording.value = false
+      } else if (e.error === 'aborted') {
+        isRecording.value = false
       }
     }
 
     recognition.onend = () => {
       if (isRecording.value && speechRecognitionInstance === recognition) {
+        const now = Date.now()
+        speechRestartTimestamps = speechRestartTimestamps.filter(ts => now - ts < 3000)
+        if (speechRestartTimestamps.length >= 3) {
+          isRecording.value = false
+          speechErrorHint.value = '语音识别多次意外中断，已自动暂停收音；请点击麦克风重试或使用“手动补充”。'
+          return
+        }
+        speechRestartTimestamps.push(now)
         try {
           recognition.start()
         } catch (err) {
@@ -2599,6 +3159,9 @@ const handleSubmitAnswer = async () => {
       turnId: currentTurn.value?.id,
       userAnswer: text
     })
+    if (!res || (res.code !== undefined && res.code !== 200)) {
+      throw new Error(res?.msg || '提交本轮回答失败，请重试')
+    }
 
     const evaluated = res?.data || res || {}
     if (evaluated.turnScore !== undefined && evaluated.turnScore !== null) {
@@ -2622,6 +3185,10 @@ const handleSubmitAnswer = async () => {
     await loadSession()
 
     if (sessionData.value?.status === 2) {
+      if (isArchivingAudio.value) {
+        ElMessage.info('正在自动保存本场面试录音…')
+        await stopAndSaveSessionRecording({ quietIfEmpty: true })
+      }
       ElMessage.success('全部面试交流已完成，正在为你打开终局诊断报告…')
       setTimeout(() => goToReport(), 1200)
       return
@@ -2647,8 +3214,15 @@ const stopAndSubmitSpeechAnswer = () => {
 const loadSession = async () => {
   try {
     const res = await getInterviewDetail(sessionId)
+    if (!res || (res.code !== undefined && res.code !== 200)) {
+      throw new Error(res?.msg || '获取面试场次详情失败')
+    }
     const data = res?.data || res || {}
     sessionData.value = data
+
+    selectedPersonaStyle.value = sessionData.value.interviewerStyle || 'taffy'
+    const loadedMeta = getPersonaByValue(selectedPersonaStyle.value)
+    const isLoadedTaffy = selectedPersonaStyle.value === 'taffy'
 
     // 严密安全兜底：若该场次无考题或返回空数组，自动灌入第一轮破冰题目，防止考场白屏
     if (!sessionData.value.turns || sessionData.value.turns.length === 0) {
@@ -2659,7 +3233,9 @@ const loadSession = async () => {
           dimension: '自我介绍与职业背景',
           depthLevel: 1,
           stage: 1,
-          question: '你好呀！欢迎参加本次技术全真模拟面试，我是今天的主考官永雏塔菲喵~ 请先用2~3分钟做一个简要的自我介绍，可以重点介绍一下你的技术背景、最熟悉的技术栈以及主导过的核心业务项目！'
+          question: isLoadedTaffy
+            ? '你好呀！欢迎参加本次技术全真模拟面试，我是今天的主考官永雏塔菲喵~ 请先用2~3分钟做一个简要的自我介绍，可以重点介绍一下你的技术背景、最熟悉的技术栈以及主导过的核心业务项目！'
+            : `你好，欢迎参加本次技术全真模拟面试，我是今天的主考官${loadedMeta.shortName || loadedMeta.name}。请先用2~3分钟做一个简要的自我介绍，重点说明你的技术背景、熟悉的技术栈以及主导过的核心项目。`
         }
       ]
     }
@@ -2670,13 +3246,10 @@ const loadSession = async () => {
     if (sessionData.value.durationSeconds) {
       timerSeconds.value = sessionData.value.durationSeconds
     }
-
-    selectedPersonaStyle.value = sessionData.value.interviewerStyle || 'taffy'
-    const loadedMeta = getPersonaByValue(selectedPersonaStyle.value)
-    if (loadedMeta.isPhotorealistic) {
-      preloadOneSprite(loadedMeta.stagePrimary)
-      preloadOneSprite(loadedMeta.stageActive)
+    if (Array.isArray(sessionData.value.recordings)) {
+      savedSessionRecordings.value = sessionData.value.recordings
     }
+
     if (taffyChatMessages.value.length <= 1) {
       taffyChatMessages.value = [{ role: 'taffy', content: loadedMeta.chatGreeting }]
     }
@@ -2688,10 +3261,13 @@ const loadSession = async () => {
     }
   } catch (err) {
     console.warn('加载面试场次数据异常，启用考场自愈保护模式:', err)
+    const fallbackStyle = selectedPersonaStyle.value || 'taffy'
+    const fallbackMeta = getPersonaByValue(fallbackStyle)
+    const isFallbackTaffy = fallbackStyle === 'taffy'
     sessionData.value = {
       id: Number(sessionId) || 56,
       targetJob: 'Java 高级开发工程师',
-      interviewerStyle: 'taffy',
+      interviewerStyle: fallbackStyle,
       totalTurns: 20,
       status: 1,
       turns: [
@@ -2701,11 +3277,13 @@ const loadSession = async () => {
           dimension: '自我介绍与职业背景',
           depthLevel: 1,
           stage: 1,
-          question: '你好呀！欢迎参加本次技术全真模拟面试，我是今天的主考官永雏塔菲喵~ 请先用2~3分钟做一个简要的自我介绍，可以重点介绍一下你的技术背景、最熟悉的技术栈以及主导过的核心业务项目！'
+          question: isFallbackTaffy
+            ? '你好呀！欢迎参加本次技术全真模拟面试，我是今天的主考官永雏塔菲喵~ 请先用2~3分钟做一个简要的自我介绍，可以重点介绍一下你的技术背景、最熟悉的技术栈以及主导过的核心业务项目！'
+            : `你好，欢迎参加本次技术全真模拟面试，我是今天的主考官${fallbackMeta.shortName || fallbackMeta.name}。请先用2~3分钟做一个简要的自我介绍，重点说明你的技术背景、熟悉的技术栈以及主导过的核心项目。`
         }
       ]
     }
-    selectedPersonaStyle.value = 'taffy'
+    selectedPersonaStyle.value = fallbackStyle
   } finally {
     loading.value = false
   }
@@ -2731,7 +3309,14 @@ const handleFinishInterview = () => {
       if (speechRecognitionInstance) {
         speechRecognitionInstance.stop()
       }
+      if (isArchivingAudio.value) {
+        ElMessage.info('正在自动保存本场面试录音…')
+        await stopAndSaveSessionRecording({ quietIfEmpty: true })
+      }
       const res = await finishInterview(sessionId)
+      if (!res || (res.code !== undefined && res.code !== 200)) {
+        throw new Error(res?.msg || '交卷失败，请重试')
+      }
       ElMessage.success('交卷成功！终局报告已生成')
       goToReport()
     } catch (err) {
@@ -2783,6 +3368,7 @@ onMounted(async () => {
   initXiaoxiaoVoice()
   initCandidateMedia()
   startIdleBlinkLoop()
+  window.addEventListener('beforeunload', handleBeforeUnload)
 
   timerInterval = setInterval(() => {
     if (!isCompleted.value) {
@@ -2791,30 +3377,38 @@ onMounted(async () => {
   }, 1000)
 
   nextTick(() => {
-    // 首次进入考场：自动播放考官开场欢迎口型动效 (无论浏览器是否静音，口型视觉动效必动 4 秒！)
-    const welcomeMsg = currentTurn.value?.question || '你好呀！欢迎参加本次技术全真模拟面试，我是今天的主考官永雏塔菲喵~ 请先用2~3分钟做一个简要自我介绍！'
-    currentSpeechText.value = welcomeMsg
-    isInterviewerSpeaking.value = true
-    startTaffyLipSync()
-
+    // 首次进入考场：由 speakQuestionText 统一管理 TTS 播报、口型动效与时长兜底定时器（避免 4.5s 短定时器提前掐断开场提问）
+    const isTaffy = (selectedPersonaStyle.value || 'taffy') === 'taffy'
+    const fallbackWelcome = isTaffy
+      ? '你好呀！欢迎参加本次技术全真模拟面试，我是今天的主考官永雏塔菲喵~ 请先用2~3分钟做一个简要自我介绍！'
+      : `你好，欢迎参加本次技术全真模拟面试，我是今天的面试官${currentPersonaMeta.value.shortName || currentPersonaMeta.value.name}。请先做一个简要自我介绍。`
+    const welcomeMsg = currentTurn.value?.question || fallbackWelcome
     try {
       speakQuestionText(welcomeMsg)
     } catch (e) {}
-
-    if (speechDurationTimer) clearTimeout(speechDurationTimer)
-    speechDurationTimer = setTimeout(() => {
-      if (!window.speechSynthesis || !window.speechSynthesis.speaking) {
-        isInterviewerSpeaking.value = false
-        stopTaffyLipSync()
-        autoListenAfterInterviewer()
-      }
-    }, 4500)
   })
 })
 
 onBeforeUnmount(() => {
+  isRoomUnmounted = true
   clearAutoTurnTimers()
   stopTaffyLipSync()
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  if (sessionMediaRecorder && sessionMediaRecorder.state !== 'inactive') {
+    try { sessionMediaRecorder.stop() } catch (e) {}
+  }
+  sessionMediaRecorder = null
+  cleanupSessionRecorderTracks()
+  if (taffySpeechRec) {
+    try {
+      taffySpeechRec.onend = null
+      taffySpeechRec.stop()
+    } catch (e) {}
+    taffySpeechRec = null
+  }
+  Object.values(drawerAudioUrls).forEach(url => {
+    try { URL.revokeObjectURL(url) } catch (e) {}
+  })
   if (idleBlinkTimer) clearInterval(idleBlinkTimer)
   if (timerInterval) clearInterval(timerInterval)
   if (ttsHeartbeatInterval) clearInterval(ttsHeartbeatInterval)
@@ -3118,6 +3712,12 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 
+.office-scene-pill.light-studio {
+  background: rgba(252, 252, 250, 0.9);
+  border-color: rgba(36, 91, 99, 0.18);
+  color: #245B63;
+}
+
 .hd-dot {
   width: 6px;
   height: 6px;
@@ -3235,16 +3835,22 @@ onBeforeUnmount(() => {
   background: #14191E;
 }
 
+.interviewer-canvas.is-taffy-3d {
+  padding: 0;
+  cursor: default;
+}
+
 .meeting-stage.coding-split .interviewer-canvas {
   padding-top: 48px;
   padding-bottom: 248px;
 }
 
-.meeting-stage.coding-split .interviewer-canvas.is-photoreal {
+.meeting-stage.coding-split .interviewer-canvas.is-photoreal,
+.meeting-stage.coding-split .interviewer-canvas.is-taffy-3d {
   padding: 0;
 }
 
-/* 4 位真人级 AI 数字人实景视频舞台 */
+/* 4 位 100% 原创自研 2.5D 半写实数字人实时渲染舞台 */
 .human-live-stage {
   position: relative;
   width: 100%;
@@ -3253,76 +3859,11 @@ onBeforeUnmount(() => {
   background: #14191E;
 }
 
-.human-camera-rig {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.human-feed-img {
-  position: absolute;
-  inset: -10px;
-  width: calc(100% + 20px);
-  height: calc(100% + 20px);
-  object-fit: cover;
-  object-position: center 20%;
-  display: block;
-  user-select: none;
-  animation: humanBreath 6.5s ease-in-out infinite;
-}
-
-.human-feed-img.active-layer {
-  opacity: 0;
-  transition: opacity 0.65s ease;
-}
-
-.human-feed-img.active-layer.visible {
-  opacity: 1;
-}
-
-.human-live-stage.is-speaking .human-feed-img {
-  animation: humanSpeakingCadence 2.4s ease-in-out infinite;
-}
-
-@keyframes humanBreath {
-  0%, 100% {
-    transform: scale(1.012) translateY(0px);
-  }
-  50% {
-    transform: scale(1.024) translateY(-2.5px);
-  }
-}
-
-@keyframes humanSpeakingCadence {
-  0%, 100% {
-    transform: scale(1.02) translateY(0px);
-  }
-  30% {
-    transform: scale(1.032) translateY(-3px);
-  }
-  65% {
-    transform: scale(1.025) translateY(-1px);
-  }
-}
-
-.human-bottom-scrim {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 44%;
-  pointer-events: none;
-  background: linear-gradient(to top, rgba(16, 20, 25, 0.52) 0%, rgba(16, 20, 25, 0.16) 55%, rgba(16, 20, 25, 0) 100%);
-  z-index: 2;
-}
-
 .human-voice-halo {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 0 3px rgba(74, 222, 128, 0.35), inset 0 0 42px rgba(31, 90, 98, 0.25);
+  box-shadow: inset 0 0 0 3px rgba(74, 222, 128, 0.38), inset 0 0 42px rgba(31, 90, 98, 0.25);
   z-index: 3;
 }
 
@@ -4260,9 +4801,7 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .eq-bars.active span,
   .rec-live-dot,
-  .pulse-ring,
-  .human-feed-img,
-  .human-live-stage.is-speaking .human-feed-img {
+  .pulse-ring {
     animation: none;
   }
 }
@@ -4579,6 +5118,146 @@ onBeforeUnmount(() => {
 .gemini-test-msg.success { color: #2E7D5B; }
 .gemini-test-msg.warning { color: #A86B22; }
 .gemini-test-msg.error { color: #B4413C; }
+
+/* 永久录音控制与考情抽屉卡片 */
+.dock-btn.rec-archive-btn.recording {
+  background: #FBECEB;
+  border-color: #D96B66;
+  color: #B4413C;
+}
+
+.archive-rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #A0A6AD;
+  flex-shrink: 0;
+}
+
+.archive-rec-dot.on {
+  background: #C93A34;
+  animation: recBlink 1.1s ease-in-out infinite;
+}
+
+@keyframes recBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.drawer-rec-card {
+  background: #F6F4EE;
+  border: 1px solid #DDD8CD;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.drawer-rec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.drawer-rec-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1B2026;
+}
+
+.drawer-rec-toggle {
+  padding: 4px 11px;
+  border-radius: 7px;
+  border: 1px solid #1F5A62;
+  background: #1F5A62;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.drawer-rec-toggle.recording {
+  border-color: #B4413C;
+  background: #B4413C;
+}
+
+.drawer-rec-empty {
+  font-size: 12px;
+  color: #646C75;
+  line-height: 1.55;
+}
+
+.drawer-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drawer-rec-item {
+  background: #FCFCFA;
+  border: 1px solid #E2DDD2;
+  border-radius: 9px;
+  padding: 9px 11px;
+}
+
+.drawer-rec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.drawer-rec-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dr-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1B2026;
+}
+
+.dr-sub {
+  font-size: 11px;
+  color: #646C75;
+}
+
+.drawer-rec-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.dr-btn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #DDD8CD;
+  background: #FCFCFA;
+  color: #1B2026;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dr-btn.primary {
+  border-color: #1F5A62;
+  background: #1F5A62;
+  color: #FFFFFF;
+}
+
+.dr-btn.danger:hover {
+  border-color: #B4413C;
+  color: #B4413C;
+  background: #FBECEB;
+}
+
+.drawer-rec-audio {
+  width: 100%;
+  height: 32px;
+  margin-top: 8px;
+}
 
 @media (max-width: 1024px) {
   .studio-main {
